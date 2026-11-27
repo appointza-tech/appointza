@@ -9,6 +9,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  Ticket,
   Users,
   X,
   ArrowLeft,
@@ -30,6 +31,7 @@ const NAV = [
   { to: "/super-admin/organisations", label: "All organisations", icon: Building2, end: false },
   { to: "/super-admin/locations", label: "Locations", icon: MapPin, end: false },
   { to: "/super-admin/users", label: "Users", icon: Users, end: false },
+  { to: "/super-admin/tickets", label: "Support tickets", icon: Ticket, end: false },
   { to: "/super-admin/reference", label: "Reference data", icon: Database, end: false },
   { to: "/super-admin/reports", label: "Report Builder", icon: FileBarChart2, end: false },
 ] as const;

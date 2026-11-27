@@ -7,10 +7,22 @@ import { LocationProvider } from "@/contexts/LocationContext";
 import { GlobalIdProvider } from "@/contexts/GlobalIdContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { shouldEnableFirebasePush } from "@/utils/firebasePushGate.util";
+import { AssistantWidget } from "@/components/ai-assistant/AssistantWidget";
 
 const FirebasePushBootstrap = lazy(
   () => import("@/components/notifications/FirebasePushBootstrap"),
 );
+
+const OrgAssistantGate = () => {
+  const { isAuthenticated, authReady, userType, canSwitchMode } = useAuth();
+  const location = useLocation();
+
+  if (!authReady || !isAuthenticated) return null;
+  if (userType !== "organization" && !canSwitchMode) return null;
+  if (!location.pathname.startsWith("/organization")) return null;
+
+  return <AssistantWidget />;
+};
 
 const FirebasePushGate = () => {
   const location = useLocation();
@@ -38,6 +50,7 @@ export default function FullAppChrome({ children }: { children: ReactNode }) {
       <GlobalIdProvider>
         <TooltipProvider>
           <FirebasePushGate />
+          <OrgAssistantGate />
           <Toaster />
           <Sonner />
           {children}

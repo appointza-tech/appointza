@@ -5,7 +5,14 @@ using appointza.FirebaseNotification.Services;
 using appointza.Sms.Services;
 using appointza.WhatsAppMsg.Services;
 using appointza.Utils;
+using appointza.AI.Abstractions;
+using appointza.AI.Context;
+using appointza.AI.Knowledge;
+using appointza.AI.Orchestration;
+using appointza.AI.Providers;
+using appointza.AI.Tools;
 using CampuszaServices = appointza.Services.Campusza;
+using Microsoft.Extensions.Options;
 
 namespace appointza
 {
@@ -133,7 +140,42 @@ namespace appointza
             services.AddScoped<OrganisationLoyaltyService>();
             services.AddScoped<BookingFeeService>();
             services.AddScoped<SubscriptionTopUpService>();
+            services.AddScoped<SupportTicketService>();
             //        services.AddScoped<OrganisationServiceTimingService>();
+
+            // Appointza AI Assistant
+            services.AddOptions<ApplicationEnvironmentAI>()
+                .Configure<IOptions<ApplicationEnvironment>>((ai, env) =>
+                {
+                    var src = env.Value?.AI;
+                    if (src == null) return;
+                    ai.Provider = src.Provider;
+                    ai.Model = src.Model;
+                    ai.ApiKey = src.ApiKey;
+                    ai.BaseUrl = src.BaseUrl;
+                    ai.Enabled = src.Enabled;
+                    ai.AssistantName = src.AssistantName;
+                });
+            services.AddHttpClient("OpenAIAssistant", client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(60);
+                client.DefaultRequestHeaders.Add("User-Agent", "appointza-assistant/1.0");
+            });
+            services.AddScoped<IAIProvider>(sp =>
+            {
+                var http = sp.GetRequiredService<IHttpClientFactory>().CreateClient("OpenAIAssistant");
+                var opts = sp.GetRequiredService<IOptions<ApplicationEnvironmentAI>>();
+                return new OpenAIProvider(http, opts.Value.ToSettings());
+            });
+            services.AddScoped<IKnowledgeService, KnowledgeService>();
+            services.AddScoped<IAssistantTool, NavigateScreenTool>();
+            services.AddScoped<IAssistantTool, ListAvailableRoomsTool>();
+            services.AddScoped<IAssistantTool, CreateRoomTool>();
+            services.AddScoped<IAssistantTool, CreateServiceTool>();
+            services.AddScoped<IAssistantTool, CreateEventTool>();
+            services.AddScoped<IToolDispatcher, ToolDispatcher>();
+            services.AddScoped<ConversationContextService>();
+            services.AddScoped<AssistantOrchestrator>();
 
             // Campusza product services
             services.AddScoped<CampuszaServices.UserLoginService>();

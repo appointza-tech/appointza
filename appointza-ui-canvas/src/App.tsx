@@ -38,6 +38,7 @@ const SuperAdminOrganisationEdit = lazy(() => import("./pages/superadmin/Organis
 const SuperAdminLocations = lazy(() => import("./pages/superadmin/Locations"));
 const SuperAdminLocationDetail = lazy(() => import("./pages/superadmin/LocationDetail"));
 const SuperAdminUsers = lazy(() => import("./pages/superadmin/Users"));
+const SuperAdminSupportTickets = lazy(() => import("./pages/superadmin/SupportTickets"));
 const SuperAdminReferenceData = lazy(() => import("./pages/superadmin/ReferenceData"));
 const SuperAdminReports = lazy(() => import("./pages/superadmin/Reports"));
 const SuperAdminReportBuilder = lazy(() => import("./pages/superadmin/ReportBuilder"));
