@@ -1,3 +1,4 @@
+using appointza.AI.Providers;
 
 namespace appointza.Utils
 {
@@ -16,6 +17,8 @@ namespace appointza.Utils
         public string baseUrl { get; set; }
         /// <summary>Optional template host path; derived from appointza-urls / baseUrl.</summary>
         public string templateBaseUrl { get; set; }
+        /// <summary>Optional OpenAI-backed assistant settings (ApplicationSettings:AI).</summary>
+        public ApplicationEnvironmentAI AI { get; set; } = new ApplicationEnvironmentAI();
     }
     public class ApplicationEnvironmentAwsS3ConfigData
     {

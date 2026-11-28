@@ -5,9 +5,21 @@ namespace appointza.Services
 {
     static class HospitalitySchemaBootstrap
     {
+        private static volatile bool _schemaEnsured;
+        private static readonly SemaphoreSlim _schemaLock = new(1, 1);
+
         public static async Task EnsureSchemaTransaction(IDb db)
         {
-            string[] statements =
+            if (_schemaEnsured)
+                return;
+
+            await _schemaLock.WaitAsync();
+            try
+            {
+                if (_schemaEnsured)
+                    return;
+
+                string[] statements =
             [
                 """
                 CREATE TABLE IF NOT EXISTS organisation_hospitality_profile (
@@ -167,10 +179,17 @@ namespace appointza.Services
                 """,
             ];
 
-            foreach (var sql in statements)
+                foreach (var sql in statements)
+                {
+                    DbCommand cmd = db.GetCommand(sql);
+                    await db.ExecuteNonQuery(cmd);
+                }
+
+                _schemaEnsured = true;
+            }
+            finally
             {
-                DbCommand cmd = db.GetCommand(sql);
-                await db.ExecuteNonQuery(cmd);
+                _schemaLock.Release();
             }
         }
     }

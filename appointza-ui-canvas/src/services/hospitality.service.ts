@@ -17,6 +17,7 @@ import {
   OrganisationRoomStayActionReq,
 } from "../models/hospitality.model";
 import { AxiosHelperUtils } from "../utils/axioshelper.utils";
+import { getApiErrorMessage } from "../utils/apiError.util";
 import { environment } from "../utils/environment";
 
 export class HospitalityService {
@@ -77,11 +78,20 @@ export class HospitalityService {
   async saveRoom(room: OrganisationRoom) {
     const postdata = new ActionReq<OrganisationRoom>();
     postdata.item = room;
-    const resp = await this.http.post<ActionRes<OrganisationRoom>>(
-      `${this.roomBase}/Save`,
-      postdata,
-    );
-    return resp.item;
+    try {
+      const resp = await this.http.post<ActionRes<OrganisationRoom>>(
+        `${this.roomBase}/Save`,
+        postdata,
+        false,
+        {},
+        { timeout: 25000 },
+      );
+      if (resp?.error) throw new Error(resp.error);
+      if (!resp?.item) throw new Error("Room save did not return a saved record.");
+      return resp.item;
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err, "Could not save room."));
+    }
   }
 
   async deleteRoom(req: OrganisationRoomDeleteReq) {

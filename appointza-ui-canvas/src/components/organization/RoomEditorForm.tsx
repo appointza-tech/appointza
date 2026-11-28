@@ -23,6 +23,7 @@ import {
   ROOM_AMENITY_GROUPS,
   defaultRoomCode,
 } from "@/utils/roomAmenities.util";
+import { resolveRoomStay } from "@/utils/roomBooking.util";
 
 type RoomEditorFormProps = {
   draft: OrganisationRoom;
@@ -371,33 +372,43 @@ export function RoomEditorForm({
         )}
       </SectionCard>
 
-      <SectionCard step={7} title="Current Guest Stay">
-        {draft.guest?.name || draft.booking?.check_in ?
+      <SectionCard step={7} title="Current / Upcoming Stay">
+        {(() => {
+          const activeStay = resolveRoomStay(draft);
+          const stayGuest = activeStay?.guest ?? draft.guest;
+          const stayCheckIn = activeStay?.check_in || draft.booking?.check_in || "";
+          const stayCheckOut = activeStay?.check_out || draft.booking?.check_out || "";
+          const stayPayment = activeStay?.payment ?? draft.payment;
+          const bookedPersons = activeStay?.persons ?? 0;
+          if (!stayGuest?.name && !stayCheckIn) {
+            return <p className="text-sm text-stone-500">No active guest stay for this room.</p>;
+          }
+          return (
           <div className="space-y-2 text-sm text-stone-700">
-            {draft.guest?.name ?
+            {stayGuest?.name ?
               <p>
-                <span className="font-medium">Name:</span> {draft.guest.name}
+                <span className="font-medium">Name:</span> {stayGuest.name}
               </p>
             : null}
-            {draft.guest?.phone ?
+            {stayGuest?.phone ?
               <p>
-                <span className="font-medium">Phone:</span> {draft.guest.phone}
+                <span className="font-medium">Phone:</span> {stayGuest.phone}
               </p>
             : null}
-            {draft.booking?.check_in ?
+            {stayCheckIn ?
               <p>
                 <span className="font-medium">Check-in:</span>{" "}
-                {new Date(draft.booking.check_in).toLocaleDateString("en-IN", {
+                {new Date(`${stayCheckIn.slice(0, 10)}T12:00:00`).toLocaleDateString("en-IN", {
                   day: "numeric",
                   month: "short",
                   year: "numeric",
                 })}
               </p>
             : null}
-            {draft.booking?.check_out ?
+            {stayCheckOut ?
               <p>
                 <span className="font-medium">Check-out:</span>{" "}
-                {new Date(draft.booking.check_out).toLocaleDateString("en-IN", {
+                {new Date(`${stayCheckOut.slice(0, 10)}T12:00:00`).toLocaleDateString("en-IN", {
                   day: "numeric",
                   month: "short",
                   year: "numeric",
@@ -405,13 +416,16 @@ export function RoomEditorForm({
               </p>
             : null}
             <p>
-              <span className="font-medium">Guests:</span> {draft.capacity.total_guests} max
+              <span className="font-medium">Guests:</span>{" "}
+              {bookedPersons > 0
+                ? `${bookedPersons} guest${bookedPersons === 1 ? "" : "s"} · max ${draft.capacity.total_guests}`
+                : `max ${draft.capacity.total_guests}`}
             </p>
-            {draft.payment ?
+            {stayPayment ?
               <p>
                 <span className="font-medium">Payment:</span> ₹
-                {draft.payment.paid.toLocaleString("en-IN")} paid · ₹
-                {draft.payment.balance.toLocaleString("en-IN")} balance
+                {stayPayment.paid.toLocaleString("en-IN")} paid · ₹
+                {stayPayment.balance.toLocaleString("en-IN")} balance
               </p>
             : null}
             {draft.id > 0 && onOpenRoomStatus ?
@@ -425,7 +439,8 @@ export function RoomEditorForm({
               </Button>
             : null}
           </div>
-        : <p className="text-sm text-stone-500">No active guest stay for this room.</p>}
+          );
+        })()}
       </SectionCard>
 
       <Card>

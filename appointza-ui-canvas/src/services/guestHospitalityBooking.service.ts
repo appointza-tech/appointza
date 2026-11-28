@@ -11,6 +11,12 @@ export type HospitalityBookingQuote = {
   duration?: number;
   duration_label?: string;
   room_total?: number;
+  weekday_nights?: number;
+  weekend_nights?: number;
+  weekday_rate?: number;
+  weekend_rate?: number;
+  weekday_room_total?: number;
+  weekend_room_total?: number;
   extra_bed_total?: number;
   extra_guest_total?: number;
   packages_total?: number;

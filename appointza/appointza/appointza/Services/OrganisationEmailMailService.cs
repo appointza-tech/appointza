@@ -42,6 +42,182 @@ namespace appointza.Services
             return await LoadCredentials(db, orgId);
         }
 
+        public async Task<EmailConnectionStatusDto> GetConnectionStatusAsync(long organisationId = 0)
+        {
+            long orgId = organisationId > 0 ? organisationId : RequireOrg();
+            using var db = await _dbProvider.GetDb();
+            await db.Connect();
+            await EnsureSchema(db);
+
+            string sql = @"
+                SELECT oi.id AS integration_id, oi.connection_name, oi.status,
+                       ec.email_provider, ec.email_address, ec.sender_name, ec.reply_to,
+                       ec.smtp_host, ec.smtp_port,
+                       EXISTS (
+                           SELECT 1 FROM integration_secrets s
+                           WHERE s.integration_id = oi.id
+                             AND s.secret_type = @secret_type
+                             AND COALESCE(s.encrypted_value, '') <> ''
+                       ) AS has_smtp_password
+                FROM organization_integrations oi
+                INNER JOIN email_connections ec ON ec.integration_id = oi.id
+                WHERE oi.organisation_id = @organisation_id
+                  AND oi.provider = 'email'
+                  AND COALESCE(oi.is_active, TRUE) = TRUE
+                ORDER BY CASE WHEN oi.status = 'connected' THEN 0 ELSE 1 END, oi.updated_at DESC
+                LIMIT 1;";
+            using var command = db.GetCommand(sql);
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
+            db.AddParameter(command, "secret_type", DbTypes.Types.String).Value = IntegrationSecretTypes.SmtpPassword;
+            using var reader = await db.Execute(command);
+            if (!await reader.ReadAsync())
+            {
+                return new EmailConnectionStatusDto { connected = false };
+            }
+
+            bool hasSecret = reader["has_smtp_password"] != DBNull.Value && Convert.ToBoolean(reader["has_smtp_password"]);
+            string email = reader["email_address"]?.ToString() ?? "";
+            string status = reader["status"]?.ToString() ?? "";
+            return new EmailConnectionStatusDto
+            {
+                connected = string.Equals(status, IntegrationStatuses.Connected, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(email)
+                    && hasSecret,
+                integration_id = Convert.ToInt64(reader["integration_id"]),
+                connection_name = reader["connection_name"]?.ToString() ?? "",
+                email_provider = reader["email_provider"]?.ToString() ?? "gmail",
+                email_address = email,
+                sender_name = reader["sender_name"]?.ToString() ?? "",
+                reply_to = reader["reply_to"]?.ToString() ?? "",
+                smtp_host = reader["smtp_host"]?.ToString() ?? "",
+                smtp_port = reader["smtp_port"] == DBNull.Value ? 587 : Convert.ToInt32(reader["smtp_port"]),
+                has_smtp_password = hasSecret,
+            };
+        }
+
+        public async Task<EmailVerifyConnectionResult> VerifyConnectionAsync(long organisationId = 0)
+        {
+            var creds = await ResolveCredentials(organisationId);
+            if (string.IsNullOrWhiteSpace(creds.email_address))
+                throw new Exception("Email address is required.");
+            if (string.IsNullOrWhiteSpace(creds.smtp_host))
+                throw new Exception("SMTP host is not configured.");
+            if (string.IsNullOrWhiteSpace(creds.smtp_password))
+                throw new Exception("App password / code is missing. Save your app password first.");
+
+            var username = string.IsNullOrWhiteSpace(creds.smtp_username) ? creds.email_address : creds.smtp_username;
+
+            using (var smtp = new SmtpClient())
+            {
+                var secure = ResolveSecureSocketOptions(creds.smtp_tls_mode, creds.smtp_port);
+                await smtp.ConnectAsync(creds.smtp_host, creds.smtp_port > 0 ? creds.smtp_port : 587, secure);
+                await smtp.AuthenticateAsync(username, creds.smtp_password);
+                await smtp.DisconnectAsync(true);
+            }
+
+            bool imapOk = false;
+            if (!string.IsNullOrWhiteSpace(creds.imap_host))
+            {
+                try
+                {
+                    using var imap = new ImapClient();
+                    await imap.ConnectAsync(creds.imap_host, creds.imap_port > 0 ? creds.imap_port : 993, SecureSocketOptions.SslOnConnect);
+                    await imap.AuthenticateAsync(username, creds.smtp_password);
+                    await imap.DisconnectAsync(true);
+                    imapOk = true;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "IMAP verification failed for {Email}", creds.email_address);
+                }
+            }
+
+            return new EmailVerifyConnectionResult
+            {
+                success = true,
+                smtp_ok = true,
+                imap_ok = imapOk,
+                message = imapOk
+                    ? $"Verified {creds.email_address} — SMTP sending and IMAP inbox sync are both ready."
+                    : $"Verified SMTP sending for {creds.email_address}. (Enable IMAP in mailbox settings to sync replies.)",
+            };
+        }
+
+        public async Task<EmailMessageDto> ReplyAsync(EmailReplyReq req, long organisationId = 0)
+        {
+            long orgId = organisationId > 0 ? organisationId : RequireOrg();
+            var creds = await ResolveCredentials(orgId);
+            var body = (req.body_text ?? "").Trim();
+            if (string.IsNullOrEmpty(body))
+                throw new Exception("Reply message is required.");
+
+            using var db = await _dbProvider.GetDb();
+            await db.Connect();
+            await EnsureSchema(db);
+
+            string targetEmail = (req.to_email ?? "").Trim();
+            string subject = (req.subject ?? "").Trim();
+            string inReplyTo = "";
+
+            if (req.message_id > 0)
+            {
+                string findSql = @"
+                    SELECT from_address, to_address, direction, subject, provider_message_id
+                    FROM email_messages
+                    WHERE id = @id AND organisation_id = @organisation_id
+                    LIMIT 1;";
+                using var findCmd = db.GetCommand(findSql);
+                db.AddParameter(findCmd, "id", DbTypes.Types.Long).Value = req.message_id;
+                db.AddParameter(findCmd, "organisation_id", DbTypes.Types.Long).Value = orgId;
+                using var reader = await db.Execute(findCmd);
+                if (!await reader.ReadAsync())
+                {
+                    throw new Exception("Email message not found.");
+                }
+                string dir = reader["direction"]?.ToString() ?? "inbound";
+                string origFrom = reader["from_address"]?.ToString() ?? "";
+                string origTo = reader["to_address"]?.ToString() ?? "";
+                string origSubj = reader["subject"]?.ToString() ?? "";
+                inReplyTo = reader["provider_message_id"]?.ToString() ?? "";
+
+                if (string.IsNullOrWhiteSpace(targetEmail))
+                {
+                    targetEmail = string.Equals(dir, "outbound", StringComparison.OrdinalIgnoreCase)
+                        ? origTo
+                        : origFrom;
+                }
+                if (string.IsNullOrWhiteSpace(subject))
+                {
+                    subject = origSubj.StartsWith("Re:", StringComparison.OrdinalIgnoreCase)
+                        ? origSubj
+                        : string.IsNullOrWhiteSpace(origSubj) ? "Re: Your message" : $"Re: {origSubj}";
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(targetEmail))
+                throw new Exception("Recipient email address is required.");
+            if (string.IsNullOrWhiteSpace(subject))
+                subject = "Re: Your message";
+
+            string sentMessageId = await SendWithCredentialsAsync(
+                creds,
+                targetEmail,
+                subject,
+                body,
+                bodyHtml: null,
+                inReplyTo: inReplyTo);
+
+            return await LogOutboundAsync(
+                db,
+                orgId,
+                creds.integration_id,
+                targetEmail,
+                subject,
+                body,
+                sentMessageId,
+                creds.email_address);
+        }
+
         public async Task SendAsync(
             string toEmail,
             string subject,
@@ -53,19 +229,20 @@ namespace appointza.Services
             await SendWithCredentialsAsync(creds, toEmail, subject, bodyText, bodyHtml);
         }
 
-        public async Task SendWithCredentialsAsync(
+        public async Task<string> SendWithCredentialsAsync(
             OrgEmailSmtpCredentials creds,
             string toEmail,
             string subject,
             string bodyText,
-            string? bodyHtml = null)
+            string? bodyHtml = null,
+            string? inReplyTo = null)
         {
             if (string.IsNullOrWhiteSpace(toEmail))
                 throw new Exception("Recipient email is required.");
             if (string.IsNullOrWhiteSpace(creds.smtp_host))
-                throw new Exception("SMTP host is not configured. Connect email under Profile → Email.");
+                throw new Exception("SMTP host is not configured. Connect email with your App name & code first.");
             if (string.IsNullOrWhiteSpace(creds.smtp_password))
-                throw new Exception("SMTP / app password is missing. Re-save your email connection with an app password.");
+                throw new Exception("App password / code is missing. Re-save your email connection.");
 
             var message = new MimeMessage();
             var fromName = string.IsNullOrWhiteSpace(creds.sender_name) ? creds.email_address : creds.sender_name;
@@ -76,6 +253,15 @@ namespace appointza.Services
                 message.ReplyTo.Add(MailboxAddress.Parse(creds.reply_to.Trim()));
             }
             message.Subject = subject?.Trim() ?? "";
+            if (!string.IsNullOrWhiteSpace(inReplyTo))
+            {
+                var cleanRef = inReplyTo.Trim().Trim('<', '>');
+                if (!string.IsNullOrEmpty(cleanRef))
+                {
+                    message.InReplyTo = cleanRef;
+                    message.References.Add(cleanRef);
+                }
+            }
 
             var builder = new BodyBuilder
             {
@@ -95,6 +281,7 @@ namespace appointza.Services
                 creds.smtp_password);
             await client.SendAsync(message);
             await client.DisconnectAsync(true);
+            return message.MessageId ?? "";
         }
 
         public async Task<EmailInboxSyncResult> SyncInbox(int maxMessages = 40, long organisationId = 0)
@@ -184,34 +371,62 @@ namespace appointza.Services
             return list;
         }
 
-        public async Task LogOutboundAsync(
+        public async Task<EmailMessageDto> LogOutboundAsync(
             IDb db,
             long orgId,
             long integrationId,
             string toEmail,
             string subject,
             string bodyPreview,
-            string providerMessageId = "")
+            string providerMessageId = "",
+            string fromEmail = "")
         {
+            var now = DateTime.UtcNow;
+            var preview = Truncate(bodyPreview ?? "", 480);
+            var fullBody = bodyPreview ?? "";
             string sql = @"
                 INSERT INTO email_messages (
                     organisation_id, integration_id, direction, provider_message_id,
                     from_address, to_address, subject, body_preview, body_text, received_at, created_at
                 ) VALUES (
                     @organisation_id, @integration_id, 'outbound', @provider_message_id,
-                    '', @to_address, @subject, @body_preview, @body_text, @received_at, @created_at
-                );";
-            using var command = db.GetCommand(sql);
-            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
-            db.AddParameter(command, "integration_id", DbTypes.Types.Long).Value = integrationId > 0 ? integrationId : (object)DBNull.Value;
-            db.AddParameter(command, "provider_message_id", DbTypes.Types.String).Value = providerMessageId ?? "";
-            db.AddParameter(command, "to_address", DbTypes.Types.String).Value = toEmail ?? "";
-            db.AddParameter(command, "subject", DbTypes.Types.String).Value = subject ?? "";
-            db.AddParameter(command, "body_preview", DbTypes.Types.String).Value = Truncate(bodyPreview ?? "", 480);
-            db.AddParameter(command, "body_text", DbTypes.Types.String).Value = bodyPreview ?? "";
-            db.AddParameter(command, "received_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-            db.AddParameter(command, "created_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-            await db.ExecuteNonQuery(command);
+                    @from_address, @to_address, @subject, @body_preview, @body_text, @received_at, @created_at
+                )
+                RETURNING id;";
+            long insertedId = 0;
+            using (var command = db.GetCommand(sql))
+            {
+                db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
+                db.AddParameter(command, "integration_id", DbTypes.Types.Long).Value = integrationId > 0 ? integrationId : (object)DBNull.Value;
+                db.AddParameter(command, "provider_message_id", DbTypes.Types.String).Value = providerMessageId ?? "";
+                db.AddParameter(command, "from_address", DbTypes.Types.String).Value = fromEmail ?? "";
+                db.AddParameter(command, "to_address", DbTypes.Types.String).Value = toEmail ?? "";
+                db.AddParameter(command, "subject", DbTypes.Types.String).Value = subject ?? "";
+                db.AddParameter(command, "body_preview", DbTypes.Types.String).Value = preview;
+                db.AddParameter(command, "body_text", DbTypes.Types.String).Value = fullBody;
+                db.AddParameter(command, "received_at", DbTypes.Types.DateTime).Value = now;
+                db.AddParameter(command, "created_at", DbTypes.Types.DateTime).Value = now;
+                using var reader = await db.Execute(command);
+                if (await reader.ReadAsync())
+                {
+                    insertedId = Convert.ToInt64(reader["id"]);
+                }
+            }
+            return new EmailMessageDto
+            {
+                id = insertedId,
+                organisation_id = orgId,
+                integration_id = integrationId > 0 ? integrationId : null,
+                direction = "outbound",
+                provider_message_id = providerMessageId ?? "",
+                from_address = fromEmail ?? "",
+                to_address = toEmail ?? "",
+                subject = subject ?? "",
+                body_preview = preview,
+                body_text = fullBody,
+                received_at = now,
+                created_at = now,
+            };
         }
 
         private async Task<bool> InsertInboundMessage(
@@ -264,7 +479,7 @@ namespace appointza.Services
         private async Task<OrgEmailSmtpCredentials> LoadCredentials(IDb db, long orgId)
         {
             string sql = @"
-                SELECT oi.id AS integration_id, ec.email_provider, ec.email_address, ec.sender_name, ec.reply_to,
+                SELECT oi.id AS integration_id, oi.connection_name, ec.email_provider, ec.email_address, ec.sender_name, ec.reply_to,
                        ec.smtp_host, ec.smtp_port, ec.smtp_tls_mode, ec.smtp_username
                 FROM organization_integrations oi
                 INNER JOIN email_connections ec ON ec.integration_id = oi.id
@@ -278,12 +493,13 @@ namespace appointza.Services
             using var reader = await db.Execute(command);
             if (!await reader.ReadAsync())
             {
-                throw new Exception("No email connection found. Connect Gmail/SMTP under Profile → Email.");
+                throw new Exception("No email connection found. Connect Gmail/SMTP with your App name & code first.");
             }
 
             var creds = new OrgEmailSmtpCredentials
             {
                 integration_id = Convert.ToInt64(reader["integration_id"]),
+                connection_name = HasColumn(reader, "connection_name") ? reader["connection_name"]?.ToString() ?? "" : "",
                 email_provider = reader["email_provider"]?.ToString() ?? "gmail",
                 email_address = reader["email_address"]?.ToString() ?? "",
                 sender_name = reader["sender_name"]?.ToString() ?? "",
@@ -453,6 +669,16 @@ CREATE INDEX IF NOT EXISTS idx_email_messages_org
                 received_at = reader["received_at"] == DBNull.Value ? null : Convert.ToDateTime(reader["received_at"]),
                 created_at = reader["created_at"] == DBNull.Value ? DateTime.UtcNow : Convert.ToDateTime(reader["created_at"]),
             };
+        }
+
+        private static bool HasColumn(DbDataReader reader, string name)
+        {
+            for (var i = 0; i < reader.FieldCount; i++)
+            {
+                if (string.Equals(reader.GetName(i), name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
 
         private static string StripHtml(string html)

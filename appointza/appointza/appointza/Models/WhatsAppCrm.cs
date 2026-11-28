@@ -195,4 +195,29 @@ namespace appointza.Models
         public bool is_auth_error { get; set; }
         public bool is_transient { get; set; }
     }
+
+    public class WhatsAppCloudMediaUploadResult
+    {
+        public bool success { get; set; }
+        public string media_id { get; set; } = string.Empty;
+        public string error { get; set; } = string.Empty;
+        public int http_status { get; set; }
+        public bool is_transient { get; set; }
+    }
+
+    public class WhatsAppCloudMediaDownloadResult
+    {
+        public bool success { get; set; }
+        public byte[] bytes { get; set; } = Array.Empty<byte>();
+        public string content_type { get; set; } = "application/octet-stream";
+        public string error { get; set; } = string.Empty;
+        public int http_status { get; set; }
+    }
+
+    public class WhatsAppMediaContentResult
+    {
+        public byte[] bytes { get; set; } = Array.Empty<byte>();
+        public string content_type { get; set; } = "image/jpeg";
+        public string file_name { get; set; } = "image";
+    }
 }

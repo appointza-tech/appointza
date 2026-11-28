@@ -56,4 +56,6 @@ Desktop.ini
 
 # Local build artifacts
 **/dist-test/
+**/test-results/
+**/playwright-report/
 

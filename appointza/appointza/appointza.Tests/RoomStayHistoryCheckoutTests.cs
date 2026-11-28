@@ -1,4 +1,5 @@
 using appointza.Models.Hospitality;
+using appointza.Services;
 using appointza.Utils;
 using Xunit;
 
@@ -196,5 +197,202 @@ public class RoomStayHistoryCheckoutTests
             room,
             new DateTime(2026, 11, 20, 14, 0, 0),
             new DateTime(2026, 11, 21, 11, 0, 0)));
+    }
+
+    [Fact]
+    public void ValidateCheckInWindow_rejects_early_checkin_and_allows_stay_date()
+    {
+        var stay = new RoomStayRecord
+        {
+            booking_id = "BK-DEC5",
+            check_in = "2026-12-05",
+            check_out = "2026-12-06",
+            status = "reserved",
+        };
+
+        var earlyEx = Assert.Throws<InvalidOperationException>(() =>
+            OrganisationRoomService.ValidateCheckInWindow(stay, new DateOnly(2026, 11, 28)));
+        Assert.Contains("2026-12-05", earlyEx.Message);
+
+        var lateEx = Assert.Throws<InvalidOperationException>(() =>
+            OrganisationRoomService.ValidateCheckInWindow(stay, new DateOnly(2026, 12, 7)));
+        Assert.Contains("2026-12-06", lateEx.Message);
+
+        OrganisationRoomService.ValidateCheckInWindow(stay, new DateOnly(2026, 12, 5));
+        OrganisationRoomService.ValidateCheckInWindow(stay, new DateOnly(2026, 12, 6));
+    }
+
+    [Fact]
+    public void PreserveStaysOnUpdate_does_not_restore_cleared_guest_when_stays_present()
+    {
+        var existing = new OrganisationRoom
+        {
+            status = "occupied",
+            guest = new RoomGuestData { name = "Appointza", phone = "8270612215" },
+            payment = new RoomPaymentData { total = 2000, paid = 0, balance = 2000 },
+            booking = new RoomBookingData
+            {
+                stays =
+                [
+                    new RoomStayRecord
+                    {
+                        booking_id = "BK-1",
+                        check_in = "2026-12-05",
+                        check_out = "2026-12-06",
+                        status = "checked_in",
+                    },
+                ],
+            },
+        };
+
+        var incoming = new OrganisationRoom
+        {
+            status = "cleaning",
+            guest = null,
+            payment = null,
+            booking = new RoomBookingData
+            {
+                stays =
+                [
+                    new RoomStayRecord
+                    {
+                        booking_id = "BK-1",
+                        check_in = "2026-12-05",
+                        check_out = "2026-12-06",
+                        status = "checked_out",
+                        closed = true,
+                        payment = new RoomPaymentData { total = 2000, paid = 0, balance = 2000 },
+                    },
+                ],
+            },
+        };
+
+        RoomStayHistory.PreserveStaysOnUpdate(incoming, existing);
+        Assert.Null(incoming.guest);
+        Assert.Null(incoming.payment);
+    }
+
+    [Fact]
+    public void OverlayBoardDay_and_OccupancyByDay_keep_checked_out_stay_visible_on_stay_dates()
+    {
+        var room = new OrganisationRoom
+        {
+            status = "cleaning",
+            booking = new RoomBookingData
+            {
+                stays =
+                [
+                    new RoomStayRecord
+                    {
+                        booking_id = "BK-CO-1",
+                        check_in = "2026-12-05",
+                        check_out = "2026-12-06",
+                        nights = 1,
+                        closed = true,
+                        status = "checked_out",
+                        guest = new RoomGuestData { name = "Appointza", phone = "8270612215" },
+                        payment = new RoomPaymentData { total = 2000, paid = 0, balance = 2000 },
+                    },
+                ],
+            },
+        };
+
+        var occupancy = RoomStayHistory.OccupancyByDay([room], new DateOnly(2026, 12, 1));
+        Assert.True(occupancy.ContainsKey("2026-12-05"));
+        Assert.True(occupancy.ContainsKey("2026-12-06"));
+
+        RoomStayHistory.OverlayBoardDay(room, new DateOnly(2026, 12, 5));
+        Assert.Equal("BK-CO-1", room.booking?.booking_id);
+        Assert.Equal(2000, room.payment?.balance);
+
+        // Unrelated date clears sticky guest/payment cleanly
+        RoomStayHistory.OverlayBoardDay(room, new DateOnly(2026, 12, 8));
+        Assert.Null(room.guest);
+        Assert.Equal("", room.booking?.booking_id);
+    }
+
+    [Fact]
+    public void Calculator_returns_weekday_and_weekend_night_breakdown()
+    {
+        var room = new OrganisationRoom
+        {
+            capacity = new RoomCapacityData { total_guests = 2, extra_beds_allowed = 0 },
+            pricing = new RoomPricingData { price_per_night = 1500, weekend_price = 2000 },
+        };
+
+        // Thu Dec 3 (weekday 1500) + Fri Dec 4 (weekend 2000) -> Sat Dec 5 checkout
+        var quote = HospitalityBookingCalculator.Compute(
+            new DateOnly(2026, 12, 3),
+            new DateOnly(2026, 12, 5),
+            persons: 2,
+            extraBeds: 0,
+            room: room,
+            packages: [],
+            packageIds: null,
+            guestServices: [],
+            guestServiceIds: null);
+
+        Assert.Equal(2, quote.nights);
+        Assert.Equal(1, quote.weekday_nights);
+        Assert.Equal(1, quote.weekend_nights);
+        Assert.Equal(1500, quote.weekday_rate);
+        Assert.Equal(2000, quote.weekend_rate);
+        Assert.Equal(1500, quote.weekday_room_total);
+        Assert.Equal(2000, quote.weekend_room_total);
+        Assert.Equal(3500, quote.room_total);
+
+        // Thu–Sun (3 nights: Thu 1500 + Fri 2000 + Sat 2000 = 5500)
+        var thuSunQuote = HospitalityBookingCalculator.Compute(
+            new DateOnly(2026, 12, 3),
+            new DateOnly(2026, 12, 6),
+            persons: 2,
+            extraBeds: 0,
+            room: room);
+        Assert.Equal(3, thuSunQuote.nights);
+        Assert.Equal(5500, thuSunQuote.room_total);
+
+        // Blank weekend rate falls back to weekday rate across all nights
+        var flatRoom = new OrganisationRoom
+        {
+            capacity = new RoomCapacityData { total_guests = 2 },
+            pricing = new RoomPricingData { price_per_night = 1500, weekend_price = 0 },
+        };
+        var flatQuote = HospitalityBookingCalculator.Compute(
+            new DateOnly(2026, 12, 3),
+            new DateOnly(2026, 12, 6),
+            persons: 2,
+            extraBeds: 0,
+            room: flatRoom);
+        Assert.Equal(4500, flatQuote.room_total);
+    }
+
+    [Fact]
+    public void OverlapsOtherStays_blocks_overlap_and_allows_back_to_back()
+    {
+        var dec5Stay = new RoomStayRecord
+        {
+            booking_id = "BK-5",
+            booking_guid = "g-5",
+            check_in = "2026-12-05",
+            check_out = "2026-12-06",
+            status = "reserved",
+        };
+        var editedStay = new RoomStayRecord
+        {
+            booking_id = "BK-6",
+            booking_guid = "g-6",
+            check_in = "2026-12-08",
+            check_out = "2026-12-09",
+            status = "reserved",
+        };
+        var stays = new List<RoomStayRecord> { dec5Stay, editedStay };
+
+        // Overlap Dec 5-7 with existing Dec 5-6 -> blocked
+        Assert.True(RoomStayHistory.OverlapsOtherStays(
+            stays, editedStay, new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 7)));
+
+        // Back-to-back Dec 6-7 after Dec 5-6 -> allowed
+        Assert.False(RoomStayHistory.OverlapsOtherStays(
+            stays, editedStay, new DateOnly(2026, 12, 6), new DateOnly(2026, 12, 7)));
     }
 }

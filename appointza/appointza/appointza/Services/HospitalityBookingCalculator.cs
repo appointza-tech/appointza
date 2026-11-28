@@ -80,6 +80,14 @@ namespace appointza.Services
                         : "Stay packages include your room — select a room for your dates.");
 
             decimal roomTotal = 0;
+            int weekdayNights = 0;
+            int weekendNights = 0;
+            decimal weekdayRate = room?.pricing.price_per_night ?? 0;
+            decimal weekendRate = (room?.pricing.weekend_price ?? 0) > 0
+                ? room!.pricing.weekend_price
+                : weekdayRate;
+            decimal weekdayRoomTotal = 0;
+            decimal weekendRoomTotal = 0;
             decimal extraBedTotal = 0;
             decimal extraGuestTotal = 0;
             var maxExtraBeds = 0;
@@ -113,14 +121,19 @@ namespace appointza.Services
                 }
                 else
                 {
-                    roomTotal = SumOvernightRates(room.pricing, checkIn, checkOut);
+                    (roomTotal, weekdayNights, weekendNights, weekdayRoomTotal, weekendRoomTotal) =
+                        SummarizeOvernightRates(room.pricing, checkIn, checkOut);
                     extraBedTotal = extraBeds * room.pricing.extra_guest_charge * nights;
                     extraGuestTotal = Math.Max(0, persons - room.capacity.total_guests - extraBeds)
                         * room.pricing.extra_guest_charge * nights;
                 }
 
                 if (hasStayPackage)
+                {
                     roomTotal = 0;
+                    weekdayRoomTotal = 0;
+                    weekendRoomTotal = 0;
+                }
             }
             else if (extraBeds > 0)
             {
@@ -158,6 +171,12 @@ namespace appointza.Services
                 duration = duration,
                 duration_label = durationLabel,
                 room_total = roomTotal,
+                weekday_nights = weekdayNights,
+                weekend_nights = weekendNights,
+                weekday_rate = weekdayRate,
+                weekend_rate = weekendRate,
+                weekday_room_total = weekdayRoomTotal,
+                weekend_room_total = weekendRoomTotal,
                 extra_bed_total = extraBedTotal,
                 extra_guest_total = extraGuestTotal,
                 packages_total = packagesTotal,
@@ -365,19 +384,39 @@ namespace appointza.Services
             return service != null;
         }
 
-        static decimal SumOvernightRates(RoomPricingData pricing, DateOnly checkIn, DateOnly checkOut)
+        static (decimal total, int weekdayNights, int weekendNights, decimal weekdayTotal, decimal weekendTotal)
+            SummarizeOvernightRates(RoomPricingData pricing, DateOnly checkIn, DateOnly checkOut)
         {
-            decimal total = 0;
+            decimal weekdayTotal = 0;
+            decimal weekendTotal = 0;
+            int weekdayNights = 0;
+            int weekendNights = 0;
             for (var night = checkIn; night < checkOut; night = night.AddDays(1))
-                total += NightlyRate(pricing, night);
-            return total;
+            {
+                var rate = NightlyRate(pricing, night, out var isWeekend);
+                if (isWeekend)
+                {
+                    weekendNights++;
+                    weekendTotal += rate;
+                }
+                else
+                {
+                    weekdayNights++;
+                    weekdayTotal += rate;
+                }
+            }
+            return (weekdayTotal + weekendTotal, weekdayNights, weekendNights, weekdayTotal, weekendTotal);
         }
 
-        static decimal NightlyRate(RoomPricingData pricing, DateOnly night)
+        static decimal NightlyRate(RoomPricingData pricing, DateOnly night, out bool isWeekendApplied)
         {
             var isWeekend = night.DayOfWeek is DayOfWeek.Friday or DayOfWeek.Saturday or DayOfWeek.Sunday;
             if (isWeekend && pricing.weekend_price > 0)
+            {
+                isWeekendApplied = true;
                 return pricing.weekend_price;
+            }
+            isWeekendApplied = false;
             return pricing.price_per_night;
         }
     }

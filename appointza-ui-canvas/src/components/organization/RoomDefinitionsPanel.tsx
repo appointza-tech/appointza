@@ -12,6 +12,7 @@ import { organisationRoomsQueryKey, useOrganisationRooms } from "@/hooks/useOrga
 import { RoomEditorForm } from "@/components/organization/RoomEditorForm";
 import { ResponsiveEditSheet } from "@/components/organization/ResponsiveEditSheet";
 import { cloneRoom, defaultRoomCode } from "@/utils/roomAmenities.util";
+import { getActiveStayOnDate, getNextUpcomingStay } from "@/utils/roomBooking.util";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
 import { RegisterCreateSkipButton } from "@/components/onboarding/RegisterCreateSkipButton";
@@ -46,6 +47,7 @@ export function RoomDefinitionsPanel({
   });
 
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string>("");
   const [deleting, setDeleting] = useState(false);
   const [search, setSearch] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
@@ -116,6 +118,7 @@ export function RoomDefinitionsPanel({
     openedFromUrlRef.current = null;
     const room = emptyRoom(organisationId, locationId);
     setDraft(room);
+    setSaveError("");
     syncEditorUrl();
     setEditorOpen(true);
   };
@@ -144,6 +147,7 @@ export function RoomDefinitionsPanel({
       }
       openedFromUrlRef.current = cloned.id;
       setDraft(cloned);
+      setSaveError("");
       syncEditorUrl(cloned.id);
       setEditorOpen(true);
     },
@@ -174,6 +178,7 @@ export function RoomDefinitionsPanel({
       toast({ title: "Room number is required", variant: "destructive" });
       return;
     }
+    setSaveError("");
     setSaving(true);
     try {
       const payload = cloneRoom(draft);
@@ -187,11 +192,13 @@ export function RoomDefinitionsPanel({
       }
       const wasCreate = !(payload.id > 0);
       await hospitalityService.saveRoom(payload);
-      closeEditor();
-      await queryClient.invalidateQueries({
-        queryKey: organisationRoomsQueryKey(organisationId, locationId),
-      });
+      setEditorOpen(false);
+      openedFromUrlRef.current = null;
+      syncEditorUrl();
       toast({ title: "Saved", description: "Room saved successfully." });
+      const roomKey = organisationRoomsQueryKey(organisationId, locationId);
+      await queryClient.invalidateQueries({ queryKey: roomKey });
+      await queryClient.refetchQueries({ queryKey: roomKey });
 
       if (wasCreate && isRegisterCreateFlow()) {
         const returnTo = readRegisterCreateReturn() || BUSINESS_CREATE_PATH;
@@ -199,9 +206,11 @@ export function RoomDefinitionsPanel({
         navigate(returnTo, { replace: true });
       }
     } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not save room.";
+      setSaveError(message);
       toast({
         title: "Save failed",
-        description: error instanceof Error ? error.message : "Unknown error",
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -220,11 +229,13 @@ export function RoomDefinitionsPanel({
         id: draft.id,
         organisation_id: organisationId,
       });
-      closeEditor();
-      await queryClient.invalidateQueries({
-        queryKey: organisationRoomsQueryKey(organisationId, locationId),
-      });
+      setEditorOpen(false);
+      openedFromUrlRef.current = null;
+      syncEditorUrl();
       toast({ title: "Deleted", description: "Room removed." });
+      const roomKey = organisationRoomsQueryKey(organisationId, locationId);
+      await queryClient.invalidateQueries({ queryKey: roomKey });
+      await queryClient.refetchQueries({ queryKey: roomKey });
     } catch (error) {
       toast({
         title: "Delete failed",
@@ -303,7 +314,12 @@ export function RoomDefinitionsPanel({
             </div>
           </div>
         : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredRooms.map((room) => (
+            {filteredRooms.map((room) => {
+              const now = new Date();
+              const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+              const activeToday = getActiveStayOnDate(room, todayKey);
+              const upcomingStay = !activeToday ? getNextUpcomingStay(room, todayKey) : null;
+              return (
               <div
                 key={room.id}
                 role="button"
@@ -318,18 +334,29 @@ export function RoomDefinitionsPanel({
                 <p className="mt-0.5 text-[12px] capitalize text-[#667085]">
                   {room.room_name || room.room_type} · Floor {room.floor_number}
                 </p>
-                {room.guest?.name ?
+                {activeToday?.guest?.name ? (
                   <p className="mt-2 text-[12px] text-[#667085]">
-                    Guest: <span className="font-medium text-[#344054]">{room.guest.name}</span>
+                    Guest: <span className="font-medium text-[#344054]">{activeToday.guest.name}</span>
                   </p>
-                : null}
+                ) : upcomingStay?.check_in ? (
+                  <p className="mt-2 text-[12px] text-[#98a2b3]">
+                    Upcoming stay:{" "}
+                    {new Date(`${upcomingStay.check_in.slice(0, 10)}T12:00:00`).toLocaleDateString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                    })}
+                  </p>
+                ) : null}
                 <p className="mt-2 text-[13px] text-[#344054]">
-                  ₹{room.pricing.price_per_night.toLocaleString("en-IN")}/night · up to{" "}
-                  {room.capacity.total_guests} guests
+                  {room.pricing.weekend_price > 0
+                    ? `Weekday ₹${room.pricing.price_per_night.toLocaleString("en-IN")} · Weekend ₹${room.pricing.weekend_price.toLocaleString("en-IN")}/night`
+                    : `₹${room.pricing.price_per_night.toLocaleString("en-IN")}/night`}{" "}
+                  · up to {room.capacity.total_guests} guests
                 </p>
                 <span className={cn(org.btnOutline, "mt-3 pointer-events-none")}>Edit room</span>
               </div>
-            ))}
+              );
+            })}
           </div>
         }
       </div>
@@ -339,6 +366,7 @@ export function RoomDefinitionsPanel({
         onOpenChange={setEditorOpen}
         title={editorTitle}
         subtitle="Room master — details, pricing, and amenities."
+        errorMessage={saveError || undefined}
         isEdit={draft.id > 0}
         saving={saving}
         deleting={deleting}

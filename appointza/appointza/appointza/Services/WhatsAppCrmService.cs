@@ -272,6 +272,180 @@ namespace appointza.Services
             return saved;
         }
 
+        private static readonly HashSet<string> AllowedWhatsAppImageTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "image/jpeg",
+            "image/jpg",
+            "image/png",
+            "image/webp",
+        };
+
+        public const int MaxWhatsAppImageBytes = 5 * 1024 * 1024;
+
+        public async Task<WhatsAppMessageDto> SendImage(
+            long conversationId,
+            byte[] imageBytes,
+            string fileName,
+            string contentType,
+            string? caption = null,
+            long organisationId = 0)
+        {
+            var orgId = ResolveOrganisationId(organisationId);
+            if (orgId <= 0) throw new Exception("Organisation is required.");
+            if (conversationId <= 0) throw new Exception("Conversation is required.");
+            if (imageBytes == null || imageBytes.Length == 0) throw new Exception("Image file is required.");
+            if (imageBytes.Length > MaxWhatsAppImageBytes) throw new Exception("Image must be 5 MB or smaller.");
+
+            var mime = NormalizeImageContentType(contentType, fileName);
+            if (!AllowedWhatsAppImageTypes.Contains(mime))
+            {
+                throw new Exception("Unsupported image type. Use JPEG, PNG, or WebP.");
+            }
+            if (mime == "image/jpg") mime = "image/jpeg";
+
+            await _outboundGuard.EnsureOutboundAllowedAsync();
+
+            using var db = await _dbProvider.GetDb();
+            await db.Connect();
+            await EnsureMediaSchema(db);
+
+            var conversation = await GetConversation(db, orgId, conversationId);
+            var connection = await GetConnectionById(db, conversation.whatsapp_connection_id, orgId);
+            if (connection == null || !connection.is_active ||
+                connection.status != IntegrationStatuses.Connected ||
+                string.IsNullOrWhiteSpace(connection.access_token))
+            {
+                throw new Exception("WhatsApp is not connected for this organisation.");
+            }
+
+            if (await IsOptedOutAnyPurpose(db, orgId, conversation.customer_wa_id))
+            {
+                throw new Exception("Recipient has opted out of WhatsApp messages.");
+            }
+
+            var safeFileName = string.IsNullOrWhiteSpace(fileName) ? "image.jpg" : Path.GetFileName(fileName);
+            var upload = await _cloudApi.UploadMediaAsync(
+                connection.phone_number_id,
+                connection.access_token,
+                imageBytes,
+                safeFileName,
+                mime);
+
+            if (!upload.success || string.IsNullOrWhiteSpace(upload.media_id))
+            {
+                throw new Exception(string.IsNullOrWhiteSpace(upload.error)
+                    ? "Failed to upload image to WhatsApp."
+                    : upload.error);
+            }
+
+            var cleanCaption = (caption ?? "").Trim();
+            var storedText = string.IsNullOrEmpty(cleanCaption) ? "[image]" : cleanCaption;
+            var preview = string.IsNullOrEmpty(cleanCaption) ? "[image]" : $"Image: {cleanCaption}";
+            var now = DateTime.UtcNow;
+
+            var messageId = await InsertMessage(
+                db,
+                orgId,
+                connection.whatsapp_connection_id,
+                conversation.id,
+                "",
+                WhatsAppMessageDirections.Outbound,
+                "image",
+                storedText,
+                upload.media_id,
+                WhatsAppMessageStatuses.Queued,
+                "",
+                now);
+
+            await UpsertMediaBytes(db, orgId, messageId, upload.media_id, mime, safeFileName, imageBytes);
+
+            var send = await _cloudApi.SendImageAsync(
+                connection.phone_number_id,
+                connection.access_token,
+                conversation.customer_wa_id,
+                upload.media_id,
+                cleanCaption);
+
+            if (!send.success)
+            {
+                await UpdateMessageStatus(db, messageId, WhatsAppMessageStatuses.Failed, send.error, send.provider_message_id);
+                var failed = await GetMessage(db, orgId, messageId)
+                    ?? BuildOutboundMessageDto(
+                        messageId, orgId, connection.whatsapp_connection_id, conversation.id,
+                        send.provider_message_id, "image", storedText, WhatsAppMessageStatuses.Failed, send.error, now, upload.media_id);
+                await _realtime.PublishMessageStatusChanged(failed);
+                throw new Exception(string.IsNullOrWhiteSpace(send.error)
+                    ? "Failed to send WhatsApp image."
+                    : send.error);
+            }
+
+            await UpdateMessageStatus(db, messageId, WhatsAppMessageStatuses.Sent, "", send.provider_message_id);
+            await TouchConversation(db, conversation.id, preview, now, incrementUnread: false);
+
+            var saved = await GetMessage(db, orgId, messageId)
+                ?? BuildOutboundMessageDto(
+                    messageId, orgId, connection.whatsapp_connection_id, conversation.id,
+                    send.provider_message_id, "image", storedText, WhatsAppMessageStatuses.Sent, "", now, upload.media_id);
+            var updatedConversation = await GetConversation(db, orgId, conversation.id);
+            await _realtime.PublishMessageUpserted(saved, updatedConversation);
+            return saved;
+        }
+
+        public async Task<WhatsAppMediaContentResult?> GetMessageMedia(long messageId, long organisationId = 0)
+        {
+            var orgId = ResolveOrganisationId(organisationId);
+            if (orgId <= 0) throw new Exception("Organisation is required.");
+            if (messageId <= 0) return null;
+
+            using var db = await _dbProvider.GetDb();
+            await db.Connect();
+            await EnsureMediaSchema(db);
+
+            var msg = await GetMessage(db, orgId, messageId);
+            if (msg == null) return null;
+
+            using (var cmd = db.GetCommand(@"
+                SELECT content, content_type, file_name
+                FROM whatsapp_media
+                WHERE organisation_id = @organisation_id AND message_id = @message_id
+                LIMIT 1;"))
+            {
+                db.AddParameter(cmd, "organisation_id", DbTypes.Types.Long).Value = orgId;
+                db.AddParameter(cmd, "message_id", DbTypes.Types.Long).Value = messageId;
+                using var reader = await db.Execute(cmd);
+                if (await reader.ReadAsync())
+                {
+                    var raw = reader["content"];
+                    if (raw is byte[] bytes && bytes.Length > 0)
+                    {
+                        return new WhatsAppMediaContentResult
+                        {
+                            bytes = bytes,
+                            content_type = reader["content_type"]?.ToString() ?? "image/jpeg",
+                            file_name = reader["file_name"]?.ToString() ?? "image",
+                        };
+                    }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(msg.media_id)) return null;
+
+            var connection = await GetConnectionById(db, msg.whatsapp_connection_id, orgId);
+            if (connection == null || string.IsNullOrWhiteSpace(connection.access_token)) return null;
+
+            var downloaded = await _cloudApi.DownloadMediaAsync(msg.media_id, connection.access_token);
+            if (!downloaded.success || downloaded.bytes.Length == 0) return null;
+
+            var fileName = $"whatsapp-{msg.id}{ExtensionForContentType(downloaded.content_type)}";
+            await UpsertMediaBytes(db, orgId, msg.id, msg.media_id, downloaded.content_type, fileName, downloaded.bytes);
+            return new WhatsAppMediaContentResult
+            {
+                bytes = downloaded.bytes,
+                content_type = downloaded.content_type,
+                file_name = fileName,
+            };
+        }
+
         public async Task<WhatsAppConversationDto> PatchConversation(WhatsAppConversationPatchReq req)
         {
             var orgId = ResolveOrganisationId(req.organisation_id);
@@ -1019,7 +1193,10 @@ namespace appointza.Services
                      mediaObj.TryGetProperty("id", out var mediaIdProp))
             {
                 mediaId = mediaIdProp.GetString() ?? "";
-                text = $"[{type}]";
+                var captionText = mediaObj.TryGetProperty("caption", out var capProp)
+                    ? capProp.GetString() ?? ""
+                    : "";
+                text = !string.IsNullOrWhiteSpace(captionText) ? captionText.Trim() : $"[{type}]";
             }
             else
             {
@@ -1097,6 +1274,36 @@ namespace appointza.Services
                 WhatsAppMessageStatuses.Received,
                 "",
                 providerTs);
+
+            if (!string.IsNullOrWhiteSpace(mediaId) &&
+                !string.IsNullOrWhiteSpace(connection.access_token) &&
+                string.Equals(type, "image", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    await EnsureMediaSchema(db);
+                    var downloaded = await _cloudApi.DownloadMediaAsync(mediaId, connection.access_token);
+                    if (downloaded.success && downloaded.bytes.Length > 0)
+                    {
+                        var fileName = $"whatsapp-{messageId}{ExtensionForContentType(downloaded.content_type)}";
+                        await UpsertMediaBytes(
+                            db,
+                            connection.organisation_id,
+                            messageId,
+                            mediaId,
+                            downloaded.content_type,
+                            fileName,
+                            downloaded.bytes);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Best-effort inbound WhatsApp image download failed for message {MessageId}; will retry on view",
+                        messageId);
+                }
+            }
 
             if (IsStopKeyword(text))
             {
@@ -1398,7 +1605,8 @@ namespace appointza.Services
             string textContent,
             string status,
             string failureReason,
-            DateTime createdAt) =>
+            DateTime createdAt,
+            string mediaId = "") =>
             new()
             {
                 id = messageId,
@@ -1409,12 +1617,84 @@ namespace appointza.Services
                 direction = WhatsAppMessageDirections.Outbound,
                 message_type = messageType,
                 text_content = textContent ?? "",
-                media_id = "",
+                media_id = mediaId ?? "",
                 status = status,
                 failure_reason = failureReason ?? "",
                 provider_timestamp = createdAt,
                 created_at = createdAt,
                 updated_at = DateTime.UtcNow,
+            };
+
+        private static async Task EnsureMediaSchema(IDb db)
+        {
+            string sql = @"
+                CREATE TABLE IF NOT EXISTS whatsapp_media (
+                    id BIGSERIAL PRIMARY KEY,
+                    organisation_id BIGINT NOT NULL,
+                    message_id BIGINT NOT NULL UNIQUE,
+                    media_id VARCHAR(255) NOT NULL DEFAULT '',
+                    content_type VARCHAR(120) NOT NULL DEFAULT 'image/jpeg',
+                    file_name VARCHAR(255) NOT NULL DEFAULT 'image',
+                    content BYTEA NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_whatsapp_media_org_msg
+                    ON whatsapp_media (organisation_id, message_id);";
+            using var cmd = db.GetCommand(sql);
+            await db.ExecuteNonQuery(cmd);
+        }
+
+        private static async Task UpsertMediaBytes(
+            IDb db,
+            long organisationId,
+            long messageId,
+            string mediaId,
+            string contentType,
+            string fileName,
+            byte[] bytes)
+        {
+            string sql = @"
+                INSERT INTO whatsapp_media (
+                    organisation_id, message_id, media_id, content_type, file_name, content, created_at
+                ) VALUES (
+                    @organisation_id, @message_id, @media_id, @content_type, @file_name, @content, @created_at
+                )
+                ON CONFLICT (message_id) DO UPDATE SET
+                    media_id = EXCLUDED.media_id,
+                    content_type = EXCLUDED.content_type,
+                    file_name = EXCLUDED.file_name,
+                    content = EXCLUDED.content;";
+            using var cmd = db.GetCommand(sql);
+            db.AddParameter(cmd, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+            db.AddParameter(cmd, "message_id", DbTypes.Types.Long).Value = messageId;
+            db.AddParameter(cmd, "media_id", DbTypes.Types.String).Value = mediaId ?? "";
+            db.AddParameter(cmd, "content_type", DbTypes.Types.String).Value = string.IsNullOrWhiteSpace(contentType) ? "image/jpeg" : contentType;
+            db.AddParameter(cmd, "file_name", DbTypes.Types.String).Value = string.IsNullOrWhiteSpace(fileName) ? "image" : fileName;
+            db.AddParameter(cmd, "content", DbTypes.Types.ByteArray).Value = bytes;
+            db.AddParameter(cmd, "created_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+            await db.ExecuteNonQuery(cmd);
+        }
+
+        private static string NormalizeImageContentType(string? contentType, string? fileName)
+        {
+            var mime = (contentType ?? "").Split(';')[0].Trim().ToLowerInvariant();
+            if (!string.IsNullOrEmpty(mime) && mime != "application/octet-stream")
+                return mime;
+            var ext = Path.GetExtension(fileName ?? "").ToLowerInvariant();
+            return ext switch
+            {
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                _ => "image/jpeg",
+            };
+        }
+
+        private static string ExtensionForContentType(string? contentType) =>
+            (contentType ?? "").ToLowerInvariant() switch
+            {
+                "image/png" => ".png",
+                "image/webp" => ".webp",
+                _ => ".jpg",
             };
 
         private async Task UpdateMessageStatus(

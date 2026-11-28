@@ -25,6 +25,10 @@ import {
 } from "@/models/hospitality.model";
 import { formatRoomTypeLabel } from "@/utils/roomAmenities.util";
 import {
+  canCancelStay,
+  canCheckInStay,
+  resolveRoomBookingId,
+  resolveRoomStay,
   roomBookingLabel,
   roomBookingReference,
   roomGuestName,
@@ -88,14 +92,40 @@ export default function RoomBookingDetailsDialog({
   const [editGuestName, setEditGuestName] = useState("");
   const [editGuestPhone, setEditGuestPhone] = useState("");
 
+  const activeStay = resolveRoomStay(room);
+  const effectiveBookingId = resolveRoomBookingId(room);
+  const effectiveGuest =
+    room?.guest?.name?.trim() || room?.guest?.phone?.trim()
+      ? room.guest
+      : activeStay?.guest ?? room?.guest ?? null;
+  const effectivePayment =
+    (room?.payment?.total ?? 0) > 0 ? room?.payment : activeStay?.payment ?? room?.payment ?? null;
+  const effectiveCheckIn = room?.booking?.check_in || activeStay?.check_in || "";
+  const effectiveCheckOut = room?.booking?.check_out || activeStay?.check_out || "";
+  const effectiveNights = room?.booking?.nights || activeStay?.nights || 0;
+  const displayRoom: OrganisationRoom | null = room
+    ? {
+        ...room,
+        guest: effectiveGuest,
+        payment: effectivePayment,
+        booking: {
+          booking_id: effectiveBookingId,
+          check_in: effectiveCheckIn,
+          check_out: effectiveCheckOut,
+          nights: effectiveNights,
+          stays: room.booking?.stays ?? [],
+        },
+      }
+    : null;
+
   useEffect(() => {
     if (!open || !room) return;
-    setEditCheckIn(room.booking?.check_in || "");
-    setEditCheckOut(room.booking?.check_out || "");
-    setEditGuestName(room.guest?.name || "");
-    setEditGuestPhone(room.guest?.phone || "");
+    setEditCheckIn(effectiveCheckIn);
+    setEditCheckOut(effectiveCheckOut);
+    setEditGuestName(effectiveGuest?.name || "");
+    setEditGuestPhone(effectiveGuest?.phone || "");
     setCancelReason("");
-  }, [open, room]);
+  }, [open, room?.id, effectiveBookingId, effectiveCheckIn, effectiveCheckOut, effectiveGuest?.name, effectiveGuest?.phone]);
 
   useEffect(() => {
     if (!open || !room?.id || !room.organisation_id) {
@@ -110,7 +140,7 @@ export default function RoomBookingDetailsDialog({
         const items = await hospitalityService.selectRoomStatusEvents({
           organisation_id: room.organisation_id,
           organisation_room_id: room.id,
-          booking_id: room.booking?.booking_id?.trim() || "",
+          booking_id: effectiveBookingId,
           limit: 50,
         });
         if (!cancelled) setEvents(items || []);
@@ -124,14 +154,41 @@ export default function RoomBookingDetailsDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, room?.id, room?.organisation_id, room?.status, room?.booking?.booking_id, busy]);
+  }, [open, room?.id, room?.organisation_id, room?.status, effectiveBookingId, busy]);
 
-  if (!room) return null;
+  if (!room || !displayRoom) return null;
 
-  const paid = roomIsPaid(room);
-  const total = room.payment?.total ?? 0;
-  const amountPaid = room.payment?.paid ?? 0;
-  const balance = room.payment?.balance ?? Math.max(0, total - amountPaid);
+  const stayStatus = (activeStay?.status || room.status || "").trim().toLowerCase();
+  const dNow = new Date();
+  const todayIso = `${dNow.getFullYear()}-${String(dNow.getMonth() + 1).padStart(2, "0")}-${String(dNow.getDate()).padStart(2, "0")}`;
+  const isEarlyCheckIn = Boolean(effectiveCheckIn && todayIso < effectiveCheckIn.slice(0, 10));
+  const checkInDateDisplay = effectiveCheckIn
+    ? new Date(`${effectiveCheckIn.slice(0, 10)}T12:00:00`).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "";
+  const earlyCheckInTooltip = checkInDateDisplay
+    ? `Check-in opens on ${checkInDateDisplay}`
+    : undefined;
+  const allowCheckIn = canCheckInStay(
+    activeStay ?? { check_in: effectiveCheckIn, check_out: effectiveCheckOut, closed: false, status: stayStatus },
+    todayIso,
+  );
+  const allowConfirm = !activeStay?.closed && stayStatus !== "confirmed" && stayStatus !== "checked_in";
+  const allowCheckOut = stayStatus === "checked_in" || (room.status || "").toLowerCase() === "occupied" || (room.status || "").toLowerCase() === "checkout_pending";
+  const allowNoShow = !activeStay?.closed && stayStatus !== "checked_in";
+  const isCheckedOutStay = stayStatus === "checked_out" || (Boolean(activeStay?.closed) && stayStatus !== "cancelled" && stayStatus !== "no_show");
+  const isCheckedInStay = stayStatus === "checked_in";
+  const allowCancel = canCancelStay(activeStay ?? { closed: false, status: stayStatus });
+  const requiresCancelReason = isCheckedInStay && !cancelReason.trim();
+  const allowEdit = !activeStay?.closed && stayStatus !== "checked_out" && stayStatus !== "cancelled" && stayStatus !== "no_show";
+
+  const paid = roomIsPaid(displayRoom);
+  const total = effectivePayment?.total ?? 0;
+  const amountPaid = effectivePayment?.paid ?? 0;
+  const balance = effectivePayment?.balance ?? Math.max(0, total - amountPaid);
   const canManage = Boolean(onStatusChange || onCheckout || onMarkClean);
 
   const chronological = [...events].sort(
@@ -172,9 +229,11 @@ export default function RoomBookingDetailsDialog({
         <div className="space-y-5 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <Badge className={statusClassName(room.status)}>{statusLabel(room.status)}</Badge>
-            <Badge variant="outline">Room stay</Badge>
-            {room.booking?.booking_id ? (
-              <Badge variant="secondary">Ref {roomBookingReference(room)}</Badge>
+            <Badge variant="outline">
+              {activeStay?.status ? `Stay: ${activeStay.status.replaceAll("_", " ")}` : "Room stay"}
+            </Badge>
+            {effectiveBookingId ? (
+              <Badge variant="secondary">Ref {roomBookingReference(displayRoom)}</Badge>
             ) : null}
           </div>
 
@@ -280,16 +339,16 @@ export default function RoomBookingDetailsDialog({
             <dl className="grid gap-1.5 sm:grid-cols-2">
               <div>
                 <dt className="text-stone-500">Name</dt>
-                <dd className="font-medium">{roomGuestName(room)}</dd>
+                <dd className="font-medium">{roomGuestName(displayRoom)}</dd>
               </div>
               <div>
                 <dt className="text-stone-500">Phone</dt>
-                <dd>{roomGuestPhone(room)}</dd>
+                <dd>{roomGuestPhone(displayRoom)}</dd>
               </div>
-              {room.guest?.email?.trim() ? (
+              {effectiveGuest?.email?.trim() ? (
                 <div className="sm:col-span-2">
                   <dt className="text-stone-500">Email</dt>
-                  <dd>{room.guest.email}</dd>
+                  <dd>{effectiveGuest.email}</dd>
                 </div>
               ) : null}
             </dl>
@@ -328,16 +387,22 @@ export default function RoomBookingDetailsDialog({
             <dl className="grid gap-1.5 sm:grid-cols-2">
               <div>
                 <dt className="text-stone-500">Check-in</dt>
-                <dd>{room.booking?.check_in || "—"}</dd>
+                <dd>{effectiveCheckIn || "—"}</dd>
               </div>
               <div>
                 <dt className="text-stone-500">Check-out</dt>
-                <dd>{room.booking?.check_out || "—"}</dd>
+                <dd>{effectiveCheckOut || "—"}</dd>
               </div>
-              {(room.booking?.nights ?? 0) > 0 ? (
+              {effectiveNights > 0 ? (
                 <div>
                   <dt className="text-stone-500">Nights</dt>
-                  <dd>{room.booking?.nights}</dd>
+                  <dd>{effectiveNights}</dd>
+                </div>
+              ) : null}
+              {(activeStay?.persons ?? 0) > 0 ? (
+                <div>
+                  <dt className="text-stone-500">Booked guests</dt>
+                  <dd>{activeStay!.persons}</dd>
                 </div>
               ) : null}
             </dl>
@@ -371,7 +436,7 @@ export default function RoomBookingDetailsDialog({
               </div>
               <div>
                 <dt className="text-stone-500">Summary</dt>
-                <dd>{roomPaymentSummary(room)}</dd>
+                <dd>{roomPaymentSummary(displayRoom)}</dd>
               </div>
               {total > 0 ? (
                 <>
@@ -395,37 +460,44 @@ export default function RoomBookingDetailsDialog({
             </section>
           ) : null}
 
-          {onStayAction && room.booking?.booking_id ? (
+          {onStayAction && effectiveBookingId ? (
             <section className="space-y-3 border-t border-stone-100 pt-4">
               <h3 className="font-semibold text-appointza-navy">Booking actions</h3>
               <p className="text-xs text-stone-500">
                 These update the stay status. Housekeeping status stays separate below.
               </p>
+              {isEarlyCheckIn && earlyCheckInTooltip ? (
+                <p className="text-xs text-amber-700">
+                  {earlyCheckInTooltip}
+                </p>
+              ) : null}
               <div className="grid gap-2 sm:grid-cols-2">
                 <Button
                   type="button"
                   variant="outline"
                   className="h-10 rounded-2xl"
-                  disabled={busy}
-                  onClick={() => onStayAction(room, "confirm")}
+                  disabled={busy || !allowConfirm}
+                  onClick={() => onStayAction(displayRoom, "confirm")}
                 >
                   Confirm
                 </Button>
+                <span title={isEarlyCheckIn ? earlyCheckInTooltip : undefined} className="inline-flex">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 w-full rounded-2xl"
+                    disabled={busy || !allowCheckIn}
+                    onClick={() => onStayAction(displayRoom, "check_in")}
+                  >
+                    Check-in
+                  </Button>
+                </span>
                 <Button
                   type="button"
                   variant="outline"
                   className="h-10 rounded-2xl"
-                  disabled={busy}
-                  onClick={() => onStayAction(room, "check_in")}
-                >
-                  Check-in
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-10 rounded-2xl"
-                  disabled={busy}
-                  onClick={() => onStayAction(room, "check_out")}
+                  disabled={busy || !allowCheckOut}
+                  onClick={() => onStayAction(displayRoom, "check_out")}
                 >
                   Check-out
                 </Button>
@@ -433,76 +505,101 @@ export default function RoomBookingDetailsDialog({
                   type="button"
                   variant="outline"
                   className="h-10 rounded-2xl"
-                  disabled={busy}
-                  onClick={() => onStayAction(room, "no_show")}
+                  disabled={busy || !allowNoShow}
+                  onClick={() => onStayAction(displayRoom, "no_show")}
                 >
                   No-show
                 </Button>
               </div>
-              <div className="space-y-2">
-                <label className="text-xs text-stone-500">Cancel reason</label>
-                <input
-                  className="h-10 w-full rounded-xl border border-stone-200 px-3 text-sm"
-                  value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
-                  placeholder="Optional reason"
-                />
-                <Button
-                  type="button"
-                  variant="destructive"
-                  className="h-10 w-full rounded-2xl"
-                  disabled={busy}
-                  onClick={() =>
-                    onStayAction(room, "cancel", { cancel_reason: cancelReason.trim() || undefined })
-                  }
-                >
-                  Cancel booking
-                </Button>
-              </div>
-              <div className="space-y-2 rounded-xl border border-stone-100 bg-stone-50/80 p-3">
-                <p className="text-xs font-medium text-stone-600">Edit dates / guest</p>
-                <div className="grid gap-2 sm:grid-cols-2">
+              {allowCancel ? (
+                <div className="space-y-2">
+                  <label className="text-xs text-stone-500">
+                    Cancel reason{isCheckedInStay ? " (required)" : ""}
+                  </label>
                   <input
-                    type="date"
-                    className="h-10 rounded-xl border border-stone-200 px-3 text-sm"
-                    value={editCheckIn}
-                    onChange={(e) => setEditCheckIn(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-stone-200 px-3 text-sm"
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    placeholder={isCheckedInStay ? "Reason required for checked-in stay" : "Optional reason"}
                   />
-                  <input
-                    type="date"
-                    className="h-10 rounded-xl border border-stone-200 px-3 text-sm"
-                    value={editCheckOut}
-                    onChange={(e) => setEditCheckOut(e.target.value)}
-                  />
-                  <input
-                    className="h-10 rounded-xl border border-stone-200 px-3 text-sm sm:col-span-2"
-                    value={editGuestName}
-                    onChange={(e) => setEditGuestName(e.target.value)}
-                    placeholder="Guest name"
-                  />
-                  <input
-                    className="h-10 rounded-xl border border-stone-200 px-3 text-sm sm:col-span-2"
-                    value={editGuestPhone}
-                    onChange={(e) => setEditGuestPhone(e.target.value)}
-                    placeholder="Guest phone"
-                  />
+                  {requiresCancelReason ? (
+                    <p className="text-xs text-amber-700">
+                      Enter a cancellation reason for checked-in bookings.
+                    </p>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    className="h-10 w-full rounded-2xl"
+                    disabled={busy || requiresCancelReason}
+                    onClick={() =>
+                      onStayAction(displayRoom, "cancel", { cancel_reason: cancelReason.trim() || undefined })
+                    }
+                  >
+                    Cancel booking
+                  </Button>
                 </div>
-                <Button
-                  type="button"
-                  className="h-10 w-full rounded-2xl"
-                  disabled={busy}
-                  onClick={() =>
-                    onStayAction(room, "edit", {
-                      check_in: editCheckIn,
-                      check_out: editCheckOut,
-                      guest_name: editGuestName,
-                      guest_phone: editGuestPhone,
-                    })
-                  }
-                >
-                  Save booking edits
-                </Button>
-              </div>
+              ) : isCheckedOutStay ? (
+                <div className="space-y-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 w-full rounded-xl text-stone-500"
+                    disabled
+                  >
+                    Cancel booking (Disabled)
+                  </Button>
+                  <p className="text-xs text-stone-600">
+                    Checked-out bookings cannot be cancelled.
+                  </p>
+                </div>
+              ) : null}
+              {allowEdit ? (
+                <div className="space-y-2 rounded-xl border border-stone-100 bg-stone-50/80 p-3">
+                  <p className="text-xs font-medium text-stone-600">Edit dates / guest</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input
+                      type="date"
+                      className="h-10 rounded-xl border border-stone-200 px-3 text-sm"
+                      value={editCheckIn}
+                      onChange={(e) => setEditCheckIn(e.target.value)}
+                    />
+                    <input
+                      type="date"
+                      className="h-10 rounded-xl border border-stone-200 px-3 text-sm"
+                      value={editCheckOut}
+                      onChange={(e) => setEditCheckOut(e.target.value)}
+                    />
+                    <input
+                      className="h-10 rounded-xl border border-stone-200 px-3 text-sm sm:col-span-2"
+                      value={editGuestName}
+                      onChange={(e) => setEditGuestName(e.target.value)}
+                      placeholder="Guest name"
+                    />
+                    <input
+                      className="h-10 rounded-xl border border-stone-200 px-3 text-sm sm:col-span-2"
+                      value={editGuestPhone}
+                      onChange={(e) => setEditGuestPhone(e.target.value)}
+                      placeholder="Guest phone"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    className="h-10 w-full rounded-2xl"
+                    disabled={busy}
+                    onClick={() =>
+                      onStayAction(displayRoom, "edit", {
+                        check_in: editCheckIn,
+                        check_out: editCheckOut,
+                        guest_name: editGuestName,
+                        guest_phone: editGuestPhone,
+                      })
+                    }
+                  >
+                    Save booking edits
+                  </Button>
+                </div>
+              ) : null}
             </section>
           ) : null}
 
@@ -528,13 +625,13 @@ export default function RoomBookingDetailsDialog({
                 </Select>
               ) : null}
               <div className="flex flex-col gap-2 sm:flex-row">
-                {onCheckout ? (
+                {onCheckout && allowCheckOut ? (
                   <Button
                     type="button"
                     variant="outline"
                     className="h-10 flex-1 rounded-2xl"
                     disabled={busy}
-                    onClick={() => onCheckout(room)}
+                    onClick={() => onCheckout(displayRoom)}
                   >
                     Checkout
                   </Button>

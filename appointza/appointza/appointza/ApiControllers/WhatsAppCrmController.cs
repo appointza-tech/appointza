@@ -221,6 +221,72 @@ namespace appointza.ApiControllers
             }
         }
 
+        [HttpPost("conversations/{id:long}/messages/image")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public async Task<ActionResult<ActionRes<WhatsAppMessageDto>>> SendImageMessage(
+            long id,
+            [FromForm] IFormFile? file,
+            [FromForm] string? caption)
+        {
+            try
+            {
+                if (file == null || file.Length <= 0)
+                {
+                    return BadRequest(new { success = false, message = "Image file is required." });
+                }
+                if (file.Length > Services.WhatsAppCrmService.MaxWhatsAppImageBytes)
+                {
+                    return BadRequest(new { success = false, message = "Image must be 5 MB or smaller." });
+                }
+
+                await using var ms = new MemoryStream();
+                await file.CopyToAsync(ms);
+                var item = await _service.SendImage(
+                    id,
+                    ms.ToArray(),
+                    file.FileName,
+                    file.ContentType,
+                    caption);
+                return Ok(new ActionRes<WhatsAppMessageDto> { item = item });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                if (ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
+                {
+                    return NotFound(new { success = false, message = ex.Message });
+                }
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpGet("messages/{messageId:long}/media")]
+        public async Task<IActionResult> GetMessageMedia(long messageId)
+        {
+            try
+            {
+                var media = await _service.GetMessageMedia(messageId);
+                if (media == null || media.bytes.Length == 0)
+                {
+                    return NotFound(new { success = false, message = "Media not found." });
+                }
+                Response.Headers.CacheControl = "private, max-age=3600";
+                return File(media.bytes, media.content_type);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
         [HttpPatch("conversations/{id:long}")]
         public async Task<ActionResult<ActionRes<WhatsAppConversationDto>>> PatchConversation(
             long id,

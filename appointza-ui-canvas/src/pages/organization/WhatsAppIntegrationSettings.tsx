@@ -46,9 +46,20 @@ function statusLabel(status?: string): string {
 }
 
 const WhatsAppIntegrationSettings = ({ embedded = false }: Props) => {
-  const { user } = useAuth();
+  const { user, authReady } = useAuth();
   const { toast } = useToast();
-  const organisationId = user?.organisationid || 0;
+  const organisationId = useMemo(() => {
+    const fromUser = Number(user?.organisationid || 0);
+    if (fromUser > 0) return fromUser;
+    try {
+      const ctx = JSON.parse(localStorage.getItem("user_context") || "{}") as {
+        organisationid?: number;
+      };
+      return Number(ctx.organisationid || 0);
+    } catch {
+      return 0;
+    }
+  }, [user?.organisationid]);
   const service = useMemo(() => new OrganisationCommunicationIntegrationService(), []);
   const crmService = useMemo(() => new WhatsAppCrmService(), []);
 
@@ -84,6 +95,7 @@ const WhatsAppIntegrationSettings = ({ embedded = false }: Props) => {
   });
 
   const load = useCallback(async () => {
+    if (!authReady) return;
     if (organisationId <= 0) {
       setIntegration(null);
       setLoading(false);
@@ -126,7 +138,7 @@ const WhatsAppIntegrationSettings = ({ embedded = false }: Props) => {
     } finally {
       setLoading(false);
     }
-  }, [organisationId, service, crmService, toast]);
+  }, [authReady, organisationId, service, crmService, toast]);
 
   useEffect(() => {
     void load();
@@ -329,8 +341,8 @@ const WhatsAppIntegrationSettings = ({ embedded = false }: Props) => {
               <div className="mt-4 border-t border-stone-200 pt-4">
                 <Label htmlFor="wa-verify-token">Webhook password (Verify token)</Label>
                 <p className="mt-1 text-xs text-stone-500">
-                  Paste this into Meta → WhatsApp → Configuration → Verify token. It must match the
-                  server <code className="rounded bg-white px-1">whatsapp.verify_token</code>.
+                  Copy this password and paste it into Meta → WhatsApp → Configuration → Verify
+                  token when connecting your number.
                 </p>
                 <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
                   <Input
@@ -338,7 +350,7 @@ const WhatsAppIntegrationSettings = ({ embedded = false }: Props) => {
                     readOnly
                     value={
                       verifyToken ||
-                      "(empty — set ApplicationSettings:whatsapp:verify_token in appsettings.json and restart API)"
+                      "Not configured yet — contact Appointza support to enable webhook verification."
                     }
                     className={cn(org.input, "font-mono text-[13px]")}
                     onFocus={(e) => e.target.select()}
@@ -360,9 +372,8 @@ const WhatsAppIntegrationSettings = ({ embedded = false }: Props) => {
                 </div>
                 {!appSecretConfigured && (
                   <p className="mt-2 text-xs text-amber-700">
-                    App secret is not set on the API yet. Inbound message signature checks need{" "}
-                    <code className="rounded bg-white px-1">whatsapp.app_secret</code> from Meta App
-                    → Settings → Basic.
+                    Webhook signature verification is not enabled yet. Contact Appointza support if
+                    inbound WhatsApp messages are not arriving after connecting Meta.
                   </p>
                 )}
               </div>

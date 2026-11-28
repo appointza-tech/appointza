@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { OrganisationRoom } from "@/models/hospitality.model";
-import { expandClientRoomStays } from "@/utils/roomBooking.util";
+import {
+  canCancelStay,
+  canCheckInStay,
+  expandClientRoomStays,
+  formatRoomPricingRateSummary,
+  getActiveStayOnDate,
+  getNextUpcomingStay,
+  resolveRoomBookingId,
+} from "@/utils/roomBooking.util";
 
 describe("expandClientRoomStays", () => {
   it("includes closed history stays matching phone", () => {
@@ -73,5 +81,90 @@ describe("expandClientRoomStays", () => {
     );
     expect(formatRoomLabel({ room_number: "101", room_name: "" })).toBe("Room 101");
     expect(formatRoomLabel(null)).toBe("");
+  });
+
+  it("blocks early check-in before stay start date and allows unpaid checked-out cancellation", () => {
+    const stay = {
+      check_in: "2026-12-05",
+      check_out: "2026-12-06",
+      closed: false,
+      status: "confirmed",
+    };
+    expect(canCheckInStay(stay, "2026-11-28")).toBe(false);
+    expect(canCheckInStay(stay, "2026-12-05")).toBe(true);
+    expect(canCheckInStay({ ...stay, closed: true, status: "checked_out" }, "2026-12-05")).toBe(false);
+
+    expect(canCancelStay({ closed: false, status: "reserved" })).toBe(true);
+    expect(canCancelStay({ closed: false, status: "checked_in" })).toBe(true);
+    expect(canCancelStay({ closed: true, status: "checked_out" })).toBe(false);
+    expect(canCancelStay({ closed: true, status: "cancelled" })).toBe(false);
+  });
+
+  it("resolves booking id from stays and formats weekday/weekend rates", () => {
+    const room = {
+      id: 9,
+      room_number: "101",
+      status: "cleaning",
+      booking: {
+        booking_id: "",
+        check_in: "",
+        check_out: "",
+        nights: 0,
+        stays: [
+          {
+            booking_id: "BK-261128-9999",
+            booking_guid: "g1",
+            check_in: "2026-12-05",
+            check_out: "2026-12-06",
+            nights: 1,
+            closed: true,
+            status: "checked_out",
+            package_ids: [],
+          },
+        ],
+      },
+    } as OrganisationRoom;
+
+    expect(resolveRoomBookingId(room)).toBe("BK-261128-9999");
+    expect(formatRoomPricingRateSummary({ price_per_night: 1500, weekend_price: 2000 })).toBe(
+      "₹1,500/night · ₹2,000/night (Fri–Sun)",
+    );
+    expect(formatRoomPricingRateSummary({ price_per_night: 1500, weekend_price: 0 })).toBe(
+      "₹1,500/night",
+    );
+  });
+
+  it("shows today guest only when stay covers today and identifies future stays as upcoming", () => {
+    const room = {
+      id: 9,
+      room_number: "101",
+      status: "reserved",
+      guest: { name: "Appointza", phone: "8270612215" },
+      booking: {
+        booking_id: "BK-261128-1398",
+        check_in: "2026-12-05",
+        check_out: "2026-12-06",
+        nights: 1,
+        stays: [
+          {
+            booking_id: "BK-261128-1398",
+            booking_guid: "g1",
+            check_in: "2026-12-05",
+            check_out: "2026-12-06",
+            nights: 1,
+            persons: 2,
+            closed: false,
+            status: "reserved",
+            guest: { name: "Appointza", phone: "8270612215" },
+            package_ids: [],
+          },
+        ],
+      },
+    } as OrganisationRoom;
+
+    expect(getActiveStayOnDate(room, "2026-11-28")).toBeNull();
+    expect(getNextUpcomingStay(room, "2026-11-28")?.booking_id).toBe("BK-261128-1398");
+    expect(getActiveStayOnDate(room, "2026-12-05")?.guest?.name).toBe("Appointza");
+    expect(getNextUpcomingStay(room, "2026-12-05")).toBeNull();
   });
 });

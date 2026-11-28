@@ -36,11 +36,18 @@ namespace appointza.Services
         {
             ValidateScope(req.organisation_id, req.organisation_location_id);
 
-            var profile = await hospitalityContentService.GetProfile(req.organisation_id);
+            using IDb db = await dbprovider.GetDb();
+            await db.Connect();
+
+            var profile = await hospitalityContentService.GetProfileTransaction(db, req.organisation_id);
+            var orgInfo = await GetOrganisationInfoTransaction(db, req.organisation_id);
+            var locationInfo = await GetLocationInfoTransaction(db, req.organisation_location_id);
+
             var resolvedCheckIn = req.check_in ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1).ToString("yyyy-MM-dd");
             var resolvedCheckOut = req.check_out ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2).ToString("yyyy-MM-dd");
 
-            var rooms = await GetBookableRooms(
+            var rooms = await GetBookableRoomsTransaction(
+                db,
                 req.organisation_id,
                 req.organisation_location_id,
                 resolvedCheckIn,
@@ -55,9 +62,6 @@ namespace appointza.Services
             PublicBookableRoom? selectedRoom = null;
             if (!string.IsNullOrWhiteSpace(req.room_id))
                 selectedRoom = rooms.FirstOrDefault(r => string.Equals(r.id, req.room_id, StringComparison.OrdinalIgnoreCase));
-
-            var orgInfo = await GetOrganisationInfo(req.organisation_id);
-            var locationInfo = await GetLocationInfo(req.organisation_location_id);
 
             var requestedAvailable = selectedRoom != null && selectedRoom.available_for_dates;
 
@@ -96,32 +100,30 @@ namespace appointza.Services
         {
             ValidateScope(req.organisation_id, req.organisation_location_id);
 
-            var profile = await hospitalityContentService.GetProfile(req.organisation_id);
+            using IDb db = await dbprovider.GetDb();
+            await db.Connect();
+
+            var profile = await hospitalityContentService.GetProfileTransaction(db, req.organisation_id);
             var (checkIn, checkOut, checkInTime, checkOutTime, inDate, outDate) =
                 NormalizeWindow(profile, req.check_in, req.check_out, req.check_in_time, req.check_out_time);
 
-            var room = await TryGetBookableRoom(
-                req.organisation_id,
-                req.organisation_location_id,
-                req.room_id,
-                checkIn,
-                checkOut,
-                checkInTime,
-                checkOutTime,
-                profile);
-
-            if (!string.IsNullOrWhiteSpace(req.room_id) && room == null)
+            OrganisationRoom? room = null;
+            if (!string.IsNullOrWhiteSpace(req.room_id)
+                && HasValidWindow(checkIn, checkOut, checkInTime, checkOutTime, profile, out var windowStart, out var windowEnd))
             {
-                // Distinguish "unknown room" vs "dates conflict" for clearer guest messaging.
-                var allRooms = await roomService.Select(new OrganisationRoomSelectReq
+                var allRooms = await roomService.SelectTransaction(db, new OrganisationRoomSelectReq
                 {
                     organisation_id = req.organisation_id,
                     organisation_location_id = req.organisation_location_id,
                 });
-                var exists = allRooms.Any(r => RoomCodeMatches(r, req.room_id) && IsStructurallyBookable(r));
-                if (exists)
-                    throw new ArgumentException(
-                        "This room is not available for the selected dates. Please choose different dates.");
+                var matched = allRooms.FirstOrDefault(r => RoomCodeMatches(r, req.room_id));
+                if (matched != null && IsStructurallyBookable(matched))
+                {
+                    if (HasRoomConflict(matched, windowStart, windowEnd))
+                        throw new ArgumentException(
+                            "This room is not available for the selected dates. Please choose different dates.");
+                    room = matched;
+                }
             }
 
             return HospitalityBookingCalculator.Compute(
@@ -153,91 +155,170 @@ namespace appointza.Services
             if (phoneDigits.Length < 10)
                 throw new ArgumentException("Enter a valid phone number.");
 
-            var profile = await hospitalityContentService.GetProfile(req.organisation_id);
-            var (checkIn, checkOut, checkInTime, checkOutTime, inDate, outDate) =
-                NormalizeWindow(profile, req.check_in, req.check_out, req.check_in_time, req.check_out_time);
+            using IDb db = await dbprovider.GetDb();
+            await db.Connect();
+            await db.BeginTransaction();
 
-            var room = await TryGetBookableRoom(
-                req.organisation_id,
-                req.organisation_location_id,
-                req.room_id,
-                checkIn,
-                checkOut,
-                checkInTime,
-                checkOutTime,
-                profile) ?? throw new ArgumentException(
-                    "Selected room is not available for these dates. Choose different dates or another room.");
-
-            var quote = HospitalityBookingCalculator.Compute(
-                inDate,
-                outDate,
-                req.persons,
-                req.extra_beds,
-                room,
-                profile.packages,
-                req.package_ids,
-                profile.guest_services,
-                req.guest_service_ids,
-                checkInTime,
-                checkOutTime,
-                profile.booking_type,
-                profile.minimum_hours);
-
-            var bookingCode = GenerateBookingCode();
-            var bookingId = Guid.NewGuid().ToString("N");
-
-            var guest = new RoomGuestData
+            try
             {
-                name = req.guest_name.Trim(),
-                phone = req.phone.Trim(),
-                email = string.IsNullOrWhiteSpace(req.email) ? null : req.email.Trim(),
-            };
-            var payment = new RoomPaymentData
-            {
-                total = quote.total,
-                paid = 0,
-                balance = quote.total,
-            };
-            var stays = RoomStayHistory.Collect(room);
-            var loggedInUserId = requeststate.usercontext?.userid > 0
-                ? requeststate.usercontext.userid
-                : 0;
-            stays.Add(new RoomStayRecord
-            {
-                booking_id = bookingCode,
-                booking_guid = bookingId,
-                check_in = checkIn,
-                check_out = checkOut,
-                check_in_time = checkInTime,
-                check_out_time = checkOutTime,
-                nights = quote.nights,
-                persons = req.persons,
-                guest = guest,
-                payment = payment,
-                package_ids = req.package_ids ?? [],
-                user_id = loggedInUserId,
-                status = "reserved",
-            });
-            room.status = "reserved";
-            RoomStayHistory.ApplyToRoom(room, stays, DateOnly.FromDateTime(DateTime.Now));
+                var profile = await hospitalityContentService.GetProfileTransaction(db, req.organisation_id);
+                var (checkIn, checkOut, checkInTime, checkOutTime, inDate, outDate) =
+                    NormalizeWindow(profile, req.check_in, req.check_out, req.check_in_time, req.check_out_time);
 
-            await roomService.Save(room);
+                if (!HasValidWindow(checkIn, checkOut, checkInTime, checkOutTime, profile, out var windowStart, out var windowEnd))
+                    throw new ArgumentException("Check-out must be after check-in.");
 
-            return new GuestHospitalityBookingResult
+                var allRooms = await roomService.SelectTransaction(db, new OrganisationRoomSelectReq
+                {
+                    organisation_id = req.organisation_id,
+                    organisation_location_id = req.organisation_location_id,
+                });
+                var target = allRooms.FirstOrDefault(r => RoomCodeMatches(r, req.room_id));
+                if (target == null)
+                    throw new ArgumentException(
+                        "Selected room is not available for these dates. Choose different dates or another room.");
+
+                // Acquire PostgreSQL FOR UPDATE row lock inside transaction so concurrent bookings serialize cleanly.
+                var room = await roomService.GetByIdForUpdateTransaction(db, target.id, req.organisation_id);
+                if (room == null || !IsStructurallyBookable(room) || HasRoomConflict(room, windowStart, windowEnd))
+                    throw new ArgumentException(
+                        "Selected room is not available for these dates. Choose different dates or another room.");
+
+                var quote = HospitalityBookingCalculator.Compute(
+                    inDate,
+                    outDate,
+                    req.persons,
+                    req.extra_beds,
+                    room,
+                    profile.packages,
+                    req.package_ids,
+                    profile.guest_services,
+                    req.guest_service_ids,
+                    checkInTime,
+                    checkOutTime,
+                    profile.booking_type,
+                    profile.minimum_hours);
+
+                var bookingCode = GenerateBookingCode();
+                var bookingId = Guid.NewGuid().ToString("N");
+
+                var guest = new RoomGuestData
+                {
+                    name = req.guest_name.Trim(),
+                    phone = req.phone.Trim(),
+                    email = string.IsNullOrWhiteSpace(req.email) ? null : req.email.Trim(),
+                };
+                var payment = new RoomPaymentData
+                {
+                    total = quote.total,
+                    paid = 0,
+                    balance = quote.total,
+                };
+
+                var resolvedUserId = await ResolveOrCreateCustomerUserIdTransaction(
+                    db,
+                    guest.name,
+                    guest.phone,
+                    guest.email,
+                    req.organisation_id,
+                    req.organisation_location_id);
+
+                var stays = RoomStayHistory.Collect(room);
+                stays.Add(new RoomStayRecord
+                {
+                    booking_id = bookingCode,
+                    booking_guid = bookingId,
+                    check_in = checkIn,
+                    check_out = checkOut,
+                    check_in_time = checkInTime,
+                    check_out_time = checkOutTime,
+                    nights = quote.nights,
+                    persons = req.persons,
+                    guest = guest,
+                    payment = payment,
+                    package_ids = req.package_ids ?? [],
+                    user_id = resolvedUserId,
+                    status = "reserved",
+                });
+                if (RoomStayHistory.OverlapsAnyStay(room, inDate, outDate))
+                    throw new ArgumentException(
+                        "Selected room is not available for these dates. Choose different dates or another room.");
+
+                RoomStayHistory.ApplyToRoom(room, stays, OrganisationRoomService.ResolveOrgToday());
+                room.status = RoomStayHistory.HasActiveBooking(room) && room.guest != null ? "reserved" : room.status;
+                if (string.IsNullOrWhiteSpace(room.status))
+                    room.status = "available";
+
+                await roomService.UpdateTransaction(db, room);
+                await db.CommitTransaction();
+
+                return new GuestHospitalityBookingResult
+                {
+                    booking_code = bookingCode,
+                    booking_id = bookingId,
+                    room_number = room.room_number,
+                    room_name = room.room_name,
+                    quote = quote,
+                    guest_name = guest.name,
+                    check_in = checkIn,
+                    check_out = checkOut,
+                    check_in_time = checkInTime,
+                    check_out_time = checkOutTime,
+                    persons = req.persons,
+                    extra_beds = req.extra_beds,
+                };
+            }
+            catch
             {
-                booking_code = bookingCode,
-                booking_id = bookingId,
-                room_number = room.room_number,
-                room_name = room.room_name,
-                quote = quote,
-                guest_name = guest.name,
-                check_in = checkIn,
-                check_out = checkOut,
-                check_in_time = checkInTime,
-                check_out_time = checkOutTime,
-                persons = req.persons,
-                extra_beds = req.extra_beds,
-            };
+                try { await db.RollbackTransaction(); } catch { }
+                throw;
+            }
+        }
+
+        async Task<long> ResolveOrCreateCustomerUserIdTransaction(
+            IDb db,
+            string guestName,
+            string phone,
+            string? email,
+            long organisationId,
+            long locationId)
+        {
+            var digits = new string((phone ?? "").Where(char.IsDigit).ToArray());
+            var tail = digits.Length >= 10 ? digits[^10..] : digits;
+            if (!string.IsNullOrEmpty(tail))
+            {
+                const string findSql = @"
+                    SELECT id FROM users
+                    WHERE COALESCE(isactive, TRUE) = TRUE
+                      AND RIGHT(REGEXP_REPLACE(COALESCE(mobile, ''), '\D', '', 'g'), 10) = @tail
+                    ORDER BY id ASC
+                    LIMIT 1";
+                DbCommand findCmd = db.GetCommand(findSql);
+                db.AddParameter(findCmd, "tail", DbTypes.Types.String).Value = tail;
+                using DbDataReader reader = await db.Execute(findCmd);
+                if (await reader.ReadAsync() && reader["id"] != DBNull.Value)
+                    return Convert.ToInt64(reader["id"]);
+            }
+
+            if (requeststate.usercontext?.userid > 0)
+                return requeststate.usercontext.userid;
+
+            const string insertSql = @"
+                INSERT INTO users (name, email, mobile, mobilecountrycode, organisationid, locationid, isactive, createdon, modifiedon)
+                VALUES (@name, @email, @mobile, '+91', @organisationid, @locationid, TRUE, @now, @now)
+                RETURNING id";
+            DbCommand insertCmd = db.GetCommand(insertSql);
+            var now = DateTime.UtcNow;
+            db.AddParameter(insertCmd, "name", DbTypes.Types.String).Value = guestName;
+            db.AddParameter(insertCmd, "email", DbTypes.Types.String).Value = (object?)email ?? DBNull.Value;
+            db.AddParameter(insertCmd, "mobile", DbTypes.Types.String).Value = string.IsNullOrEmpty(tail) ? phone : tail;
+            db.AddParameter(insertCmd, "organisationid", DbTypes.Types.Long).Value = organisationId;
+            db.AddParameter(insertCmd, "locationid", DbTypes.Types.Long).Value = locationId;
+            db.AddParameter(insertCmd, "now", DbTypes.Types.DateTime).Value = now;
+            using DbDataReader insertReader = await db.Execute(insertCmd);
+            if (await insertReader.ReadAsync() && insertReader["id"] != DBNull.Value)
+                return Convert.ToInt64(insertReader["id"]);
+            return 0;
         }
 
         public async Task<bool> CancelMine(GuestHospitalityBookingCancelReq req)
@@ -337,7 +418,10 @@ namespace appointza.Services
                 return false;
             }
 
-            var hoursUntil = (checkIn.ToDateTime(TimeOnly.MinValue) - DateTime.Now).TotalHours;
+            var checkInTime = TimeOnly.TryParse(profile.checkin_time, out var parsedTime)
+                ? parsedTime
+                : new TimeOnly(14, 0);
+            var hoursUntil = (checkIn.ToDateTime(checkInTime) - DateTime.Now).TotalHours;
             // Default: free cancellation up to 24h before check-in (matches typical hospitality policy text).
             var freeWindowHours = 24;
             var policyText = (profile.cancellation_policy ?? "").ToLowerInvariant();
@@ -572,7 +656,8 @@ namespace appointza.Services
             };
         }
 
-        async Task<List<PublicBookableRoom>> GetBookableRooms(
+        async Task<List<PublicBookableRoom>> GetBookableRoomsTransaction(
+            IDb db,
             long organisationId,
             long locationId,
             string checkIn,
@@ -584,7 +669,7 @@ namespace appointza.Services
             if (!HasValidWindow(checkIn, checkOut, checkInTime, checkOutTime, profile, out var windowStart, out var windowEnd))
                 return [];
 
-            var allRooms = await roomService.Select(new OrganisationRoomSelectReq
+            var allRooms = await roomService.SelectTransaction(db, new OrganisationRoomSelectReq
             {
                 organisation_id = organisationId,
                 organisation_location_id = locationId,
@@ -852,11 +937,8 @@ namespace appointza.Services
             return value.Trim();
         }
 
-        async Task<string> GetOrganisationInfo(long organisationId)
+        async Task<string> GetOrganisationInfoTransaction(IDb db, long organisationId)
         {
-            using IDb db = await dbprovider.GetDb();
-            await db.Connect();
-
             DbCommand command = db.GetCommand(@"
                 SELECT name FROM Organisation
                 WHERE id = @id AND isactive = true
@@ -870,11 +952,8 @@ namespace appointza.Services
             return "Property";
         }
 
-        async Task<string> GetLocationInfo(long locationId)
+        async Task<string> GetLocationInfoTransaction(IDb db, long locationId)
         {
-            using IDb db = await dbprovider.GetDb();
-            await db.Connect();
-
             DbCommand command = db.GetCommand(@"
                 SELECT name FROM organisationlocation
                 WHERE id = @id AND isactive = true

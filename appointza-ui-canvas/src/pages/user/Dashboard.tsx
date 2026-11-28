@@ -34,6 +34,7 @@ import {
   isUpcomingAppointmentStatus,
   toAppointmentStatusBucket,
 } from "@/utils/appointmentStatus.util";
+import { formatAppointzaDate } from "@/utils/appointzaFormatters";
 
 const UserDashboard = () => {
   const { isAuthenticated, user } = useAuth();
@@ -370,15 +371,16 @@ const UserDashboard = () => {
                         <Calendar className="h-5 w-5 sm:h-6 sm:w-6 text-blue-600" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-gray-900 text-base sm:text-lg truncate">
-                          {appointment.organisationname}
-                        </h3>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-semibold text-gray-900 text-base sm:text-lg truncate">
+                            {appointment.organisationname}
+                          </h3>
+                          <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium text-zinc-600">
+                            APT-{appointment.id}
+                          </span>
+                        </div>
                         <p className="text-sm text-gray-600 mt-1">
-                          {new Date(appointment.appoinmentdate).toLocaleDateString('en-US', {
-                            weekday: 'short',
-                            month: 'short',
-                            day: 'numeric',
-                          })} • {formatTime(appointment.fromtime)} - {formatTime(appointment.totime)}
+                          {formatAppointzaDate(appointment.appoinmentdate) || String(appointment.appoinmentdate)} • {formatTime(appointment.fromtime)} - {formatTime(appointment.totime)}
                         </p>
                       </div>
                     </div>
@@ -433,11 +435,16 @@ const UserDashboard = () => {
                         </div>
                         
                         <div className="flex-1 min-w-0">
-                          <h3 className="font-semibold text-gray-900 text-base sm:text-lg truncate">
-                            {appointment.organisationname}
-                          </h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-semibold text-gray-900 text-base sm:text-lg truncate">
+                              {appointment.organisationname}
+                            </h3>
+                            <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium text-zinc-600">
+                              APT-{appointment.id}
+                            </span>
+                          </div>
                           <p className="text-sm text-gray-600 mt-1">
-                            {new Date(appointment.appoinmentdate).toLocaleDateString()} • {formatTime(appointment.fromtime)}
+                            {formatAppointzaDate(appointment.appoinmentdate) || String(appointment.appoinmentdate)} • {formatTime(appointment.fromtime)}
                           </p>
                           {appointment.attributes?.servicelist && appointment.attributes.servicelist.length > 0 && (
                             <div className="mt-2">
@@ -548,11 +555,7 @@ const UserDashboard = () => {
                           </div>
                         </div>
                         <p className="text-sm text-gray-600 mb-1">
-                          {new Date(review.created_at).toLocaleDateString('en-US', {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric'
-                          })}
+                          {formatAppointzaDate(review.created_at) || String(review.created_at)}
                         </p>
                         {review.comment && (
                           <p className="text-sm sm:text-base text-gray-700 mt-2 italic break-words">

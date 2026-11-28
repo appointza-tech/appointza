@@ -65,6 +65,48 @@ namespace appointza.Services
             return list;
         }
 
+        public async Task<OrganisationRoom?> GetByIdForUpdateTransaction(IDb db, long id, long organisationId)
+        {
+            if (id <= 0) return null;
+            await HospitalitySchemaBootstrap.EnsureSchemaTransaction(db);
+
+            const string query = @"
+                SELECT id, organisation_id, organisation_location_id, room_number, room_name,
+                       room_type, floor_number, building_wing, status,
+                       capacity, pricing, amenities, main_photo, gallery_photos, booking_rules,
+                       guest, booking, payment, cleaning_assignment,
+                       isactive, created_at, updated_at
+                FROM organisation_rooms
+                WHERE id = @id AND organisation_id = @organisation_id AND isactive = TRUE
+                FOR UPDATE";
+
+            DbCommand command = db.GetCommand(query);
+            db.AddParameter(command, "id", DbTypes.Types.Long).Value = id;
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+
+            using DbDataReader reader = await db.Execute(command);
+            if (await reader.ReadAsync())
+                return MapRoom(reader);
+            return null;
+        }
+
+        public static DateOnly ResolveOrgToday(string? timeZoneId = null)
+        {
+            var tzName = string.IsNullOrWhiteSpace(timeZoneId) ? "Asia/Kolkata" : timeZoneId.Trim();
+            foreach (var candidate in new[] { tzName, "India Standard Time", "UTC" })
+            {
+                try
+                {
+                    var tz = TimeZoneInfo.FindSystemTimeZoneById(candidate);
+                    var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+                    return DateOnly.FromDateTime(local);
+                }
+                catch (TimeZoneNotFoundException) { }
+                catch (InvalidTimeZoneException) { }
+            }
+            return DateOnly.FromDateTime(DateTime.UtcNow);
+        }
+
         public async Task<OrganisationRoom?> GetByIdTransaction(IDb db, long id, long organisationId)
         {
             if (id <= 0) return null;
@@ -310,7 +352,8 @@ namespace appointza.Services
                 RoomStayHistory.OverlayBoardDay(room, asOf);
                 room.availability_state = availabilityState;
                 room.has_active_booking = hasBooking;
-                room.can_manage = hasBooking && availabilityState != "Available";
+                room.can_manage = (hasBooking && availabilityState != "Available")
+                    || !string.IsNullOrWhiteSpace(room.booking?.booking_id);
                 return;
             }
 
@@ -328,6 +371,7 @@ namespace appointza.Services
             }
 
             RoomStayHistory.OverlayBoardDay(room, asOf);
+            var hasMatchedBoardStay = !string.IsNullOrWhiteSpace(room.booking?.booking_id);
 
             // Never rewrite an explicit Available (post-checkout / mark-clean) back to Reserved
             // while a closed or stale stay window still exists — that caused Occupied badge +
@@ -335,10 +379,12 @@ namespace appointza.Services
             if (stored == "available")
             {
                 room.status = "available";
-                if (!RoomStayHistory.AnyStayCoversDay(room, asOf)
+                if (!hasMatchedBoardStay
+                    && !RoomStayHistory.AnyStayCoversDay(room, asOf)
                     && !RoomStayHistory.AnyStayOnCheckoutMorning(room, asOf))
                 {
                     room.guest = null;
+                    room.payment = null;
                 }
             }
             else if (RoomStayHistory.AnyStayCoversDay(room, asOf))
@@ -353,14 +399,18 @@ namespace appointza.Services
             else
             {
                 room.status = "available";
-                room.guest = null;
+                if (!hasMatchedBoardStay)
+                {
+                    room.guest = null;
+                    room.payment = null;
+                }
             }
 
             // Recompute after status normalization so badge and dropdown share one truth.
             availabilityState = RoomStayHistory.GetAvailabilityState(room, asOf);
             room.availability_state = availabilityState;
             room.has_active_booking = RoomStayHistory.HasActiveBooking(room);
-            room.can_manage = room.has_active_booking && availabilityState != "Available";
+            room.can_manage = (room.has_active_booking && availabilityState != "Available") || hasMatchedBoardStay;
         }
 
         public async Task<bool> UpdateStatus(OrganisationRoomStatusUpdateReq req)
@@ -410,10 +460,13 @@ namespace appointza.Services
 
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
+            await db.BeginTransaction();
             await HospitalitySchemaBootstrap.EnsureSchemaTransaction(db);
 
-            var room = await GetByIdTransaction(db, req.room_id, req.organisation_id)
-                ?? throw new InvalidOperationException("Room not found.");
+            try
+            {
+                var room = await GetByIdForUpdateTransaction(db, req.room_id, req.organisation_id)
+                    ?? throw new InvalidOperationException("Room not found.");
 
             var stays = RoomStayHistory.Collect(room);
             var stay = FindStay(stays, req.booking_id, req.booking_guid)
@@ -438,6 +491,7 @@ namespace appointza.Services
                 case "check_in":
                     if (stay.closed)
                         throw new InvalidOperationException("Cannot check in a closed booking.");
+                    ValidateCheckInWindow(stay, ResolveOrgToday());
                     stay.status = "checked_in";
                     room.status = "occupied";
                     break;
@@ -448,10 +502,18 @@ namespace appointza.Services
                         throw new InvalidOperationException("Check-out is only available after check-in.");
                     stay.status = "checked_out";
                     stay.closed = true;
-                    room.status = "checkout_pending";
+                    room.status = "cleaning";
                     break;
 
                 case "cancel":
+                    if (string.Equals(previousStayStatus, "cancelled", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("This booking is already cancelled.");
+                    if (string.Equals(previousStayStatus, "checked_out", StringComparison.OrdinalIgnoreCase)
+                        || (stay.closed && previousStayStatus is not ("reserved" or "confirmed" or "checked_in" or "modification_requested")))
+                        throw new InvalidOperationException("Checked-out bookings cannot be cancelled.");
+                    if (string.Equals(previousStayStatus, "checked_in", StringComparison.OrdinalIgnoreCase)
+                        && string.IsNullOrWhiteSpace(req.cancel_reason))
+                        throw new ArgumentException("A cancellation reason is required for checked-in bookings.");
                     stay.status = "cancelled";
                     stay.closed = true;
                     stay.cancel_reason = (req.cancel_reason ?? "").Trim();
@@ -460,6 +522,7 @@ namespace appointza.Services
                     {
                         room.status = "available";
                         room.guest = null;
+                        room.payment = null;
                     }
                     break;
 
@@ -476,10 +539,16 @@ namespace appointza.Services
                 case "edit":
                     if (stay.closed)
                         throw new InvalidOperationException("Cannot edit a closed booking.");
-                    if (!string.IsNullOrWhiteSpace(req.check_in))
-                        stay.check_in = req.check_in.Trim();
-                    if (!string.IsNullOrWhiteSpace(req.check_out))
-                        stay.check_out = req.check_out.Trim();
+                    var nextCheckIn = !string.IsNullOrWhiteSpace(req.check_in) ? req.check_in.Trim() : stay.check_in;
+                    var nextCheckOut = !string.IsNullOrWhiteSpace(req.check_out) ? req.check_out.Trim() : stay.check_out;
+                    if (!RoomStayHistory.TryParseDate(nextCheckIn, out var editInDate)
+                        || !RoomStayHistory.TryParseDate(nextCheckOut, out var editOutDate)
+                        || editOutDate <= editInDate)
+                        throw new ArgumentException("Check-out date must be after check-in date.");
+                    if (RoomStayHistory.OverlapsOtherStays(stays, stay, editInDate, editOutDate))
+                        throw new InvalidOperationException("Updated dates overlap another booking on this room.");
+                    stay.check_in = nextCheckIn;
+                    stay.check_out = nextCheckOut;
                     if (req.persons is > 0)
                         stay.persons = req.persons.Value;
                     stay.guest ??= new RoomGuestData();
@@ -489,17 +558,29 @@ namespace appointza.Services
                         stay.guest.phone = req.guest_phone.Trim();
                     if (req.guest_email != null)
                         stay.guest.email = string.IsNullOrWhiteSpace(req.guest_email) ? null : req.guest_email.Trim();
-                    if (RoomStayHistory.TryParseDate(stay.check_in, out var inDate)
-                        && RoomStayHistory.TryParseDate(stay.check_out, out var outDate)
-                        && outDate > inDate)
-                        stay.nights = outDate.DayNumber - inDate.DayNumber;
+                    stay.nights = editOutDate.DayNumber - editInDate.DayNumber;
+                    var editQuote = HospitalityBookingCalculator.Compute(
+                        editInDate,
+                        editOutDate,
+                        Math.Max(1, stay.persons > 0 ? stay.persons : 1),
+                        extraBeds: 0,
+                        room: room,
+                        packages: [],
+                        packageIds: stay.package_ids,
+                        guestServices: [],
+                        guestServiceIds: null,
+                        checkInTime: stay.check_in_time,
+                        checkOutTime: stay.check_out_time);
+                    stay.payment ??= new RoomPaymentData();
+                    stay.payment.total = editQuote.room_total;
+                    stay.payment.balance = Math.Max(0, stay.payment.total - stay.payment.paid);
                     break;
 
                 default:
                     throw new ArgumentException("Unsupported booking action.");
             }
 
-            RoomStayHistory.ApplyToRoom(room, stays, DateOnly.FromDateTime(DateTime.Now));
+            RoomStayHistory.ApplyToRoom(room, stays, ResolveOrgToday());
             await UpdateTransactionWithoutStatusLog(db, room);
 
             var nextRoomStatus = (room.status ?? "").Trim().ToLowerInvariant();
@@ -516,7 +597,22 @@ namespace appointza.Services
                     notes);
             }
 
+            await db.CommitTransaction();
             return true;
+            }
+            catch
+            {
+                try { await db.RollbackTransaction(); } catch { }
+                throw;
+            }
+        }
+
+        public static void ValidateCheckInWindow(RoomStayRecord stay, DateOnly today)
+        {
+            if (RoomStayHistory.TryParseDate(stay.check_in, out var stayInDate) && today < stayInDate)
+                throw new InvalidOperationException($"Early check-in is not allowed before {stayInDate:yyyy-MM-dd}.");
+            if (RoomStayHistory.TryParseDate(stay.check_out, out var stayOutDate) && today > stayOutDate)
+                throw new InvalidOperationException($"Cannot check in after check-out date ({stayOutDate:yyyy-MM-dd}).");
         }
 
         static RoomStayRecord? FindStay(List<RoomStayRecord> stays, string? bookingId, string? bookingGuid)

@@ -23,19 +23,22 @@ namespace appointza.Controllers
         private readonly ReferenceTypeService referenceTypeService;
         private readonly ReferenceValueService referenceValueService;
         private readonly AuthService authService;
+        private readonly SupportTicketService supportTicketService;
 
         public SuperAdminController(
             ILogger<SuperAdminController> logger,
             SuperAdminService superAdminService,
             ReferenceTypeService referenceTypeService,
             ReferenceValueService referenceValueService,
-            AuthService authService)
+            AuthService authService,
+            SupportTicketService supportTicketService)
         {
             this.logger = logger;
             this.superAdminService = superAdminService;
             this.referenceTypeService = referenceTypeService;
             this.referenceValueService = referenceValueService;
             this.authService = authService;
+            this.supportTicketService = supportTicketService;
         }
 
         [HttpGet("Ping")]
@@ -236,6 +239,31 @@ namespace appointza.Controllers
                 ? await referenceTypeService.Update(req.item)
                 : await referenceTypeService.Insert(req.item);
             return Ok(new ActionRes<ReferenceType> { item = saved });
+        }
+
+        // ---- Support tickets (from assistant chat) -------------------------
+        [HttpPost("ListSupportTickets")]
+        public async Task<ActionResult<ActionRes<SupportTicketListRes>>> ListSupportTickets(ActionReq<SupportTicketSelectReq> req)
+        {
+            return Ok(new ActionRes<SupportTicketListRes>
+            {
+                item = await supportTicketService.ListForSuperAdmin(req?.item ?? new SupportTicketSelectReq())
+            });
+        }
+
+        [HttpPost("ResolveSupportTicket")]
+        public async Task<ActionResult<ActionRes<SupportTicket>>> ResolveSupportTicket(ActionReq<SupportTicketResolveReq> req)
+        {
+            var actor = HttpContext.Items["usercontext"] as UsersContext;
+            if (actor == null || actor.userid <= 0)
+                return Unauthorized(new { message = "Unauthorized" });
+
+            var id = req?.item?.id ?? 0;
+            if (id <= 0) return BadRequest(new { message = "Ticket id is required" });
+
+            var resolved = await supportTicketService.Resolve(id, actor.userid, req?.item?.resolver_notes);
+            if (resolved == null) return NotFound(new { message = "Ticket not found" });
+            return Ok(new ActionRes<SupportTicket> { item = resolved });
         }
     }
 }

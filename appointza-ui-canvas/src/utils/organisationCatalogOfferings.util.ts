@@ -56,7 +56,7 @@ export function defaultOfferingsForOrganisationType(
   organisationType: OrganisationType | string | undefined,
 ): CatalogOfferingKind[] {
   if (organisationType === "hospitality") return ["rooms"];
-  if (organisationType === "both") return ["services", "events", "rooms"];
+  if (organisationType === "both") return ["services", "rooms"];
   return ["services"];
 }
 
@@ -68,8 +68,11 @@ export function resolveInitialCatalogOfferings(
   const fromAttributes = parseCatalogOfferings(attributesJson ?? undefined);
   const fromType = defaultOfferingsForOrganisationType(organisationType);
   if (fromAttributes.length === 0) return fromType;
-  // Union with type defaults so stale/partial attributes never hide Rooms & stays.
-  const merged = new Set<CatalogOfferingKind>([...fromAttributes, ...fromType]);
+  // Never auto-tick Events when the org explicitly selected offerings without Events.
+  const merged = new Set<CatalogOfferingKind>(fromAttributes);
+  if (organisationType === "hospitality" || organisationType === "both") {
+    merged.add("rooms");
+  }
   return OFFERING_ORDER.filter((kind) => merged.has(kind));
 }
 

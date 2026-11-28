@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Mail, Save, Unplug } from "lucide-react";
+import { Loader2, Mail, Save, ShieldCheck, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +15,7 @@ import OrganizationPageShell from "@/components/layout/OrganizationPageShell";
 import SettingsEmbeddedHeader from "@/components/layout/SettingsEmbeddedHeader";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { EmailCampaignService } from "@/services/emailCampaign.service";
 import { OrganisationCommunicationIntegrationService } from "@/services/organisationCommunicationIntegration.service";
 import type {
   EmailProvider,
@@ -64,9 +65,11 @@ const EmailIntegrationSettings = ({ embedded = false }: Props) => {
   const { toast } = useToast();
   const organisationId = user?.organisationid || 0;
   const service = useMemo(() => new OrganisationCommunicationIntegrationService(), []);
+  const campaignService = useMemo(() => new EmailCampaignService(), []);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [integration, setIntegration] = useState<OrganisationIntegrationSafe | null>(null);
   const [authMode, setAuthMode] = useState<EmailAuthMode>("app_password");
   const [form, setForm] = useState({
@@ -251,7 +254,11 @@ const EmailIntegrationSettings = ({ embedded = false }: Props) => {
         notify_event: form.notify_event,
         access_token: showOauth ? form.access_token.trim() || undefined : undefined,
         refresh_token: showOauth ? form.refresh_token.trim() || undefined : undefined,
-        smtp_password: useSmtpSecret ? form.smtp_password.trim() || undefined : undefined,
+        smtp_password: useSmtpSecret
+          ? (form.email_provider === "gmail" || form.email_provider === "google_workspace"
+              ? form.smtp_password.trim().replace(/\s+/g, "")
+              : form.smtp_password.trim()) || undefined
+          : undefined,
       });
       setIntegration(saved);
       setForm((f) => ({ ...f, access_token: "", refresh_token: "", smtp_password: "" }));
@@ -344,13 +351,17 @@ const EmailIntegrationSettings = ({ embedded = false }: Props) => {
                 </Select>
               </div>
               <div className="min-w-0">
-                <Label htmlFor="em-name">Connection name</Label>
+                <Label htmlFor="em-name">App name</Label>
                 <Input
                   id="em-name"
+                  placeholder="Appointza"
                   className={cn(org.input, "mt-1.5")}
                   value={form.connection_name}
                   onChange={(e) => setForm((f) => ({ ...f, connection_name: e.target.value }))}
                 />
+                <p className="mt-1 text-[11px] text-stone-500">
+                  Match the App name you enter when generating a Google/Microsoft App password (e.g. Appointza).
+                </p>
               </div>
               <div className="min-w-0">
                 <Label htmlFor="em-addr">Connected email address</Label>
@@ -612,16 +623,51 @@ const EmailIntegrationSettings = ({ embedded = false }: Props) => {
                 Save
               </Button>
               {integration?.id && integration.status === "connected" ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11"
-                  disabled={saving}
-                  onClick={() => void disconnect()}
-                >
-                  <Unplug className="mr-2 h-4 w-4" />
-                  Disconnect
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11"
+                    disabled={saving || verifying}
+                    onClick={() => {
+                      setVerifying(true);
+                      void campaignService
+                        .verifyConnection()
+                        .then((r) =>
+                          toast({
+                            title: r.success ? "Email connection verified" : "Verification failed",
+                            description: r.message,
+                            variant: r.success ? "default" : "destructive",
+                          }),
+                        )
+                        .catch((err) =>
+                          toast({
+                            title: "Verification failed",
+                            description: err instanceof Error ? err.message : "Could not verify SMTP/IMAP.",
+                            variant: "destructive",
+                          }),
+                        )
+                        .finally(() => setVerifying(false));
+                    }}
+                  >
+                    {verifying ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="mr-2 h-4 w-4" />
+                    )}
+                    Verify connection
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11"
+                    disabled={saving}
+                    onClick={() => void disconnect()}
+                  >
+                    <Unplug className="mr-2 h-4 w-4" />
+                    Disconnect
+                  </Button>
+                </>
               ) : null}
             </div>
           </div>

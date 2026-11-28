@@ -10,7 +10,8 @@ export function roomHasActiveBooking(room: OrganisationRoom): boolean {
   return hasGuest || !INACTIVE_BOOKING_STATUSES.has(status);
 }
 
-function collectStays(room: OrganisationRoom): RoomStayRecord[] {
+function collectStays(room: OrganisationRoom | null | undefined): RoomStayRecord[] {
+  if (!room) return [];
   const stored = room.booking?.stays;
   if (Array.isArray(stored) && stored.length > 0) {
     return stored.filter((s) => Boolean(s?.check_in?.trim() && s?.check_out?.trim()));
@@ -56,8 +57,8 @@ export function expandClientRoomStays(
     const stays = collectStays(room);
     for (const stay of stays) {
       const stayPhone = stay.guest?.phone || room.guest?.phone || "";
-      const matchedByRoom = client.room_id && room.id === client.room_id;
       const matchedByPhone = phoneMatches(phone, stayPhone);
+      const matchedByRoom = !phone && Boolean(client.room_id && room.id === client.room_id);
       if (!matchedByRoom && !matchedByPhone) continue;
 
       rows.push({
@@ -136,6 +137,94 @@ export function roomPaymentSummary(room: OrganisationRoom): string {
 
 export function roomStatusDisplay(room: OrganisationRoom): string {
   return statusLabel(room.status);
+}
+
+export function isOccupyingStayRecord(stay: RoomStayRecord | null | undefined): boolean {
+  if (!stay || stay.closed) return false;
+  const status = (stay.status || "").trim().toLowerCase();
+  return status !== "cancelled" && status !== "no_show" && status !== "checked_out";
+}
+
+export function getActiveStayOnDate(
+  room: OrganisationRoom | null | undefined,
+  dayIso: string,
+): RoomStayRecord | null {
+  const stays = collectStays(room).filter((s) => !s.closed && !["cancelled", "no_show", "checked_out"].includes((s.status || "").trim().toLowerCase()));
+  return (
+    stays.find((s) => {
+      const start = (s.check_in || "").slice(0, 10);
+      const end = (s.check_out || "").slice(0, 10);
+      if (!start || !end) return false;
+      return dayIso >= start && dayIso < end;
+    }) ?? null
+  );
+}
+
+export function getNextUpcomingStay(
+  room: OrganisationRoom | null | undefined,
+  dayIso: string,
+): RoomStayRecord | null {
+  const upcoming = collectStays(room)
+    .filter((s) => !s.closed && !["cancelled", "no_show", "checked_out"].includes((s.status || "").trim().toLowerCase()))
+    .filter((s) => (s.check_in || "").slice(0, 10) > dayIso)
+    .sort((a, b) => (a.check_in || "").localeCompare(b.check_in || ""));
+  return upcoming[0] ?? null;
+}
+
+export function resolveRoomStay(room: OrganisationRoom | null | undefined): RoomStayRecord | null {
+  if (!room) return null;
+  const stays = collectStays(room);
+  if (stays.length === 0) return null;
+  const bookingId = (room.booking?.booking_id || "").trim().toLowerCase();
+  if (bookingId) {
+    const exact = stays.find((s) => (s.booking_id || "").trim().toLowerCase() === bookingId);
+    if (exact) return exact;
+  }
+  return stays.find((s) => !s.closed) ?? stays[stays.length - 1] ?? null;
+}
+
+export function resolveRoomBookingId(room: OrganisationRoom | null | undefined): string {
+  if (!room) return "";
+  return room.booking?.booking_id?.trim() || resolveRoomStay(room)?.booking_id?.trim() || "";
+}
+
+export function canCheckInStay(
+  stay: Pick<RoomStayRecord, "check_in" | "check_out" | "closed" | "status"> | null | undefined,
+  todayIso: string,
+): boolean {
+  if (!stay || stay.closed) return false;
+  const status = (stay.status || "").trim().toLowerCase();
+  if (status === "checked_in" || status === "checked_out" || status === "cancelled" || status === "no_show") {
+    return false;
+  }
+  if (stay.check_in && todayIso < stay.check_in.slice(0, 10)) return false;
+  if (stay.check_out && todayIso > stay.check_out.slice(0, 10)) return false;
+  return true;
+}
+
+export function canCancelStay(
+  stay: Pick<RoomStayRecord, "closed" | "status"> | null | undefined,
+): boolean {
+  if (!stay) return false;
+  const status = (stay.status || "").trim().toLowerCase();
+  if (stay.closed || status === "checked_out" || status === "cancelled" || status === "no_show") {
+    return false;
+  }
+  return true;
+}
+
+export function formatRoomPricingRateSummary(
+  pricing?: { price_per_night?: number; weekend_price?: number } | null,
+): string {
+  const weekday = Number(pricing?.price_per_night ?? 0);
+  const weekend = Number(pricing?.weekend_price ?? 0);
+  const fmt = (v: number) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  if (weekday > 0 && weekend > 0 && weekend !== weekday) {
+    return `${fmt(weekday)}/night · ${fmt(weekend)}/night (Fri–Sun)`;
+  }
+  if (weekday > 0) return `${fmt(weekday)}/night`;
+  if (weekend > 0) return `${fmt(weekend)}/night (Fri–Sun)`;
+  return "";
 }
 
 export function roomMatchesSearch(room: OrganisationRoom, searchTerm: string): boolean {

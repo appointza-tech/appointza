@@ -139,7 +139,7 @@ export type AppointmentStatusCounts = {
 };
 
 /**
- * Count appointments by status. `total` excludes cancelled (active bookings).
+ * Count appointments by status. `total` counts all appointments (matching dashboard activity lists).
  */
 export function countAppointmentsByStatus(
   appointments: Array<{ statuscode?: string | null }>,
@@ -155,30 +155,26 @@ export function countAppointmentsByStatus(
   };
 
   for (const appointment of appointments) {
+    counts.total += 1;
     switch (toAppointmentStatusBucket(appointment.statuscode)) {
       case "CONFIRMED":
         counts.confirmed += 1;
-        counts.total += 1;
         break;
       case "CANCELLED":
         counts.cancelled += 1;
         break;
       case "COMPLETED":
         counts.completed += 1;
-        counts.total += 1;
         break;
       case "IN_PROGRESS":
         counts.inProgress += 1;
-        counts.total += 1;
         break;
       case "NO_SHOW":
         counts.noShow += 1;
-        counts.total += 1;
         break;
       case "PENDING":
       default:
         counts.pending += 1;
-        counts.total += 1;
         break;
     }
   }

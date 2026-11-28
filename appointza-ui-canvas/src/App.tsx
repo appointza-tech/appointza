@@ -38,6 +38,7 @@ const SuperAdminOrganisationEdit = lazy(() => import("./pages/superadmin/Organis
 const SuperAdminLocations = lazy(() => import("./pages/superadmin/Locations"));
 const SuperAdminLocationDetail = lazy(() => import("./pages/superadmin/LocationDetail"));
 const SuperAdminUsers = lazy(() => import("./pages/superadmin/Users"));
+const SuperAdminSupportTickets = lazy(() => import("./pages/superadmin/SupportTickets"));
 const SuperAdminReferenceData = lazy(() => import("./pages/superadmin/ReferenceData"));
 const SuperAdminReports = lazy(() => import("./pages/superadmin/Reports"));
 const SuperAdminReportBuilder = lazy(() => import("./pages/superadmin/ReportBuilder"));
@@ -224,12 +225,26 @@ const OrganisationRootRoute = () =>
     </Suspense>
   );
 
+const DashboardRedirect = () => {
+  const { isAuthenticated, authReady, user, userType } = useAuth();
+  if (!authReady) return <RouteChunkFallback />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (user?.isSuperAdmin) {
+    return <Navigate to="/super-admin" replace />;
+  }
+  if (userType === "organization" && (user?.organisationid ?? 0) > 0) {
+    return <Navigate to="/organization/dashboard" replace />;
+  }
+  return <Navigate to="/user/dashboard" replace />;
+};
+
 // Routes component that uses the protected route - this will be used after AuthProvider is established
 const AppRoutes = () => {
   return (
     <Suspense fallback={<RouteChunkFallback />}>
       <Routes>
         <Route path="/" element={<OrganisationRootRoute />} />
+        <Route path="/dashboard" element={<DashboardRedirect />} />
         <Route path="/login" element={<Suspense fallback={<RouteChunkFallback />}><EnsureAuthOnMainHost><Login /></EnsureAuthOnMainHost></Suspense>} />
         <Route path="/admin/login" element={<Suspense fallback={<RouteChunkFallback />}><AdminLogin /></Suspense>} />
         <Route path="/admin" element={<Suspense fallback={<RouteChunkFallback />}><AdminDashboard /></Suspense>} />
@@ -249,6 +264,7 @@ const AppRoutes = () => {
           <Route path="locations" element={<SuperAdminLocations />} />
           <Route path="locations/:id" element={<SuperAdminLocationDetail />} />
           <Route path="users" element={<SuperAdminUsers />} />
+          <Route path="tickets" element={<SuperAdminSupportTickets />} />
           <Route path="reference" element={<SuperAdminReferenceData />} />
           <Route path="reports" element={<SuperAdminReports />} />
           <Route path="reports/:id" element={<SuperAdminReportBuilder />} />

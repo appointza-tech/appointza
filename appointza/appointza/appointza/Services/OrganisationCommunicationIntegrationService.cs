@@ -946,9 +946,22 @@ namespace appointza.Services
                     continue;
                 }
 
-                var cfg = await _whatsAppCloudApi.GetPhoneWebhookConfigurationAsync(
-                    item.whatsapp.phone_number_id,
-                    token);
+                WhatsAppPhoneWebhookConfiguration cfg;
+                try
+                {
+                    using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(repair ? 10 : 4));
+                    cfg = await _whatsAppCloudApi.GetPhoneWebhookConfigurationAsync(
+                        item.whatsapp.phone_number_id,
+                        token,
+                        timeoutCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    item.whatsapp.inbound_delivery_ok = false;
+                    item.whatsapp.inbound_delivery_message =
+                        "Timed out checking webhook status with Meta. Click Repair inbound delivery to retry.";
+                    continue;
+                }
                 if (!cfg.success)
                 {
                     item.whatsapp.inbound_delivery_ok = false;

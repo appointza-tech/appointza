@@ -1,3 +1,4 @@
+import axios from "axios";
 import { ActionRes } from "@/models/actionres.model";
 import type {
   WhatsAppConversationDto,
@@ -9,6 +10,7 @@ import type {
   WhatsAppSendTextReq,
   WhatsAppWebhookSetupDto,
 } from "@/models/whatsappCrm.model";
+import { getAuthToken } from "@/utils/authSession.util";
 import { AxiosHelperUtils } from "@/utils/axioshelper.utils";
 import { environment } from "@/utils/environment";
 
@@ -144,6 +146,39 @@ export class WhatsAppCrmService {
       throw new Error("Failed to send message");
     }
     return resp.item;
+  }
+
+  async sendImage(
+    conversationId: number,
+    file: File,
+    caption?: string,
+  ): Promise<WhatsAppMessageDto> {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (caption && caption.trim()) {
+      formData.append("caption", caption.trim());
+    }
+    const resp = await this.http.post<ActionRes<WhatsAppMessageDto>>(
+      `${this.baseurl}/conversations/${conversationId}/messages/image`,
+      formData,
+    );
+    if (!resp.item) {
+      throw new Error("Failed to send image");
+    }
+    return resp.item;
+  }
+
+  async fetchMessageMediaBlob(messageId: number): Promise<Blob> {
+    const token = getAuthToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    const resp = await axios.get<Blob>(`${this.baseurl}/messages/${messageId}/media`, {
+      headers,
+      responseType: "blob",
+    });
+    return resp.data;
   }
 
   async patchConversation(

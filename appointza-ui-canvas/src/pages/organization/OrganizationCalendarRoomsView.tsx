@@ -1,5 +1,37 @@
+import { Component, type ErrorInfo, type ReactNode } from "react";
 import { format } from "date-fns";
 import { BedDouble, Eye, Loader2 } from "lucide-react";
+
+type RoomCardBoundaryState = { hasError: boolean };
+
+class RoomCardErrorBoundary extends Component<
+  { roomLabel: string; children: ReactNode },
+  RoomCardBoundaryState
+> {
+  state: RoomCardBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): RoomCardBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Room card render error:", error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-[13px] text-amber-900">
+          <p className="font-semibold">{this.props.roomLabel}</p>
+          <p className="mt-1 text-xs text-amber-800">
+            Could not display this room record cleanly. Refresh or check booking data.
+          </p>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +45,7 @@ import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
 import { OrganisationRoom, ROOM_STATUSES } from "@/models/hospitality.model";
 import { parseDateOnlyLocal, roomAvailabilityClassName } from "@/utils/roomAmenities.util";
-import { roomGuestName, roomGuestPhone } from "@/utils/roomBooking.util";
+import { resolveRoomStay, roomGuestName, roomGuestPhone } from "@/utils/roomBooking.util";
 import { Link } from "react-router-dom";
 
 type OrganizationCalendarRoomsViewProps = {
@@ -98,11 +130,15 @@ export function OrganizationCalendarRoomsView({
               const state = room.availability_state || "Available";
               const isBusy = busyRoomId === room.id;
               const canManage = room.can_manage;
+              const matchingStay = resolveRoomStay(room);
+              const stayStatus = (matchingStay?.status || "").toLowerCase();
+              const isCheckedOutStay = stayStatus === "checked_out";
               const isCheckedIn =
-                (room.status || "").toLowerCase() === "occupied" ||
-                (room.status || "").toLowerCase() === "checkout_pending" ||
-                state === "Occupied" ||
-                state === "Check-out";
+                !isCheckedOutStay &&
+                ((room.status || "").toLowerCase() === "occupied" ||
+                  (room.status || "").toLowerCase() === "checkout_pending" ||
+                  state === "Occupied" ||
+                  state === "Check-out");
               const guestName = room.guest?.name?.trim() ? roomGuestName(room) : null;
               const guestPhone = room.guest?.phone?.trim() ? roomGuestPhone(room) : null;
               const guestEmail = room.guest?.email?.trim() || "";
@@ -110,6 +146,7 @@ export function OrganizationCalendarRoomsView({
               const checkOutLabel = formatStayDate(room.booking?.check_out);
               const nights = room.booking?.nights ?? 0;
               const bookingRef = room.booking?.booking_id?.trim() || "";
+              const hasStayInfo = Boolean(bookingRef || guestName);
               const selectedKey = format(selectedDate, "yyyy-MM-dd");
               const isCheckoutDay =
                 Boolean(room.booking?.check_out?.trim()) &&
@@ -121,8 +158,11 @@ export function OrganizationCalendarRoomsView({
                 : null;
 
               return (
+                <RoomCardErrorBoundary
+                  key={room?.id ?? bookingRef ?? Math.random()}
+                  roomLabel={`Room ${room?.room_number || "—"}`}
+                >
                 <div
-                  key={room.id}
                   className="rounded-lg border border-[#e6eaf0] bg-white p-4 shadow-none"
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -134,26 +174,41 @@ export function OrganizationCalendarRoomsView({
                         {room.room_name || room.room_type} · Floor {room.floor_number}
                       </p>
                     </div>
-                    <Badge className={cn("shrink-0 border", roomAvailabilityClassName(state))}>
-                      {state}
-                    </Badge>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <Badge className={cn("shrink-0 border", roomAvailabilityClassName(state))}>
+                        {state}
+                      </Badge>
+                      {isCheckedOutStay ? (
+                        <Badge variant="outline" className="text-[11px] font-medium text-emerald-700 border-emerald-200 bg-emerald-50">
+                          Checked out
+                        </Badge>
+                      ) : null}
+                    </div>
                   </div>
 
                   {checkoutTimeHint ? (
                     <p className="mt-2 text-[12px] font-medium text-[#b54708]">{checkoutTimeHint}</p>
                   ) : null}
 
-                  {canManage || (isCheckoutDay && guestName) ? (
+                  {canManage || hasStayInfo ? (
                     <div className="mt-3 space-y-1.5 rounded-lg border border-[#eef1f5] bg-[#f8fafc] px-3 py-2.5">
-                      <p className="text-[13px] font-semibold text-[#1a1a1a]">
-                        {guestName || "Guest details"}
-                      </p>
-                      {guestPhone ? (
-                        <p className="text-[13px] text-[#667085]">{guestPhone}</p>
-                      ) : null}
-                      {guestEmail ? (
-                        <p className="text-[12px] text-[#98a2b3]">{guestEmail}</p>
-                      ) : null}
+                      {!isCheckedOutStay ? (
+                        <>
+                          <p className="text-[13px] font-semibold text-[#1a1a1a]">
+                            {guestName || "Guest details"}
+                          </p>
+                          {guestPhone ? (
+                            <p className="text-[13px] text-[#667085]">{guestPhone}</p>
+                          ) : null}
+                          {guestEmail ? (
+                            <p className="text-[12px] text-[#98a2b3]">{guestEmail}</p>
+                          ) : null}
+                        </>
+                      ) : (
+                        <p className="text-[12px] font-medium text-emerald-800">
+                          Completed stay{guestName ? ` · ${guestName}` : ""}
+                        </p>
+                      )}
                       {checkInLabel || checkOutLabel ? (
                         <p className="text-[12px] text-[#667085]">
                           Stay: {checkInLabel || "—"} – {checkOutLabel || "—"}
@@ -207,7 +262,7 @@ export function OrganizationCalendarRoomsView({
                           </Button>
                         ) : null}
                         <div className="flex gap-2">
-                          {onCheckout && isCheckedIn ? (
+                          {onCheckout && isCheckedIn && state !== "Cleaning" && (room.status || "").toLowerCase() !== "cleaning" ? (
                             <Button
                               type="button"
                               className={cn(org.btnPrimary, "h-9 w-full")}
@@ -235,6 +290,7 @@ export function OrganizationCalendarRoomsView({
                     </div>
                   ) : null}
                 </div>
+                </RoomCardErrorBoundary>
               );
             })}
           </div>
