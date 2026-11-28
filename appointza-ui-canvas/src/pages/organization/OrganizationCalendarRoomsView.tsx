@@ -157,9 +157,10 @@ export function OrganizationCalendarRoomsView({
         ) : null}
 
         {isLoading ? (
-          <div className="flex items-center gap-2 py-12 text-[13px] text-[#667085]">
-            <Loader2 className="h-4 w-4 animate-spin text-[#2a5af5]" />
-            Loading rooms…
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading rooms">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div key={idx} className="h-52 animate-pulse rounded-lg border border-[#e6eaf0] bg-stone-100" />
+            ))}
           </div>
         ) : rooms.length === 0 ? (
           <div className="rounded-lg border border-dashed border-[#e6eaf0] bg-[#f8fafc] px-4 py-10 text-center">

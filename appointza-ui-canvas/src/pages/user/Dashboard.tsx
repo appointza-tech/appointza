@@ -41,6 +41,11 @@ import {
   toAppointmentStatusBucket,
 } from "@/utils/appointmentStatus.util";
 import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
+import {
+  computeCustomerDashboardCounts,
+  resolveNormalizedRoomStayState,
+  todayIstIso,
+} from "@/utils/customerDashboardStats.util";
 
 const UserDashboard = () => {
   const { isAuthenticated, user } = useAuth();
@@ -321,24 +326,19 @@ const UserDashboard = () => {
           </Button>
         </div>
 
-        {/* Stats Overview — include room stays alongside appointments */}
+        {/* Stats Overview — strictly derived from the same normalized query data as lists */}
         {(() => {
-          const roomConfirmedOrActive = roomBookings.filter((r) => {
-            const s = (r.status || "").toLowerCase();
-            return !r.closed && (s === "reserved" || s === "confirmed" || s === "checked_in" || s === "modification_requested");
-          }).length;
-          const roomCancelled = roomBookings.filter((r) => (r.status || "").toLowerCase() === "cancelled").length;
-          const roomCompleted = roomBookings.filter((r) => (r.status || "").toLowerCase() === "checked_out" || (r.closed && (r.status || "").toLowerCase() !== "cancelled" && (r.status || "").toLowerCase() !== "no_show")).length;
+          const todayIso = todayIstIso();
+          const counts = computeCustomerDashboardCounts(appointments, roomBookings, todayIso);
           const stats = [
-            { label: "Total Bookings", value: totalAppointments + roomBookings.length, icon: Activity },
-            { label: "Room Stays", value: roomBookings.length, icon: BedDouble },
-            { label: "Confirmed / Active", value: confirmedCount + roomConfirmedOrActive, icon: CheckCircle },
-            { label: "Pending", value: pendingCount, icon: Clock },
-            { label: "Cancelled", value: cancelledCount + roomCancelled, icon: XCircle },
-            { label: "Completed", value: completedCount + roomCompleted, icon: TrendingUp },
+            { label: "Total Bookings", value: counts.total, icon: Activity },
+            { label: "Active / Upcoming", value: counts.active, icon: CheckCircle },
+            { label: "Completed", value: counts.completed, icon: TrendingUp },
+            { label: "Cancelled", value: counts.cancelled, icon: XCircle },
+            { label: "No-show", value: counts.noShow, icon: AlertCircle },
           ] as const;
           return (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 sm:gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 sm:gap-4">
           {stats.map(({ label, value, icon: Icon }) => (
             <Card key={label} className="min-w-0 shadow-sm">
               <CardContent className="p-4 sm:p-5">
@@ -364,7 +364,7 @@ const UserDashboard = () => {
               <div>
                 <CardTitle className="flex items-center space-x-2 text-lg sm:text-xl">
                   <BedDouble className="h-5 w-5" />
-                  <span>My Room Stays</span>
+                  <span>My Room Stays ({roomBookings.length})</span>
                 </CardTitle>
                 <CardDescription className="text-sm">
                   Recent and upcoming room reservations
@@ -376,7 +376,9 @@ const UserDashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
-                {roomBookings.slice(0, 4).map((stay) => (
+                {roomBookings.map((stay) => {
+                  const normalizedStay = resolveNormalizedRoomStayState(stay);
+                  return (
                   <div
                     key={stay.booking_guid || `${stay.room_id}-${stay.booking_id}-${stay.check_in}`}
                     className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg border p-3"
@@ -398,10 +400,11 @@ const UserDashboard = () => {
                       </p>
                     </div>
                     <Badge variant="outline" className="w-fit text-xs">
-                      {formatRoomStayStatus(stay.status, stay.closed)}
+                      {formatRoomStayStatus(normalizedStay.normalizedStatus, normalizedStay.closed)}
                     </Badge>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </CardContent>
           </Card>

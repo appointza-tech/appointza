@@ -108,22 +108,24 @@ namespace appointza.Services
                 NormalizeWindow(profile, req.check_in, req.check_out, req.check_in_time, req.check_out_time);
 
             OrganisationRoom? room = null;
-            if (!string.IsNullOrWhiteSpace(req.room_id)
-                && HasValidWindow(checkIn, checkOut, checkInTime, checkOutTime, profile, out var windowStart, out var windowEnd))
+            if (!string.IsNullOrWhiteSpace(req.room_id))
             {
+                if (!HasValidWindow(checkIn, checkOut, checkInTime, checkOutTime, profile, out var windowStart, out var windowEnd))
+                    throw new ArgumentException("Check-out must be after check-in.");
+
                 var allRooms = await roomService.SelectTransaction(db, new OrganisationRoomSelectReq
                 {
                     organisation_id = req.organisation_id,
                     organisation_location_id = req.organisation_location_id,
                 });
-                var matched = allRooms.FirstOrDefault(r => RoomCodeMatches(r, req.room_id));
-                if (matched != null && IsStructurallyBookable(matched))
-                {
-                    if (HasRoomConflict(matched, windowStart, windowEnd))
-                        throw new ArgumentException(
-                            "This room is not available for the selected dates. Please choose different dates.");
-                    room = matched;
-                }
+                var matched = allRooms.FirstOrDefault(r => RoomCodeMatches(r, req.room_id))
+                    ?? throw new ArgumentException("Selected room was not found for this location.");
+                if (!IsStructurallyBookable(matched))
+                    throw new ArgumentException("This room is currently unavailable for bookings.");
+                if (HasRoomConflict(matched, windowStart, windowEnd))
+                    throw new ArgumentException(
+                        "This room is not available for the selected dates. Please choose different dates.");
+                room = matched;
             }
 
             return HospitalityBookingCalculator.Compute(
@@ -738,13 +740,19 @@ namespace appointza.Services
         {
             var status = (room.status ?? "").Trim().ToLowerInvariant();
 
-            if (status is "maintenance" or "blocked" or "cleaning")
+            if (status is "maintenance" or "blocked")
                 return false;
+            if (status == "cleaning")
+            {
+                var todayIst = OrganisationRoomService.ResolveOrgToday();
+                if (day <= todayIst)
+                    return false;
+            }
 
             if (RoomStayHistory.HasAnyStay(room))
                 return true;
 
-            var today = DateOnly.FromDateTime(DateTime.Now);
+            var today = OrganisationRoomService.ResolveOrgToday();
             if (day != today)
                 return true;
 
@@ -891,8 +899,18 @@ namespace appointza.Services
             return string.IsNullOrWhiteSpace(slug) ? $"room-{room.id}" : $"room-{slug}";
         }
 
-        static bool RoomCodeMatches(OrganisationRoom room, string roomId) =>
-            string.Equals(ResolveRoomCode(room), roomId.Trim(), StringComparison.OrdinalIgnoreCase);
+        static bool RoomCodeMatches(OrganisationRoom room, string roomId)
+        {
+            var target = (roomId ?? "").Trim();
+            if (string.IsNullOrEmpty(target))
+                return false;
+            if (long.TryParse(target, out var numericId) && numericId > 0 && room.id == numericId)
+                return true;
+            if (string.Equals(ResolveRoomCode(room), target, StringComparison.OrdinalIgnoreCase))
+                return true;
+            return !string.IsNullOrWhiteSpace(room.room_number)
+                && string.Equals(room.room_number.Trim(), target, StringComparison.OrdinalIgnoreCase);
+        }
 
         static string GenerateBookingCode() =>
             $"BK-{DateTime.UtcNow:yyMMdd}-{Random.Shared.Next(1000, 9999)}";

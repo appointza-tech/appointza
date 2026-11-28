@@ -421,4 +421,58 @@ public class RoomStayHistoryCheckoutTests
         Assert.Equal(101, quote.weekend_room_total);
         Assert.Equal(101, quote.room_total);
     }
+
+    [Fact]
+    public void OverlayBoardDay_prefers_latest_checkout_stay_over_older_stay_and_preserves_audit_fields()
+    {
+        var day = new DateOnly(2026, 11, 28);
+        var room = new OrganisationRoom
+        {
+            id = 9,
+            room_number = "101",
+            status = "cleaning",
+            booking = new RoomBookingData
+            {
+                stays =
+                [
+                    new RoomStayRecord
+                    {
+                        booking_id = "BK-261128-2901",
+                        booking_guid = "g-old",
+                        check_in = "2026-11-28",
+                        check_out = "2026-11-29",
+                        nights = 1,
+                        status = "checked_out",
+                        closed = true,
+                        checked_out_at = "2026-11-28T10:00:00Z",
+                        checked_out_by = "Admin",
+                        guest = new RoomGuestData { name = "Older Guest", phone = "9000000001" },
+                    },
+                    new RoomStayRecord
+                    {
+                        booking_id = "BK-261128-8543",
+                        booking_guid = "g-new",
+                        check_in = "2026-11-28",
+                        check_out = "2026-11-29",
+                        nights = 1,
+                        status = "checked_out",
+                        closed = true,
+                        checked_in_at = "2026-11-28T11:30:00Z",
+                        checked_in_by = "Owner",
+                        checked_out_at = "2026-11-28T17:53:00Z",
+                        checked_out_by = "Owner",
+                        guest = new RoomGuestData { name = "Latest Guest", phone = "9000000002" },
+                    },
+                ],
+            },
+        };
+
+        RoomStayHistory.OverlayBoardDay(room, day);
+        Assert.Equal("BK-261128-8543", room.booking.booking_id);
+        Assert.Equal("Latest Guest", room.guest?.name);
+
+        var collected = RoomStayHistory.Collect(room);
+        Assert.Equal("2026-11-28T17:53:00Z", collected[1].checked_out_at);
+        Assert.Equal("Owner", collected[1].checked_out_by);
+    }
 }

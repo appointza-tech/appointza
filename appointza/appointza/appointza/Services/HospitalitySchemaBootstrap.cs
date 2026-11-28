@@ -182,8 +182,103 @@ namespace appointza.Services
                     ON organisation_rooms (organisation_id, organisation_location_id, isactive)
                 """,
                 """
+                CREATE INDEX IF NOT EXISTS idx_organisation_rooms_status
+                    ON organisation_rooms (organisation_id, organisation_location_id, status)
+                    WHERE isactive = TRUE
+                """,
+                """
                 CREATE INDEX IF NOT EXISTS idx_appoinment_loc_date
                     ON appoinment (organisationlocationid, appoinmentdate)
+                """,
+                """
+                CREATE INDEX IF NOT EXISTS idx_appoinment_org_loc_active
+                    ON appoinment (organisationid, organisationlocationid, isactive)
+                """,
+                """
+                CREATE INDEX IF NOT EXISTS idx_event_bookings_event_user_active
+                    ON event_bookings (event_id, user_id, isactive)
+                """,
+                // Bug 2b migration: backfill checkout events for historical completed stays missing a checkout row
+                """
+                INSERT INTO organisation_room_status_events (
+                    organisation_id, organisation_location_id, organisation_room_id, booking_id,
+                    from_status, to_status, event_type, changed_by_user_id, changed_by_name,
+                    source, notes, occurred_at, created_at
+                )
+                SELECT
+                    r.organisation_id,
+                    r.organisation_location_id,
+                    r.id,
+                    stay->>'booking_id',
+                    'occupied',
+                    'checkout_pending',
+                    'checkout',
+                    NULL,
+                    COALESCE(NULLIF(stay->>'checked_out_by', ''), 'System'),
+                    'migration',
+                    'Checked out (backfilled from completed stay)',
+                    COALESCE(
+                        NULLIF(stay->>'checked_out_at', '')::timestamptz AT TIME ZONE 'UTC',
+                        r.updated_at,
+                        NOW() AT TIME ZONE 'UTC'
+                    ),
+                    NOW() AT TIME ZONE 'UTC'
+                FROM organisation_rooms r
+                CROSS JOIN LATERAL jsonb_array_elements(
+                    CASE
+                        WHEN jsonb_typeof(COALESCE(r.booking::jsonb->'stays', '[]'::jsonb)) = 'array'
+                            THEN r.booking::jsonb->'stays'
+                        ELSE '[]'::jsonb
+                    END
+                ) AS stay
+                WHERE r.isactive = TRUE
+                  AND COALESCE(stay->>'booking_id', '') <> ''
+                  AND (
+                      LOWER(COALESCE(stay->>'status', '')) = 'checked_out'
+                      OR (
+                          COALESCE((stay->>'closed')::boolean, FALSE) = TRUE
+                          AND LOWER(COALESCE(stay->>'status', '')) NOT IN ('cancelled', 'no_show')
+                      )
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM organisation_room_status_events e
+                      WHERE e.organisation_room_id = r.id
+                        AND e.booking_id = stay->>'booking_id'
+                        AND LOWER(e.event_type) = 'checkout'
+                  )
+                """,
+                // Bug 5 migration: transition past un-checked-in stays (check_out < IST today) to no_show
+                """
+                UPDATE organisation_rooms r
+                SET booking = jsonb_set(
+                        r.booking::jsonb,
+                        '{stays}',
+                        (
+                            SELECT COALESCE(jsonb_agg(
+                                CASE
+                                    WHEN COALESCE((s->>'closed')::boolean, FALSE) = FALSE
+                                         AND LOWER(COALESCE(s->>'status', 'reserved')) IN ('', 'reserved', 'confirmed', 'modification_requested')
+                                         AND COALESCE(s->>'check_out', '') ~ '^\d{4}-\d{2}-\d{2}'
+                                         AND LEFT(s->>'check_out', 10)::date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date
+                                    THEN s || jsonb_build_object('status', 'no_show', 'closed', TRUE)
+                                    ELSE s
+                                END
+                            ), '[]'::jsonb)
+                            FROM jsonb_array_elements(r.booking::jsonb->'stays') AS s
+                        )
+                    ),
+                    updated_at = NOW() AT TIME ZONE 'UTC'
+                WHERE r.isactive = TRUE
+                  AND jsonb_typeof(COALESCE(r.booking::jsonb->'stays', '[]'::jsonb)) = 'array'
+                  AND EXISTS (
+                      SELECT 1
+                      FROM jsonb_array_elements(r.booking::jsonb->'stays') AS s
+                      WHERE COALESCE((s->>'closed')::boolean, FALSE) = FALSE
+                        AND LOWER(COALESCE(s->>'status', 'reserved')) IN ('', 'reserved', 'confirmed', 'modification_requested')
+                        AND COALESCE(s->>'check_out', '') ~ '^\d{4}-\d{2}-\d{2}'
+                        AND LEFT(s->>'check_out', 10)::date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date
+                  )
                 """,
             ];
 

@@ -52,11 +52,12 @@ namespace appointza.Utils
             var stays = Collect(room);
             room.booking ??= new RoomBookingData();
             room.booking.stays = stays;
-            // Prefer an overnight covering stay; on turnover day also surface the departing stay;
-            // fall back to completed (checked_out) stays on their stay dates so checkout history remains inspectable.
-            var covering = stays.FirstOrDefault(s => CoversNight(s, asOf))
-                ?? stays.FirstOrDefault(s => IsCheckoutMorning(s, asOf))
-                ?? stays.FirstOrDefault(s => IsRecordedStayOnDay(s, asOf));
+            // Prefer an active occupying stay first, then the most recent checkout morning or completed stay on that date.
+            var activeCovering = stays.LastOrDefault(s => CoversNight(s, asOf))
+                ?? stays.LastOrDefault(s => IsOccupyingStay(s) && IsCheckoutMorning(s, asOf));
+            var covering = activeCovering
+                ?? stays.LastOrDefault(s => IsCheckoutMorning(s, asOf))
+                ?? stays.LastOrDefault(s => IsRecordedStayOnDay(s, asOf));
             if (covering == null)
             {
                 // Do not keep a sticky guest from another date on the board.
@@ -408,6 +409,14 @@ namespace appointza.Utils
             modify_request_note = stay.modify_request_note ?? "",
             requested_check_in = stay.requested_check_in ?? "",
             requested_check_out = stay.requested_check_out ?? "",
+            checked_in_at = stay.checked_in_at ?? "",
+            checked_in_by = stay.checked_in_by ?? "",
+            checked_out_at = stay.checked_out_at ?? "",
+            checked_out_by = stay.checked_out_by ?? "",
+            cancelled_at = stay.cancelled_at ?? "",
+            cancelled_by = stay.cancelled_by ?? "",
+            payment_method = stay.payment_method ?? "",
+            notes = stay.notes ?? "",
             closed = stay.closed,
         };
 

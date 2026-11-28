@@ -674,4 +674,231 @@ test.describe("Appointza Room & Customer QA E2E", () => {
 
     await page.close();
   });
+
+  test("UC4-UC16: Checkout locks bookingId, IST steps, clean ₹/· booking, customer counts, no-show, validation & staff privacy", async ({ browser }) => {
+    // 1) UC4, UC5, UC7, UC12: Room details stays locked on BK-261128-8543 after checkout, shows IST steps + clean multi-stay spacing
+    const adminCtx = await browser.newContext();
+    const adminPage = await adminCtx.newPage();
+    await seedAdminSession(adminPage);
+
+    let checkedOut = false;
+    let savedRoomCount = 0;
+    const stayEvents = [
+      {
+        id: 1,
+        booking_id: "BK-261128-8543",
+        from_status: "reserved",
+        to_status: "occupied",
+        event_type: "checkin",
+        changed_by_name: "Owner",
+        occurred_at: "2026-11-28T11:30:00Z",
+      },
+    ];
+
+    await adminPage.route("**/api/**", async (route) => {
+      const url = route.request().url();
+      const json = (item: unknown, status = 200) =>
+        route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ item, error: "" }) });
+
+      if (url.includes("/Organisation/Select") || url.includes("/Organisation/GetById")) {
+        return json([{ id: 35, name: "Appointza Stay", organisation_type: "both", isactive: true, attributes_json: JSON.stringify({ catalog_offerings: ["services", "rooms"] }) }]);
+      }
+      if (url.includes("/OrganisationLocation/Select")) {
+        return json([{ id: 37, organisationid: 35, name: "Main Branch", isactive: true }]);
+      }
+      if (url.includes("/OrganisationHospitalityContent/GetProfile")) {
+        return json({ organisation_id: 35, organisation_type: "both" });
+      }
+      if (url.includes("/OrganisationRoom/SelectStatusEvents")) {
+        const body = JSON.parse(route.request().postData() || "{}") as { booking_id?: string };
+        if (body.booking_id === "BK-261128-2901") {
+          return json([{ id: 90, booking_id: "BK-261128-2901", to_status: "checkout_pending", event_type: "checkout", changed_by_name: "System", occurred_at: "2026-11-28T06:00:00" }]);
+        }
+        return json(stayEvents);
+      }
+      if (url.includes("/OrganisationRoom/UpdateStayAction")) {
+        checkedOut = true;
+        stayEvents.push({
+          id: 2,
+          booking_id: "BK-261128-8543",
+          from_status: "occupied",
+          to_status: "cleaning",
+          event_type: "checkout",
+          changed_by_name: "Owner",
+          occurred_at: "2026-11-28T17:53:00Z",
+        });
+        return json(true);
+      }
+      if (url.includes("/OrganisationRoom/GetStatusBoard")) {
+        const stays = [
+          {
+            booking_id: "BK-261128-2901",
+            check_in: "2026-11-28",
+            check_out: "2026-11-29",
+            nights: 1,
+            status: "checked_out",
+            closed: true,
+            guest: { name: "Older Guest", phone: "9000000001" },
+          },
+          {
+            booking_id: "BK-261128-8543",
+            check_in: "2026-11-28",
+            check_out: "2026-11-29",
+            nights: 1,
+            status: checkedOut ? "checked_out" : "checked_in",
+            closed: checkedOut,
+            guest: { name: "Latest Guest", phone: "9000000002" },
+          },
+        ];
+        return json({
+          organisation_id: 35,
+          available_count: 0,
+          occupied_count: checkedOut ? 0 : 1,
+          cleaning_count: checkedOut ? 1 : 0,
+          rooms: [
+            {
+              id: 9,
+              organisation_id: 35,
+              organisation_location_id: 37,
+              room_number: "101",
+              room_name: "Deluxe",
+              floor_number: 1,
+              status: checkedOut ? "cleaning" : "occupied",
+              availability_state: checkedOut ? "Cleaning" : "Occupied",
+              can_manage: true,
+              guest: { name: "Latest Guest", phone: "9000000002" },
+              booking: {
+                booking_id: checkedOut ? "BK-261128-2901" : "BK-261128-8543",
+                check_in: "2026-11-28",
+                check_out: "2026-11-29",
+                nights: 1,
+                stays,
+              },
+            },
+          ],
+        });
+      }
+      if (url.includes("/OrganisationRoom/Save")) {
+        savedRoomCount++;
+        const payload = JSON.parse(route.request().postData() || "{}");
+        return json({ ...payload, id: 9 });
+      }
+      if (url.includes("/OrganisationRoom/Select")) {
+        return json([
+          {
+            id: 9,
+            organisation_id: 35,
+            organisation_location_id: 37,
+            room_number: "101",
+            room_name: "Deluxe",
+            floor_number: 1,
+            status: "available",
+            pricing: { price_per_night: 1500, weekend_price: 0 },
+            capacity: { adults_allowed: 2, children_allowed: 0, total_guests: 2, extra_beds_allowed: 0 },
+          },
+        ]);
+      }
+      if (url.includes("/Users/LookupForStaffInvite")) {
+        const body = JSON.parse(route.request().postData() || "{}") as { item?: { mobile?: string } };
+        if (body?.item?.mobile === "9000000003") {
+          return json({
+            exists: true,
+            can_invite: true,
+            belongs_to_other_organisation: false,
+            userid: 44,
+            display_name: "M*** N***",
+            email: "m***@personal.com",
+            mobile: "9000000003",
+            message: "Name and email hidden",
+          });
+        }
+        return json({
+          exists: true,
+          can_invite: true,
+          belongs_to_other_organisation: false,
+          userid: 55,
+          display_name: "Ravi Verma",
+          email: "ravi@ourorg.com",
+          mobile: "9000000004",
+          message: "Staff member",
+        });
+      }
+      return json([]);
+    });
+
+    await adminPage.goto("/organization/appointments?kind=rooms");
+    await adminPage.getByRole("button", { name: "View customer details" }).click();
+    await expect(adminPage.getByText("Ref BK-261128-8543")).toBeVisible();
+    await adminPage.getByRole("button", { name: "Check out guest" }).click();
+    // Must stay pinned to 8543, NOT flip to 2901, and display IST (11:23 pm) not UTC (05:53 pm)
+    await expect(adminPage.getByText("Ref BK-261128-8543")).toBeVisible();
+    await expect(adminPage.getByText(/11:23/).first()).toBeVisible();
+    // Click older stay 2901 -> loads backfilled checkout step with IST time
+    await adminPage.getByRole("button", { name: /BK-261128-2901/ }).click();
+    await expect(adminPage.getByText("Ref BK-261128-2901")).toBeVisible();
+    await expect(adminPage.getByText(/11:30/).first()).toBeVisible();
+
+    // UC11 & UC14: Invalid price disables Save Room; valid price saves cleanly & closes sheet
+    await adminPage.goto("/organization/hospitality?section=rooms");
+    await adminPage.getByRole("button", { name: /Edit room/i }).click();
+    const weekdayInput = adminPage.locator('input[type="number"]').nth(4);
+    await weekdayInput.fill("-50");
+    await expect(adminPage.getByText(/at least ₹1/i)).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: "Save Room" })).toBeDisabled();
+    await weekdayInput.fill("1600");
+    await expect(adminPage.getByRole("button", { name: "Save Room" })).toBeEnabled();
+    await adminPage.getByRole("button", { name: "Save Room" }).click();
+    await expect.poll(() => savedRoomCount).toBe(1);
+    await expect(adminPage.getByText("Room saved successfully.")).toBeVisible();
+
+    // UC16: Staff lookup masks external user & reveals member without OTP
+    await adminPage.goto("/organization/staff");
+    await adminPage.getByRole("tab", { name: /Add Staff/i }).click();
+    await adminPage.getByPlaceholder("Enter mobile number...").fill("9000000003");
+    await adminPage.getByRole("button", { name: "Search" }).click();
+    await expect(adminPage.getByText("M*** N***")).toBeVisible();
+    await expect(adminPage.getByText("m***@personal.com")).toBeVisible();
+
+    // UC8 & UC9 & UC10: Customer appointment ₹1/· encoding + dashboard counts + past No-show
+    const userCtx = await browser.newContext();
+    const userPage = await userCtx.newPage();
+    await seedCustomerSession(userPage);
+    await userPage.route("**/api/**", async (route) => {
+      const url = route.request().url();
+      const json = (item: unknown) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ item, error: "" }) });
+      if (url.includes("/Organisation/Select")) return json([{ id: 35, name: "Salon One", isactive: true }]);
+      if (url.includes("/OrganisationLocation/Select")) return json([{ id: 37, name: "Main", isactive: true }]);
+      if (url.includes("/OrganisationServices/Select")) return json([{ id: 1, Servicename: "Quick Trim", prize: 1, offerprize: 1, timetaken: 15, isactive: true }]);
+      if (url.includes("/OrganisationServiceTiming/Select")) return json([{ id: 1, fromtime: "10:00:00", totime: "10:30:00", isBooked: false }]);
+      if (url.includes("/Appoinment/SelectBookedAppoinment")) {
+        return json([
+          { id: 1, statuscode: "COMPLETED", appoinmentdate: "2026-11-10T00:00:00", createdon: "2026-11-10T00:00:00", fromtime: "10:00:00", totime: "10:30:00", organisationname: "S1" },
+          { id: 2, statuscode: "CONFIRMED", appoinmentdate: "2026-12-10T00:00:00", createdon: "2026-11-10T00:00:00", fromtime: "10:00:00", totime: "10:30:00", organisationname: "S1" },
+          { id: 3, statuscode: "CANCELLED", appoinmentdate: "2026-11-10T00:00:00", createdon: "2026-11-10T00:00:00", fromtime: "10:00:00", totime: "10:30:00", organisationname: "S1" },
+        ]);
+      }
+      if (url.includes("/GuestHospitalityBooking/MyBookings")) {
+        return json([
+          { booking_id: "BK-260929-4352", room_id: 9, room_number: "101", check_in: "2026-09-29", check_out: "2026-09-30", status: "reserved", closed: false, can_cancel: false, nights: 1, total: 101 },
+          { booking_id: "BK-COMP", room_id: 9, room_number: "101", check_in: "2026-11-01", check_out: "2026-11-02", status: "checked_out", closed: true, nights: 1, total: 101 },
+        ]);
+      }
+      return json([]);
+    });
+
+    await userPage.goto("/user/dashboard");
+    await expect(userPage.getByText("Active / Upcoming")).toBeVisible();
+    await expect(userPage.getByText("No-show").first()).toBeVisible();
+    await userPage.goto("/user/my-room-bookings");
+    await expect(userPage.getByText("No-show")).toBeVisible();
+    await expect(userPage.getByText("Free cancellation ended")).toHaveCount(0);
+
+    await userPage.goto("/book-appointment/35/37");
+    await expect(userPage.getByText("₹1").first()).toBeVisible();
+    await expect(userPage.getByText("â‚¹")).toHaveCount(0);
+
+    await adminCtx.close();
+    await userCtx.close();
+  });
 });

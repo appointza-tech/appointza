@@ -260,9 +260,9 @@ public class UsersTests
         Assert.False(otherOrgRes.can_invite);
         Assert.Equal(0, otherOrgRes.userid);
         Assert.Equal("A*** K***", otherOrgRes.display_name);
-        Assert.Equal("", otherOrgRes.email);
+        Assert.Equal("a***@otherorg.com", otherOrgRes.email);
 
-        // 4. Customer with no org (organisationid = 0) -> inviteable, masked name, no email
+        // 4. Customer with no org (organisationid = 0) -> inviteable, masked name & email
         db.EnqueueQueryResult(CreateUsersTable(new Users
         {
             id = 44,
@@ -278,7 +278,7 @@ public class UsersTests
         Assert.True(customerRes.can_invite);
         Assert.Equal(44L, customerRes.userid);
         Assert.Equal("M*** N***", customerRes.display_name);
-        Assert.Equal("", customerRes.email);
+        Assert.Equal("m***@personal.com", customerRes.email);
 
         // 5a. Same organisationid (e.g. owner/customer) but NOT an active staff member -> masked
         db.EnqueueQueryResult(CreateUsersTable(new Users
@@ -296,7 +296,7 @@ public class UsersTests
         Assert.True(nonStaffSameOrgRes.can_invite);
         Assert.Equal(54L, nonStaffSameOrgRes.userid);
         Assert.Equal("A*** K***", nonStaffSameOrgRes.display_name);
-        Assert.Equal("", nonStaffSameOrgRes.email);
+        Assert.Equal("o***@ourorg.com", nonStaffSameOrgRes.email);
 
         // 5b. Active staff member of the same organisation -> full identity revealed
         db.EnqueueQueryResult(CreateUsersTable(new Users

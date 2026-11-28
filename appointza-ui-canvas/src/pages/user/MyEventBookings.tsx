@@ -32,6 +32,7 @@ import { useToast } from "@/hooks/use-toast";
 import { decodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
 import { formatEventDateLong, compareDateOnly, todayDateOnlyString } from "@/utils/eventDate.util";
 import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
+import { resolveNormalizedRoomStayState, todayIstIso } from "@/utils/customerDashboardStats.util";
 import { cn } from "@/lib/utils";
 
 const QRCodeSVG = lazy(() =>
@@ -725,22 +726,16 @@ const MyEventBookings: React.FC = () => {
                         const checkInFormatted = formatAppointzaDate(room.check_in) || room.check_in;
                         const checkOutFormatted = formatAppointzaDate(room.check_out) || room.check_out;
                         const stayLabel = [checkInFormatted, checkOutFormatted].filter(Boolean).join(" → ");
-                        const rawStatus = (room.status || "").trim().toLowerCase();
-                        const roomStatus =
-                          rawStatus === "cancelled"
-                            ? "cancelled"
-                            : rawStatus === "no_show"
-                              ? "no_show"
-                              : rawStatus === "checked_out" || room.closed
-                                ? "completed"
-                                : rawStatus || "reserved";
-                        const roomStatusLabel = formatRoomStayStatus(rawStatus || roomStatus, room.closed);
+                        const todayKey = todayIstIso();
+                        const stayState = resolveNormalizedRoomStayState(room, todayKey);
+                        const roomStatus = stayState.normalizedStatus;
+                        const roomStatusLabel = formatRoomStayStatus(roomStatus, stayState.closed);
                         const roomStatusClass =
                           roomStatus === "cancelled"
                             ? "bg-red-100 text-red-700"
                             : roomStatus === "no_show"
                               ? "bg-zinc-100 text-zinc-700"
-                              : roomStatus === "completed"
+                              : roomStatus === "checked_out"
                                 ? "bg-emerald-100 text-emerald-800"
                                 : roomStatus === "checked_in" || roomStatus === "occupied"
                                   ? "bg-indigo-100 text-indigo-800"
@@ -819,7 +814,7 @@ const MyEventBookings: React.FC = () => {
                                 >
                                   View details
                                 </Button>
-                                {!room.closed && room.can_cancel ? (
+                                {!stayState.closed && stayState.canCancel ? (
                                   <Button
                                     type="button"
                                     size="sm"
@@ -829,12 +824,12 @@ const MyEventBookings: React.FC = () => {
                                   >
                                     Cancel
                                   </Button>
-                                ) : !room.closed && !room.can_cancel && roomStatus !== "checked_in" ? (
+                                ) : !stayState.closed && !stayState.isPast && !stayState.canCancel && roomStatus !== "checked_in" ? (
                                   <span className="self-center text-[11px] text-zinc-400">
                                     Free cancellation ended (&lt;24h before check-in)
                                   </span>
                                 ) : null}
-                                {!room.closed && room.status !== "checked_in" ? (
+                                {!stayState.closed && !stayState.isPast && roomStatus !== "checked_in" ? (
                                   <Button
                                     type="button"
                                     size="sm"

@@ -107,6 +107,14 @@ function clientInitials(name: string | undefined): string {
   return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toUpperCase();
 }
 
+function pickLatestNonCancelledRoomStay(roomStays: OrganisationRoom[]): OrganisationRoom | null {
+  if (!roomStays.length) return null;
+  const nonCancelled = roomStays.filter(
+    (s) => (s.status || "").trim().toLowerCase() !== "cancelled",
+  );
+  return nonCancelled[0] ?? roomStays[0] ?? null;
+}
+
 const ClientManagement = () => {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -501,13 +509,11 @@ const ClientManagement = () => {
         await loyaltyPromise;
 
         let nextStats = stats;
-        if (stats.totalAppointments === 0 && roomStays.length > 0) {
-          const checkInDates = roomStays
-            .map((room) => getRoomBookingStartDate(room))
-            .filter((date): date is Date => date instanceof Date);
-          if (checkInDates.length > 0) {
-            checkInDates.sort((a, b) => b.getTime() - a.getTime());
-            nextStats = { ...stats, lastVisit: checkInDates[0] };
+        const preferredStay = pickLatestNonCancelledRoomStay(roomStays);
+        if (stats.totalAppointments === 0 && preferredStay) {
+          const preferredDate = getRoomBookingStartDate(preferredStay);
+          if (preferredDate) {
+            nextStats = { ...stats, lastVisit: preferredDate };
           }
         }
 
@@ -518,6 +524,7 @@ const ClientManagement = () => {
           mobile: displayMobile,
           email: "",
           lastVisit: nextStats.lastVisit,
+          latestStayStatus: preferredStay ? roomStatusDisplay(preferredStay) : undefined,
           totalAppointments: nextStats.totalAppointments,
           totalSpent: nextStats.totalSpent,
           isRoomCustomer: roomStays.length > 0,
@@ -532,14 +539,13 @@ const ClientManagement = () => {
           description: `${displayName || digits} loaded with recent history.`,
         });
       } else if (fallbackRoomStays.length > 0) {
-        const latestStay = fallbackRoomStays[0];
+        const latestStay = pickLatestNonCancelledRoomStay(fallbackRoomStays) ?? fallbackRoomStays[0];
         const guestName = latestStay.guest?.name?.trim() || "Room guest";
         const guestEmail = latestStay.guest?.email?.trim() || "";
-        const checkInDates = fallbackRoomStays
-          .map((room) => getRoomBookingStartDate(room))
-          .filter((date): date is Date => date instanceof Date);
-        checkInDates.sort((a, b) => b.getTime() - a.getTime());
-        const roomSpend = fallbackRoomStays.reduce((sum, r) => sum + (r.payment?.total ?? 0), 0);
+        const latestDate = getRoomBookingStartDate(latestStay);
+        const roomSpend = fallbackRoomStays
+          .filter((s) => (s.status || "").trim().toLowerCase() !== "cancelled")
+          .reduce((sum, r) => sum + (r.payment?.total ?? 0), 0);
 
         setClientAppointments([]);
         setAppointmentRecords([]);
@@ -553,7 +559,8 @@ const ClientManagement = () => {
           name: guestName,
           mobile: digits,
           email: guestEmail,
-          lastVisit: checkInDates[0] ?? new Date(),
+          lastVisit: latestDate ?? new Date(),
+          latestStayStatus: roomStatusDisplay(latestStay),
           totalAppointments: 0,
           totalSpent: roomSpend,
           isRoomCustomer: true,
@@ -794,7 +801,12 @@ const ClientManagement = () => {
                     {selectedClient.isRoomCustomer ? "Latest stay" : "Last visit"}
                   </p>
                   <p className="mt-0.5 text-[15px] font-semibold text-[#1a1a1a]">
-                    {format(selectedClient.lastVisit, "MMM d, yyyy")}
+                    {formatAppointzaDate(selectedClient.lastVisit) || format(selectedClient.lastVisit, "MMM d, yyyy")}
+                    {selectedClient.latestStayStatus ? (
+                      <span className="ml-1.5 text-[11px] font-medium text-[#5b6572]">
+                        · {selectedClient.latestStayStatus}
+                      </span>
+                    ) : null}
                   </p>
                 </div>
                 {selectedClient.isRoomCustomer ? (
@@ -1194,9 +1206,10 @@ const ClientManagement = () => {
             </div>
 
             {isLoadingClientList ? (
-              <div className="flex items-center justify-center py-16 text-sm text-[#5b6572]">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#2a5af5]" />
-                Loading customers…
+              <div className="space-y-2 rounded-xl border border-[#e6eaf0] bg-white p-4" aria-busy="true" aria-label="Loading customers">
+                {Array.from({ length: 5 }).map((_, idx) => (
+                  <div key={idx} className="h-10 animate-pulse rounded-md bg-stone-100" />
+                ))}
               </div>
             ) : listedClients.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[#e6eaf0] bg-white px-4 py-12 text-center">
@@ -1245,10 +1258,8 @@ const ClientManagement = () => {
                                 if (userId > 0) {
                                   void loadLoyaltyForClient(userId, displayName, digits);
                                 }
-                                const checkInDates = roomStays
-                                  .map((room) => getRoomBookingStartDate(room))
-                                  .filter((date): date is Date => date instanceof Date);
-                                checkInDates.sort((a, b) => b.getTime() - a.getTime());
+                                const preferredStay = pickLatestNonCancelledRoomStay(roomStays);
+                                const preferredDate = preferredStay ? getRoomBookingStartDate(preferredStay) : null;
                                 setClientRoomStays(roomStays);
                                 setCrmTab(stats.totalAppointments === 0 ? "rooms" : "today");
                                 setSelectedClient({
@@ -1256,7 +1267,8 @@ const ClientManagement = () => {
                                   name: displayName,
                                   mobile: client.mobile || digits,
                                   email: (client as { guest_email?: string }).guest_email || "",
-                                  lastVisit: checkInDates[0] ?? stats.lastVisit ?? new Date(),
+                                  lastVisit: preferredDate ?? stats.lastVisit ?? new Date(),
+                                  latestStayStatus: preferredStay ? roomStatusDisplay(preferredStay) : undefined,
                                   totalAppointments: stats.totalAppointments,
                                   totalSpent:
                                     stats.totalSpent ||
@@ -1570,6 +1582,7 @@ const ClientManagement = () => {
       {mountRoomDetailsDialog ? (
         <RoomBookingDetailsDialog
           room={roomDetailsTarget}
+          selectedBookingId={roomDetailsTarget?.booking?.booking_id}
           open={isRoomDetailsOpen}
           onClose={() => {
             setIsRoomDetailsOpen(false);

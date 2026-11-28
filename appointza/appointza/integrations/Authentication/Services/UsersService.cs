@@ -114,7 +114,7 @@ namespace appointza.Authentication.Services
                 res.can_invite = false;
                 res.userid = 0;
                 res.display_name = StaffInvitePrivacy.MaskDisplayName(user.name);
-                res.email = "";
+                res.email = StaffInvitePrivacy.MaskEmail(user.email);
                 res.message = "This number is already linked to another organisation. Invite by phone is not available.";
                 return res;
             }
@@ -127,7 +127,7 @@ namespace appointza.Authentication.Services
                 res.can_invite = true;
                 res.userid = user.id;
                 res.display_name = StaffInvitePrivacy.MaskDisplayName(user.name);
-                res.email = "";
+                res.email = StaffInvitePrivacy.MaskEmail(user.email);
                 res.message = "Appointza account exists. You can invite this user by phone (name and email are hidden for privacy).";
                 return res;
             }
@@ -148,7 +148,7 @@ namespace appointza.Authentication.Services
                 res.can_invite = true;
                 res.userid = user.id;
                 res.display_name = StaffInvitePrivacy.MaskDisplayName(user.name);
-                res.email = "";
+                res.email = StaffInvitePrivacy.MaskEmail(user.email);
                 res.message = "Appointza account exists. You can invite this user by phone (name and email are hidden for privacy).";
                 return res;
             }

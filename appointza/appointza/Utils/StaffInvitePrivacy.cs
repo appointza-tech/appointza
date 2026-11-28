@@ -18,6 +18,17 @@ namespace appointza.Utils
             return $"{parts[0][0]}*** {parts[^1][0]}***";
         }
 
+        public static string MaskEmail(string? email)
+        {
+            var trimmed = (email ?? "").Trim();
+            if (string.IsNullOrEmpty(trimmed)) return "";
+            var at = trimmed.IndexOf('@');
+            if (at <= 0 || at == trimmed.Length - 1) return "***";
+            var local = trimmed[..at];
+            var domain = trimmed[(at + 1)..];
+            return $"{char.ToLowerInvariant(local[0])}***@{domain}";
+        }
+
         /// <summary>
         /// True ONLY when the looked-up user already belongs to the caller's organisation.
         /// Users outside the caller's org (including unattached customers with organisationid 0)

@@ -57,6 +57,7 @@ export function RoomDefinitionsPanel({
   const [editorOpen, setEditorOpen] = useState(false);
   const [draft, setDraft] = useState(() => emptyRoom(organisationId, locationId));
   const openedFromUrlRef = useRef<number | null>(null);
+  const closingEditorRef = useRef(false);
   const prevLocationIdRef = useRef(locationId);
 
   useEffect(() => {
@@ -105,6 +106,7 @@ export function RoomDefinitionsPanel({
 
   const closeEditor = useCallback(() => {
     if (saving || deleting) return;
+    closingEditorRef.current = true;
     setEditorOpen(false);
     openedFromUrlRef.current = null;
     syncEditorUrl();
@@ -119,6 +121,7 @@ export function RoomDefinitionsPanel({
       });
       return;
     }
+    closingEditorRef.current = false;
     openedFromUrlRef.current = null;
     const room = emptyRoom(organisationId, locationId);
     setDraft(room);
@@ -149,6 +152,7 @@ export function RoomDefinitionsPanel({
       if (!cloned.booking_rules.room_code.trim()) {
         cloned.booking_rules.room_code = defaultRoomCode(cloned.room_number);
       }
+      closingEditorRef.current = false;
       openedFromUrlRef.current = cloned.id;
       setDraft(cloned);
       setSaveError("");
@@ -160,7 +164,11 @@ export function RoomDefinitionsPanel({
 
   useEffect(() => {
     const roomId = Number(searchParams.get("roomId") || 0);
-    if (roomId <= 0 || loading || locationId <= 0) return;
+    if (roomId <= 0) {
+      closingEditorRef.current = false;
+      return;
+    }
+    if (closingEditorRef.current || loading || locationId <= 0) return;
     if (openedFromUrlRef.current === roomId && editorOpen) return;
 
     const room = rooms.find((item) => Number(item.id) === roomId);
@@ -214,6 +222,8 @@ export function RoomDefinitionsPanel({
         if (wasCreate) return [...list, savedRoom];
         return list.map((r) => (r.id === savedRoom.id ? savedRoom : r));
       });
+      closingEditorRef.current = true;
+      setSaving(false);
       setEditorOpen(false);
       openedFromUrlRef.current = null;
       syncEditorUrl();
@@ -315,9 +325,10 @@ export function RoomDefinitionsPanel({
         </div>
 
         {loading ?
-          <div className="flex items-center gap-2 py-12 text-[13px] text-[#667085]">
-            <Loader2 className="h-4 w-4 animate-spin text-[#2a5af5]" />
-            Loading rooms…
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading rooms">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div key={idx} className="h-44 animate-pulse rounded-lg border border-[#e6eaf0] bg-stone-100" />
+            ))}
           </div>
         : filteredRooms.length === 0 ?
           <div className="rounded-lg border border-[#e6eaf0] bg-white px-4 py-12 text-center">

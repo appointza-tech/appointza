@@ -137,6 +137,7 @@ export function ResponsiveEditSheet({
   onDelete,
   onSave,
   saveLabel,
+  saveDisabled = false,
   children,
 }: ResponsiveEditSheetProps) {
   const isMobile = useIsMobile();
@@ -159,6 +160,7 @@ export function ResponsiveEditSheet({
     onDelete,
     onSave,
     saveLabel,
+    saveDisabled,
   };
 
   const srTitle = (

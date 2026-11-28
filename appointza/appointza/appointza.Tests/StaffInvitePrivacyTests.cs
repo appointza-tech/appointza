@@ -17,6 +17,16 @@ public class StaffInvitePrivacyTests
     }
 
     [Theory]
+    [InlineData(null, "")]
+    [InlineData("", "")]
+    [InlineData("aravind@gmail.com", "a***@gmail.com")]
+    [InlineData("Maya.Nair@Personal.com", "m***@Personal.com")]
+    public void MaskEmail_hides_local_part(string? input, string expected)
+    {
+        Assert.Equal(expected, StaffInvitePrivacy.MaskEmail(input));
+    }
+
+    [Theory]
     [InlineData(0, 16, false)]
     [InlineData(16, 16, true)]
     [InlineData(99, 16, false)]

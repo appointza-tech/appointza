@@ -1054,8 +1054,12 @@ namespace appointza.Services
                 changed_by_name = reader["changed_by_name"]?.ToString() ?? "",
                 source = reader["source"]?.ToString() ?? "api",
                 notes = reader["notes"]?.ToString() ?? "",
-                occurred_at = reader["occurred_at"] == DBNull.Value ? DateTime.UtcNow : Convert.ToDateTime(reader["occurred_at"]),
-                created_at = reader["created_at"] == DBNull.Value ? DateTime.UtcNow : Convert.ToDateTime(reader["created_at"]),
+                occurred_at = DateTime.SpecifyKind(
+                    reader["occurred_at"] == DBNull.Value ? DateTime.UtcNow : Convert.ToDateTime(reader["occurred_at"]),
+                    DateTimeKind.Utc),
+                created_at = DateTime.SpecifyKind(
+                    reader["created_at"] == DBNull.Value ? DateTime.UtcNow : Convert.ToDateTime(reader["created_at"]),
+                    DateTimeKind.Utc),
             };
         }
 

@@ -103,6 +103,7 @@ const OrganizationBookings = () => {
   );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [allRooms, setAllRooms] = useState<OrganisationRoom[]>([]);
+  const [isLoadingRooms, setIsLoadingRooms] = useState(false);
   const [roomOccupancyByDay, setRoomOccupancyByDay] = useState<Record<string, number>>({});
   const [selectedDayRoomStats, setSelectedDayRoomStats] = useState({
     available: 0,
@@ -120,6 +121,7 @@ const OrganizationBookings = () => {
   const [selectedAppointment, setSelectedAppointment] = useState<BookedAppoinmentRes | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedRoomBooking, setSelectedRoomBooking] = useState<OrganisationRoom | null>(null);
+  const [selectedRoomBookingId, setSelectedRoomBookingId] = useState("");
   const [isRoomDetailsOpen, setIsRoomDetailsOpen] = useState(false);
   const [busyRoomId, setBusyRoomId] = useState<number | null>(null);
   const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null);
@@ -216,6 +218,7 @@ const OrganizationBookings = () => {
       : (user?.locationid || 0);
 
     try {
+      if (allRooms.length === 0) setIsLoadingRooms(true);
       if (!organisationlocationid) {
         setAllRooms([]);
         setRoomOccupancyByDay({});
@@ -261,6 +264,8 @@ const OrganizationBookings = () => {
         maintenance: 0,
       });
       return [];
+    } finally {
+      setIsLoadingRooms(false);
     }
   }, [
     isAuthenticated,
@@ -573,6 +578,7 @@ const OrganizationBookings = () => {
 
   const handleViewRoomDetails = (room: OrganisationRoom) => {
     setSelectedRoomBooking(room);
+    setSelectedRoomBookingId(room.booking?.booking_id || "");
     setIsRoomDetailsOpen(true);
   };
 
@@ -581,7 +587,10 @@ const OrganizationBookings = () => {
     action: () => Promise<boolean>,
     successMessage: string,
     optimistic?: Partial<OrganisationRoom>,
+    preserveBookingId?: string,
   ) => {
+    const activeTargetId = (preserveBookingId || room.booking?.booking_id || selectedRoomBookingId || "").trim();
+    if (activeTargetId) setSelectedRoomBookingId(activeTargetId);
     setBusyRoomId(room.id);
     try {
       const ok = await action();
@@ -593,7 +602,29 @@ const OrganizationBookings = () => {
       const rooms = await fetchRoomBookings();
       if (selectedRoomBooking?.id === room.id || isRoomDetailsOpen) {
         const next = rooms.find((r) => r.id === room.id);
-        if (next) setSelectedRoomBooking(next);
+        if (next) {
+          const matchedStay = activeTargetId
+            ? (next.booking?.stays ?? []).find(
+                (s) => (s.booking_id || "").trim().toLowerCase() === activeTargetId.toLowerCase(),
+              )
+            : undefined;
+          setSelectedRoomBooking(
+            matchedStay
+              ? {
+                  ...next,
+                  guest: matchedStay.guest ?? next.guest,
+                  payment: matchedStay.payment ?? next.payment,
+                  booking: {
+                    booking_id: matchedStay.booking_id,
+                    check_in: matchedStay.check_in,
+                    check_out: matchedStay.check_out,
+                    nights: matchedStay.nights,
+                    stays: next.booking?.stays ?? [],
+                  },
+                }
+              : next,
+          );
+        }
       }
     } catch (error) {
       toast({
@@ -667,16 +698,18 @@ const OrganizationBookings = () => {
       persons?: number;
     },
   ) => {
+    const targetBookingId =
+      room.booking?.booking_id ||
+      selectedRoomBookingId ||
+      room.booking?.stays?.[room.booking.stays.length - 1]?.booking_id ||
+      "";
     void runRoomAction(
       room,
       () =>
         hospitalityService.updateStayAction({
           organisation_id: organizationId,
           room_id: room.id,
-          booking_id:
-            room.booking?.booking_id ||
-            room.booking?.stays?.[room.booking.stays.length - 1]?.booking_id ||
-            "",
+          booking_id: targetBookingId,
           booking_guid: "",
           action,
           cancel_reason: extra?.cancel_reason,
@@ -687,6 +720,8 @@ const OrganizationBookings = () => {
           persons: extra?.persons,
         }),
       `Booking ${action.replaceAll("_", " ")} saved.`,
+      undefined,
+      targetBookingId,
     );
   };
 
@@ -806,7 +841,7 @@ const OrganizationBookings = () => {
       selectedDate={selectedDate}
       locationLabel={locationLabel}
       rooms={allRooms}
-      isLoading={false}
+      isLoading={isLoadingRooms}
       availableCount={selectedDayRoomStats.available}
       occupiedCount={selectedDayRoomStats.occupied}
       reservedCount={selectedDayRoomStats.reserved}
@@ -969,11 +1004,13 @@ const OrganizationBookings = () => {
       {mountRoomDetailsDialog ? (
         <RoomBookingDetailsDialog
           room={selectedRoomBooking}
+          selectedBookingId={selectedRoomBookingId}
           open={isRoomDetailsOpen}
           busy={busyRoomId != null && busyRoomId === selectedRoomBooking?.id}
           onClose={() => {
             setIsRoomDetailsOpen(false);
             setSelectedRoomBooking(null);
+            setSelectedRoomBookingId("");
           }}
           onStatusChange={handleRoomStatusChange}
           onCheckout={handleRoomCheckout}

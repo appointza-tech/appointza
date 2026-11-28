@@ -44,6 +44,7 @@ import { Loader2 } from "lucide-react";
 
 type RoomBookingDetailsDialogProps = {
   room: OrganisationRoom | null;
+  selectedBookingId?: string;
   open: boolean;
   onClose: () => void;
   busy?: boolean;
@@ -61,10 +62,23 @@ function formatInr(amount: number) {
   return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
+function parseUtcTimestamp(value?: string | null): Date | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  // Naive ISO timestamps from older DB rows (no trailing Z or +/-hh:mm offset) are stored in UTC.
+  const hasZone = /([Zz]|[+-]\d{2}:?\d{2})$/.test(trimmed);
+  const normalized = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(trimmed) && !hasZone
+    ? `${trimmed.replace(" ", "T")}Z`
+    : trimmed;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function formatEventTime(value?: string) {
   if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
+  const d = parseUtcTimestamp(value);
+  if (!d) return value;
   return d.toLocaleString("en-IN", {
     timeZone: "Asia/Kolkata",
     day: "numeric",
@@ -72,11 +86,13 @@ function formatEventTime(value?: string) {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hour12: true,
   });
 }
 
 export default function RoomBookingDetailsDialog({
   room,
+  selectedBookingId,
   open,
   onClose,
   busy = false,
@@ -86,6 +102,7 @@ export default function RoomBookingDetailsDialog({
   onStayAction,
 }: RoomBookingDetailsDialogProps) {
   const isMobile = useIsMobile();
+  const [focusedBookingId, setFocusedBookingId] = useState("");
   const [events, setEvents] = useState<OrganisationRoomStatusEvent[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
@@ -94,17 +111,34 @@ export default function RoomBookingDetailsDialog({
   const [editGuestName, setEditGuestName] = useState("");
   const [editGuestPhone, setEditGuestPhone] = useState("");
 
-  const activeStay = resolveRoomStay(room);
-  const effectiveBookingId = resolveRoomBookingId(room);
+  useEffect(() => {
+    if (!open) {
+      setFocusedBookingId("");
+      return;
+    }
+    const nextId = (selectedBookingId || room?.booking?.booking_id || "").trim();
+    if (nextId) {
+      setFocusedBookingId(nextId);
+    }
+  }, [open, room?.id, selectedBookingId, room?.booking?.booking_id]);
+
+  const targetBookingId = (focusedBookingId || selectedBookingId || room?.booking?.booking_id || "").trim();
+  const staysList = room?.booking?.stays ?? [];
+  const activeStay =
+    (targetBookingId
+      ? staysList.find((s) => (s.booking_id || "").trim().toLowerCase() === targetBookingId.toLowerCase())
+      : undefined) ?? resolveRoomStay(room);
+  const effectiveBookingId = activeStay?.booking_id?.trim() || targetBookingId || resolveRoomBookingId(room);
   const effectiveGuest =
-    room?.guest?.name?.trim() || room?.guest?.phone?.trim()
-      ? room.guest
-      : activeStay?.guest ?? room?.guest ?? null;
-  const effectivePayment =
-    (room?.payment?.total ?? 0) > 0 ? room?.payment : activeStay?.payment ?? room?.payment ?? null;
-  const effectiveCheckIn = room?.booking?.check_in || activeStay?.check_in || "";
-  const effectiveCheckOut = room?.booking?.check_out || activeStay?.check_out || "";
-  const effectiveNights = room?.booking?.nights || activeStay?.nights || 0;
+    activeStay?.guest
+      ? activeStay.guest
+      : room?.guest?.name?.trim() || room?.guest?.phone?.trim()
+        ? room.guest
+        : room?.guest ?? null;
+  const effectivePayment = activeStay?.payment ?? room?.payment ?? null;
+  const effectiveCheckIn = activeStay?.check_in || room?.booking?.check_in || "";
+  const effectiveCheckOut = activeStay?.check_out || room?.booking?.check_out || "";
+  const effectiveNights = activeStay?.nights || room?.booking?.nights || 0;
   const displayRoom: OrganisationRoom | null = room
     ? {
         ...room,
@@ -194,7 +228,7 @@ export default function RoomBookingDetailsDialog({
   const canManage = Boolean(onStatusChange || onCheckout || onMarkClean);
 
   const chronological = [...events].sort(
-    (a, b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime(),
+    (a, b) => (parseUtcTimestamp(a.occurred_at)?.getTime() ?? 0) - (parseUtcTimestamp(b.occurred_at)?.getTime() ?? 0),
   );
 
   const latestByFunnelType = new Map<string, OrganisationRoomStatusEvent>();
@@ -216,6 +250,52 @@ export default function RoomBookingDetailsDialog({
     }
     if (key === "available" && src === "mark_clean") {
       latestByFunnelType.set("clean", ev);
+    }
+  }
+
+  // Fallback synthetic funnel hits from stay audit timestamps if historical events are sparse
+  if (activeStay) {
+    const stayAny = activeStay as unknown as {
+      checked_in_at?: string;
+      checked_in_by?: string;
+      checked_out_at?: string;
+      checked_out_by?: string;
+    };
+    if (!latestByFunnelType.has("checkin") && (stayAny.checked_in_at || stayStatus === "checked_in" || stayStatus === "checked_out")) {
+      if (stayAny.checked_in_at) {
+        latestByFunnelType.set("checkin", {
+          id: -1,
+          organisation_id: room.organisation_id,
+          organisation_location_id: room.organisation_location_id,
+          organisation_room_id: room.id,
+          booking_id: effectiveBookingId,
+          from_status: "reserved",
+          to_status: "occupied",
+          event_type: "checkin",
+          changed_by_name: stayAny.checked_in_by || "System",
+          source: "stay_record",
+          notes: "",
+          occurred_at: stayAny.checked_in_at,
+          created_at: stayAny.checked_in_at,
+        });
+      }
+    }
+    if (!latestByFunnelType.has("checkout") && (stayAny.checked_out_at || stayStatus === "checked_out")) {
+      latestByFunnelType.set("checkout", {
+        id: -2,
+        organisation_id: room.organisation_id,
+        organisation_location_id: room.organisation_location_id,
+        organisation_room_id: room.id,
+        booking_id: effectiveBookingId,
+        from_status: "occupied",
+        to_status: "cleaning",
+        event_type: "checkout",
+        changed_by_name: stayAny.checked_out_by || "System",
+        source: "stay_record",
+        notes: "",
+        occurred_at: stayAny.checked_out_at || "",
+        created_at: stayAny.checked_out_at || "",
+      });
     }
   }
 
@@ -417,26 +497,41 @@ export default function RoomBookingDetailsDialog({
             </dl>
             {(room.booking?.stays ?? []).length > 1 ? (
               <ul className="space-y-2 rounded-xl border border-stone-100 bg-stone-50/80 p-3 text-sm">
-                {(room.booking?.stays ?? []).map((stay) => (
-                  <li key={`${stay.booking_id}-${stay.check_in}`}>
-                    <p className="font-medium text-appointza-navy">
-                      {formatAppointzaDate(`${stay.check_in?.slice(0, 10)}T12:00:00`) || stay.check_in} → {formatAppointzaDate(`${stay.check_out?.slice(0, 10)}T12:00:00`) || stay.check_out}
-                      {stay.booking_id ? (
-                        <span className="ml-2 text-xs font-normal text-stone-500">
-                          {stay.booking_id}
-                        </span>
-                      ) : null}
-                      {stay.status ? (
-                        <span className="ml-2 text-xs font-medium text-stone-600">
-                          · {formatRoomStayStatus(stay.status, stay.closed)}
-                        </span>
-                      ) : null}
-                    </p>
-                    {stay.guest?.name ? (
-                      <p className="text-xs text-stone-500">{stay.guest.name}</p>
-                    ) : null}
-                  </li>
-                ))}
+                {(room.booking?.stays ?? []).map((stay) => {
+                  const isFocused =
+                    Boolean(effectiveBookingId) &&
+                    (stay.booking_id || "").trim().toLowerCase() === effectiveBookingId.toLowerCase();
+                  const stayDates = `${formatAppointzaDate(`${stay.check_in?.slice(0, 10)}T12:00:00`) || stay.check_in} → ${formatAppointzaDate(`${stay.check_out?.slice(0, 10)}T12:00:00`) || stay.check_out}`;
+                  return (
+                    <li
+                      key={`${stay.booking_id}-${stay.check_in}`}
+                      className={cn(
+                        "rounded-lg border px-2.5 py-2 transition-colors",
+                        isFocused ? "border-blue-300 bg-blue-50/50" : "border-transparent hover:bg-white",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        className="w-full text-left"
+                        onClick={() => {
+                          if (stay.booking_id) setFocusedBookingId(stay.booking_id);
+                        }}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium text-appointza-navy">{stayDates}</span>
+                          {stay.status ? (
+                            <Badge variant="outline" className="h-5 text-[10px]">
+                              {formatRoomStayStatus(stay.status, stay.closed)}
+                            </Badge>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-xs text-stone-500">
+                          {[stay.booking_id, stay.guest?.name].filter(Boolean).join(" · ")}
+                        </p>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             ) : null}
           </section>
