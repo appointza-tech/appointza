@@ -18,6 +18,9 @@ namespace appointza.Controllers
         OrganisationLocationService organisationLocationService;
         ReferenceValueService referenceValueService;
         EventService eventService;
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime ExpiresUtc, OrganisationTemplateResolveRes Item)>
+            PublicHtmlRenderCache = new(StringComparer.OrdinalIgnoreCase);
         
         public OrganisationSiteController(
             ILogger<OrganisationSiteController> logger,
@@ -185,15 +188,6 @@ namespace appointza.Controllers
                     });
                 }
 
-                var locationId = await organisationLocationService.GetLocationIdByOrgLocTempId(token);
-                if (locationId <= 0)
-                {
-                    return NotFound(new ActionRes<OrganisationTemplateResolveRes>
-                    {
-                        error = "Location not found",
-                    });
-                }
-
                 var apiBaseUrl = $"{Request.Scheme}://{Request.Host}";
                 var frontendBaseUrl = Request.Headers["Origin"].FirstOrDefault()
                     ?? Request.Headers["Referer"].FirstOrDefault()
@@ -201,6 +195,24 @@ namespace appointza.Controllers
                 if (Uri.TryCreate(frontendBaseUrl, UriKind.Absolute, out var originUri))
                 {
                     frontendBaseUrl = $"{originUri.Scheme}://{originUri.Authority}";
+                }
+
+                var cacheKey = $"guid:{token}|{apiBaseUrl}|{frontendBaseUrl}";
+                if (PublicHtmlRenderCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresUtc > DateTime.UtcNow)
+                {
+                    ApplyPublicHtmlCacheHeaders(cached.Item.versionKey);
+                    if (IsPublicHtmlNotModified(cached.Item.versionKey))
+                        return StatusCode(304);
+                    return Ok(new ActionRes<OrganisationTemplateResolveRes> { item = cached.Item });
+                }
+
+                var locationId = await organisationLocationService.GetLocationIdByOrgLocTempId(token);
+                if (locationId <= 0)
+                {
+                    return NotFound(new ActionRes<OrganisationTemplateResolveRes>
+                    {
+                        error = "Location not found",
+                    });
                 }
 
                 var loaded = await LoadPublicHtmlContextAsync(locationId, token);
@@ -222,6 +234,9 @@ namespace appointza.Controllers
                 }
 
                 var built = RenderPublicHtmlFromContext(loaded, apiBaseUrl, frontendBaseUrl);
+                if (PublicHtmlRenderCache.Count > 200)
+                    PublicHtmlRenderCache.Clear();
+                PublicHtmlRenderCache[cacheKey] = (DateTime.UtcNow.AddSeconds(10), built);
                 return Ok(new ActionRes<OrganisationTemplateResolveRes> { item = built });
             }
             catch (Exception ex)

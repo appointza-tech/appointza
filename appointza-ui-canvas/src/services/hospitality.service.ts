@@ -15,6 +15,8 @@ import {
   OrganisationRoomStatusEvent,
   OrganisationRoomStatusEventSelectReq,
   OrganisationRoomStayActionReq,
+  OrganisationRoomAdminCreateStayReq,
+  RoomStayRecord,
 } from "../models/hospitality.model";
 import { AxiosHelperUtils } from "../utils/axioshelper.utils";
 import { getApiErrorMessage } from "../utils/apiError.util";
@@ -162,6 +164,22 @@ export class HospitalityService {
       postdata,
     );
     return resp.item ?? [];
+  }
+
+  async adminCreateStay(req: OrganisationRoomAdminCreateStayReq) {
+    const postdata = new ActionReq<OrganisationRoomAdminCreateStayReq>();
+    postdata.item = req;
+    try {
+      const resp = await this.http.post<ActionRes<RoomStayRecord>>(
+        `${this.roomBase}/AdminCreateStay`,
+        postdata,
+      );
+      if (resp?.error) throw new Error(resp.error);
+      if (!resp?.item) throw new Error("Could not create room stay.");
+      return resp.item;
+    } catch (err) {
+      throw new Error(getApiErrorMessage(err, "Could not create room stay."));
+    }
   }
 }
 

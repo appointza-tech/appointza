@@ -518,9 +518,160 @@ test.describe("Appointza Room & Customer QA E2E", () => {
     await customerPage.goto("/book?organisationId=35&locationId=37&roomId=room-101&checkIn=2026-12-03&checkOut=2026-12-06");
     await expect(customerPage.getByText(/Up to .*₹1,500\/night · ₹2,000\/night \(Fri–Sun\)/)).toBeVisible();
     await expect(customerPage.getByText(/1 weekday night × ₹1,500/)).toBeVisible();
-    await expect(customerPage.getByText(/2 weekend nights \(Fri–Sun\) × ₹2,000/)).toBeVisible();
+    await expect(customerPage.getByText(/2 weekend nights × ₹2,000 \(Fri–Sun\)/)).toBeVisible();
     await expect(customerPage.getByText("₹5,500").first()).toBeVisible();
 
+    // UC14: User dashboard reflects room stays count and lists stays cleanly
+    await customerPage.goto("/user/dashboard");
+    await expect(customerPage.getByText("Room Stays").first()).toBeVisible();
+    await expect(customerPage.getByText("My Room Stays")).toBeVisible();
+
     await customerPage.close();
+  });
+
+  test("Admin dashboard date presets, room validation, cleaning counts & new stay modal work cleanly", async ({ browser }) => {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await seedAdminSession(page);
+
+    let dashboardCallCount = 0;
+    let createStayCalls = 0;
+    await page.route("**/*", async (route) => {
+      const req = route.request();
+      const url = req.url();
+      if (!url.includes("/api/")) return route.continue();
+      const json = (item: unknown) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ item, error: "" }),
+        });
+
+      if (url.includes("/Organisation/Select") || url.includes("/Organisation/GetById")) {
+        return json([
+          {
+            id: 35,
+            name: "Appointza Stay",
+            organisation_type: "both",
+            isactive: true,
+            attributes_json: JSON.stringify({ catalog_offerings: ["services", "rooms"] }),
+          },
+        ]);
+      }
+      if (url.includes("/OrganisationOnboarding/")) {
+        return json({
+          organisation_id: 35,
+          is_complete: true,
+          current_step: "complete",
+          selected_offerings: ["services", "stay"],
+          configured_offerings: ["services", "stay"],
+          skipped_offerings: [],
+          profile_complete: true,
+          location_complete: true,
+        });
+      }
+      if (url.includes("/OrganisationLocation/SelectOrganisationDashboardStats")) {
+        dashboardCallCount++;
+        return json({
+          totalappointments: 2,
+          confirmedcount: 1,
+          completedcount: 1,
+          pendingcount: 0,
+          cancelledcount: 0,
+          totalrevenue: 0,
+          booked_value: 101,
+          outstanding_due: 101,
+          trend_last_7_days: [],
+          status_breakdown: [],
+          revenue_by_week_this_month: [],
+        });
+      }
+      if (url.includes("/OrganisationLocation/Select")) {
+        return json([{ id: 37, organisationid: 35, name: "Main Branch", isactive: true }]);
+      }
+      if (url.includes("/OrganisationHospitalityContent/GetProfile")) {
+        return json({ organisation_id: 35, organisation_type: "both" });
+      }
+      if (url.includes("/OrganisationRoom/GetStatusBoard")) {
+        return json({
+          organisation_id: 35,
+          available_count: 1,
+          reserved_count: 0,
+          checked_in_count: 0,
+          cleaning_count: 1,
+          maintenance_count: 0,
+          occupied_count: 0,
+          occupancy_by_day: {},
+          rooms: [
+            {
+              id: 9,
+              organisation_id: 35,
+              organisation_location_id: 37,
+              room_number: "101",
+              room_name: "Deluxe Room",
+              room_type: "double",
+              floor_number: 1,
+              status: "cleaning",
+              availability_state: "Cleaning",
+              pricing: { price_per_night: 101, weekend_price: 0 },
+              capacity: { adults_allowed: 2, children_allowed: 0, total_guests: 2, extra_beds_allowed: 0 },
+              booking: { stays: [] },
+            },
+          ],
+        });
+      }
+      if (url.includes("/OrganisationRoom/Select") && !url.includes("Events")) {
+        return json([
+          {
+            id: 9,
+            organisation_id: 35,
+            organisation_location_id: 37,
+            room_number: "101",
+            room_name: "Deluxe Room",
+            room_type: "double",
+            floor_number: 1,
+            status: "available",
+            pricing: { price_per_night: 101, weekend_price: 0 },
+            capacity: { adults_allowed: 2, children_allowed: 0, total_guests: 2, extra_beds_allowed: 0 },
+          },
+        ]);
+      }
+      if (url.includes("/GuestHospitalityBooking/Quote")) {
+        return json({
+          booking_type: "overnight",
+          nights: 1,
+          duration_label: "1 night",
+          weekend_nights: 1,
+          weekend_rate: 101,
+          weekend_rate_fallback: true,
+          total: 101,
+        });
+      }
+      if (url.includes("/OrganisationRoom/AdminCreateStay")) {
+        createStayCalls++;
+        return json({ booking_id: "BK-ADMIN-1", status: "reserved" });
+      }
+      return json([]);
+    });
+
+    await page.goto("/organization/dashboard");
+    await expect(page.getByText("Revenue collected")).toBeVisible();
+    await expect(page.getByText("Booked value")).toBeVisible();
+    await expect(page.getByText("₹101").first()).toBeVisible();
+    const callsBeforePreset = dashboardCallCount;
+    await page.getByRole("button", { name: "Today" }).click();
+    await expect.poll(() => dashboardCallCount).toBeGreaterThan(callsBeforePreset);
+
+    await page.goto("/organization/appointments?kind=rooms");
+    await expect(page.getByText("1 cleaning")).toBeVisible();
+    await expect(page.getByText("occupied / reserved")).toHaveCount(0);
+    await page.getByRole("button", { name: "New stay" }).click();
+    await expect(page.getByText("New room stay")).toBeVisible();
+    await page.getByPlaceholder("10-digit mobile").fill("9876543210");
+    await page.getByPlaceholder("Full name").fill("Walkin Guest");
+    await page.getByRole("button", { name: "Create stay" }).click();
+    await expect.poll(() => createStayCalls).toBe(1);
+
+    await page.close();
   });
 });

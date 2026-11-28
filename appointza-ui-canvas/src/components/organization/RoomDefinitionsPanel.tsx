@@ -12,7 +12,11 @@ import { organisationRoomsQueryKey, useOrganisationRooms } from "@/hooks/useOrga
 import { RoomEditorForm } from "@/components/organization/RoomEditorForm";
 import { ResponsiveEditSheet } from "@/components/organization/ResponsiveEditSheet";
 import { cloneRoom, defaultRoomCode } from "@/utils/roomAmenities.util";
-import { getActiveStayOnDate, getNextUpcomingStay } from "@/utils/roomBooking.util";
+import {
+  getActiveStayOnDate,
+  getNextUpcomingStay,
+  validateOrganisationRoomDraft,
+} from "@/utils/roomBooking.util";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
 import { RegisterCreateSkipButton } from "@/components/onboarding/RegisterCreateSkipButton";
@@ -165,6 +169,11 @@ export function RoomDefinitionsPanel({
     }
   }, [editorOpen, loading, locationId, openEdit, rooms, searchParams]);
 
+  const validation = useMemo(
+    () => validateOrganisationRoomDraft(draft, rooms),
+    [draft, rooms],
+  );
+
   const saveRoom = async () => {
     if (locationId <= 0) {
       toast({
@@ -174,8 +183,15 @@ export function RoomDefinitionsPanel({
       });
       return;
     }
-    if (!draft.room_number.trim()) {
-      toast({ title: "Room number is required", variant: "destructive" });
+    if (!validation.isValid) {
+      const firstErr =
+        validation.errors.room_number ||
+        validation.errors.capacity ||
+        validation.errors.price_per_night ||
+        validation.errors.weekend_price ||
+        "Please fix validation errors before saving.";
+      setSaveError(firstErr);
+      toast({ title: "Validation error", description: firstErr, variant: "destructive" });
       return;
     }
     setSaveError("");
@@ -191,14 +207,18 @@ export function RoomDefinitionsPanel({
         payload.main_photo = payload.main_photo || payload.gallery_photos[0];
       }
       const wasCreate = !(payload.id > 0);
-      await hospitalityService.saveRoom(payload);
+      const savedRoom = normalizeOrganisationRoom(await hospitalityService.saveRoom(payload));
+      const roomKey = organisationRoomsQueryKey(organisationId, locationId);
+      queryClient.setQueryData<OrganisationRoom[]>(roomKey, (prev) => {
+        const list = prev ?? [];
+        if (wasCreate) return [...list, savedRoom];
+        return list.map((r) => (r.id === savedRoom.id ? savedRoom : r));
+      });
       setEditorOpen(false);
       openedFromUrlRef.current = null;
       syncEditorUrl();
       toast({ title: "Saved", description: "Room saved successfully." });
-      const roomKey = organisationRoomsQueryKey(organisationId, locationId);
-      await queryClient.invalidateQueries({ queryKey: roomKey });
-      await queryClient.refetchQueries({ queryKey: roomKey });
+      void queryClient.invalidateQueries({ queryKey: roomKey });
 
       if (wasCreate && isRegisterCreateFlow()) {
         const returnTo = readRegisterCreateReturn() || BUSINESS_CREATE_PATH;
@@ -374,9 +394,11 @@ export function RoomDefinitionsPanel({
         onDelete={() => void deleteRoom()}
         onSave={() => void saveRoom()}
         saveLabel="Save Room"
+        saveDisabled={!validation.isValid}
       >
         <RoomEditorForm
           draft={draft}
+          existingRooms={rooms}
           onChange={setDraft}
           onSave={() => void saveRoom()}
           onCancel={closeEditor}

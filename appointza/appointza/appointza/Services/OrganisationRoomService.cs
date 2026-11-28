@@ -129,15 +129,7 @@ namespace appointza.Services
 
         public async Task<OrganisationRoom> InsertTransaction(IDb db, OrganisationRoom room)
         {
-            if (room.organisation_id <= 0)
-                throw new ArgumentException("organisation_id is required");
-
-            if (string.IsNullOrWhiteSpace(room.room_number))
-                throw new ArgumentException("room_number is required");
-
-            if (room.organisation_location_id <= 0)
-                throw new ArgumentException("organisation_location_id is required");
-
+            await ValidateRoomForSaveTransaction(db, room, existingId: 0);
             EnsureDefaults(room);
             var now = DateTime.UtcNow;
 
@@ -176,6 +168,7 @@ namespace appointza.Services
 
         public async Task<OrganisationRoom> UpdateTransaction(IDb db, OrganisationRoom room)
         {
+            await ValidateRoomForSaveTransaction(db, room, existingId: room.id);
             var existing = await GetByIdTransaction(db, room.id, room.organisation_id)
                 ?? throw new InvalidOperationException("Room not found.");
 
@@ -273,7 +266,12 @@ namespace appointza.Services
             foreach (var room in rooms)
                 ApplyStatusBoardViewForDate(room, asOf);
 
-            var availableCount = rooms.Count(r => r.availability_state == "Available");
+            var availableCount = rooms.Count(r => string.Equals(r.availability_state, "Available", StringComparison.OrdinalIgnoreCase));
+            var reservedCount = rooms.Count(r => string.Equals(r.availability_state, "Reserved", StringComparison.OrdinalIgnoreCase));
+            var checkedInCount = rooms.Count(r => string.Equals(r.availability_state, "Occupied", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(r.availability_state, "Check-out", StringComparison.OrdinalIgnoreCase));
+            var cleaningCount = rooms.Count(r => string.Equals(r.availability_state, "Cleaning", StringComparison.OrdinalIgnoreCase));
+            var maintenanceCount = rooms.Count(r => string.Equals(r.availability_state, "Unavailable", StringComparison.OrdinalIgnoreCase));
 
             var counts = ValidStatuses.ToDictionary(s => s, _ => 0);
             foreach (var room in rooms)
@@ -319,7 +317,11 @@ namespace appointza.Services
                 rooms = rooms,
                 occupancy_by_day = occupancyByDay,
                 available_count = availableCount,
-                occupied_count = Math.Max(0, rooms.Count - availableCount),
+                reserved_count = reservedCount,
+                checked_in_count = checkedInCount,
+                cleaning_count = cleaningCount,
+                maintenance_count = maintenanceCount,
+                occupied_count = reservedCount + checkedInCount,
             };
         }
 
@@ -478,6 +480,9 @@ namespace appointza.Services
                 : stay.status.Trim().ToLowerInvariant();
             var notes = "";
 
+            var actorName = ResolveActorName();
+            var istNow = ResolveIstNowFormatted();
+
             switch (action)
             {
                 case "confirm":
@@ -486,6 +491,7 @@ namespace appointza.Services
                     stay.status = "confirmed";
                     if (previousRoomStatus is "available" or "reserved" or "")
                         room.status = "reserved";
+                    notes = $"Confirmed by {actorName} at {istNow}";
                     break;
 
                 case "check_in":
@@ -493,7 +499,10 @@ namespace appointza.Services
                         throw new InvalidOperationException("Cannot check in a closed booking.");
                     ValidateCheckInWindow(stay, ResolveOrgToday());
                     stay.status = "checked_in";
+                    stay.checked_in_at = DateTime.UtcNow.ToString("O");
+                    stay.checked_in_by = actorName;
                     room.status = "occupied";
+                    notes = $"Checked in by {actorName} at {istNow}";
                     break;
 
                 case "check_out":
@@ -502,7 +511,10 @@ namespace appointza.Services
                         throw new InvalidOperationException("Check-out is only available after check-in.");
                     stay.status = "checked_out";
                     stay.closed = true;
+                    stay.checked_out_at = DateTime.UtcNow.ToString("O");
+                    stay.checked_out_by = actorName;
                     room.status = "cleaning";
+                    notes = $"Checked out by {actorName} at {istNow}";
                     break;
 
                 case "cancel":
@@ -517,7 +529,11 @@ namespace appointza.Services
                     stay.status = "cancelled";
                     stay.closed = true;
                     stay.cancel_reason = (req.cancel_reason ?? "").Trim();
-                    notes = stay.cancel_reason;
+                    stay.cancelled_at = DateTime.UtcNow.ToString("O");
+                    stay.cancelled_by = actorName;
+                    notes = string.IsNullOrWhiteSpace(stay.cancel_reason)
+                        ? $"Cancelled by {actorName} at {istNow}"
+                        : $"Cancelled by {actorName} at {istNow}: {stay.cancel_reason}";
                     if (!stays.Any(RoomStayHistory.IsOccupyingStay))
                     {
                         room.status = "available";
@@ -529,6 +545,7 @@ namespace appointza.Services
                 case "no_show":
                     stay.status = "no_show";
                     stay.closed = true;
+                    notes = $"Marked no-show by {actorName} at {istNow}";
                     if (!stays.Any(RoomStayHistory.IsOccupyingStay))
                     {
                         room.status = "available";
@@ -594,7 +611,8 @@ namespace appointza.Services
                     previousRoomStatus,
                     nextRoomStatus,
                     action == "edit" ? "edit_booking" : action,
-                    notes);
+                    notes,
+                    stay.booking_id);
             }
 
             await db.CommitTransaction();
@@ -648,6 +666,135 @@ namespace appointza.Services
                 status = "available",
                 source = "mark_clean",
             });
+
+        public Task LogStayCreatedEventTransaction(
+            IDb db,
+            OrganisationRoom room,
+            string bookingId,
+            string source,
+            string notes) =>
+            InsertStatusEventTransaction(db, room, "available", "reserved", source, notes, bookingId);
+
+        public async Task<RoomStayRecord> AdminCreateStay(
+            OrganisationRoomAdminCreateStayReq req,
+            OrganisationHospitalityProfile profile)
+        {
+            if (req.organisation_id <= 0 || req.organisation_location_id <= 0 || req.room_id <= 0)
+                throw new ArgumentException("organisation_id, organisation_location_id, and room_id are required.");
+            if (string.IsNullOrWhiteSpace(req.guest_name))
+                throw new ArgumentException("Guest name is required.");
+
+            var phoneDigits = new string((req.guest_phone ?? "").Where(char.IsDigit).ToArray());
+            if (phoneDigits.Length < 10)
+                throw new ArgumentException("Enter a valid 10-digit guest phone number.");
+
+            if (!HospitalityBookingCalculator.TryParseDate(req.check_in, out var inDate)
+                || !HospitalityBookingCalculator.TryParseDate(req.check_out, out var outDate)
+                || outDate <= inDate)
+                throw new ArgumentException("Check-out date must be after check-in date.");
+
+            using IDb db = await dbprovider.GetDb();
+            await db.Connect();
+            await db.BeginTransaction();
+            await HospitalitySchemaBootstrap.EnsureSchemaTransaction(db);
+
+            try
+            {
+                var room = await GetByIdForUpdateTransaction(db, req.room_id, req.organisation_id)
+                    ?? throw new InvalidOperationException("Room not found.");
+
+                if (room.organisation_location_id != req.organisation_location_id)
+                    throw new InvalidOperationException("Selected room does not belong to this location.");
+                if (room.status is "maintenance" or "blocked")
+                    throw new InvalidOperationException("This room is currently blocked for maintenance.");
+                if (RoomStayHistory.OverlapsAnyStay(room, inDate, outDate))
+                    throw new InvalidOperationException("Room is already booked for overlapping dates.");
+
+                var checkInTime = string.IsNullOrWhiteSpace(req.check_in_time) ? profile.checkin_time : req.check_in_time!.Trim();
+                var checkOutTime = string.IsNullOrWhiteSpace(req.check_out_time) ? profile.checkout_time : req.check_out_time!.Trim();
+                var persons = Math.Max(1, req.persons);
+                var quote = HospitalityBookingCalculator.Compute(
+                    inDate,
+                    outDate,
+                    persons,
+                    extraBeds: 0,
+                    room: room,
+                    packages: profile.packages,
+                    packageIds: null,
+                    guestServices: profile.guest_services,
+                    guestServiceIds: null,
+                    checkInTime: checkInTime,
+                    checkOutTime: checkOutTime,
+                    bookingType: profile.booking_type,
+                    propertyMinimumHours: profile.minimum_hours);
+
+                var isPaid = string.Equals(req.payment_status?.Trim(), "paid", StringComparison.OrdinalIgnoreCase);
+                var paidAmount = isPaid
+                    ? Math.Min(quote.total, req.paid_amount is > 0 ? req.paid_amount.Value : quote.total)
+                    : Math.Max(0, req.paid_amount ?? 0);
+                paidAmount = Math.Min(quote.total, paidAmount);
+
+                var guest = new RoomGuestData
+                {
+                    name = req.guest_name.Trim(),
+                    phone = req.guest_phone.Trim(),
+                    email = string.IsNullOrWhiteSpace(req.guest_email) ? null : req.guest_email.Trim(),
+                };
+                var userId = await HospitalityCustomerHelper.ResolveOrCreateCustomerUserIdTransaction(
+                    db,
+                    guest.name,
+                    guest.phone,
+                    guest.email,
+                    req.organisation_location_id);
+
+                var bookingCode = $"BK-{DateTime.UtcNow:yyMMdd}-{Random.Shared.Next(1000, 9999)}";
+                var stay = new RoomStayRecord
+                {
+                    booking_id = bookingCode,
+                    booking_guid = Guid.NewGuid().ToString("N"),
+                    check_in = inDate.ToString("yyyy-MM-dd"),
+                    check_out = outDate.ToString("yyyy-MM-dd"),
+                    check_in_time = checkInTime,
+                    check_out_time = checkOutTime,
+                    nights = quote.nights,
+                    persons = persons,
+                    guest = guest,
+                    payment = new RoomPaymentData
+                    {
+                        total = quote.total,
+                        paid = paidAmount,
+                        balance = Math.Max(0, quote.total - paidAmount),
+                    },
+                    user_id = userId,
+                    status = "reserved",
+                    payment_method = (req.payment_method ?? "").Trim(),
+                    notes = (req.notes ?? "").Trim(),
+                };
+
+                var previousRoomStatus = (room.status ?? "available").Trim().ToLowerInvariant();
+                var stays = RoomStayHistory.Collect(room);
+                stays.Add(stay);
+                RoomStayHistory.ApplyToRoom(room, stays, ResolveOrgToday());
+                if (previousRoomStatus is "available" or "")
+                    room.status = "reserved";
+
+                await UpdateTransactionWithoutStatusLog(db, room);
+                var actorName = ResolveActorName();
+                var istNow = ResolveIstNowFormatted();
+                var eventNotes = string.IsNullOrWhiteSpace(stay.notes)
+                    ? $"Booked by {actorName} at {istNow} for {guest.name}"
+                    : $"Booked by {actorName} at {istNow} for {guest.name} · {stay.notes}";
+                await InsertStatusEventTransaction(db, room, previousRoomStatus, room.status, "admin_booking", eventNotes, stay.booking_id);
+
+                await db.CommitTransaction();
+                return stay;
+            }
+            catch
+            {
+                try { await db.RollbackTransaction(); } catch { }
+                throw;
+            }
+        }
 
         public async Task<List<OrganisationRoomStatusEvent>> SelectStatusEvents(OrganisationRoomStatusEventSelectReq req)
         {
@@ -738,7 +885,8 @@ namespace appointza.Services
             string fromStatus,
             string toStatus,
             string source,
-            string notes)
+            string notes,
+            string? bookingIdOverride = null)
         {
             await HospitalitySchemaBootstrap.EnsureSchemaTransaction(db);
 
@@ -763,8 +911,10 @@ namespace appointza.Services
             db.AddParameter(command, "organisation_location_id", DbTypes.Types.Long).Value =
                 room.organisation_location_id > 0 ? room.organisation_location_id : DBNull.Value;
             db.AddParameter(command, "organisation_room_id", DbTypes.Types.Long).Value = room.id;
-            db.AddParameter(command, "booking_id", DbTypes.Types.String).Value =
-                room.booking?.booking_id?.Trim() ?? "";
+            var resolvedBookingId = !string.IsNullOrWhiteSpace(bookingIdOverride)
+                ? bookingIdOverride.Trim()
+                : room.booking?.booking_id?.Trim() ?? "";
+            db.AddParameter(command, "booking_id", DbTypes.Types.String).Value = resolvedBookingId;
             db.AddParameter(command, "from_status", DbTypes.Types.String).Value = fromStatus ?? "";
             db.AddParameter(command, "to_status", DbTypes.Types.String).Value = toStatus ?? "";
             db.AddParameter(command, "event_type", DbTypes.Types.String).Value = eventType;
@@ -781,8 +931,16 @@ namespace appointza.Services
         static string MapEventType(string toStatus, string source)
         {
             var src = (source ?? "").Trim().ToLowerInvariant();
-            if (src is "checkout" or "mark_clean")
-                return src == "checkout" ? "checkout" : "clean";
+            if (src is "checkout" or "check_out")
+                return "checkout";
+            if (src is "checkin" or "check_in")
+                return "checkin";
+            if (src == "mark_clean")
+                return "clean";
+            if (src == "cancel")
+                return "cancelled";
+            if (src == "confirm")
+                return "confirmed";
 
             return (toStatus ?? "").Trim().ToLowerInvariant() switch
             {
@@ -796,6 +954,64 @@ namespace appointza.Services
                 "blocked" => "blocked",
                 _ => "manual",
             };
+        }
+
+        static string ResolveIstNowFormatted()
+        {
+            foreach (var candidate in new[] { "Asia/Kolkata", "India Standard Time", "UTC" })
+            {
+                try
+                {
+                    var tz = TimeZoneInfo.FindSystemTimeZoneById(candidate);
+                    var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+                    return local.ToString("ddd, d MMM yyyy, h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+                }
+                catch { }
+            }
+            return DateTime.UtcNow.ToString("ddd, d MMM yyyy, h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        async Task ValidateRoomForSaveTransaction(IDb db, OrganisationRoom room, long existingId)
+        {
+            if (room.organisation_id <= 0)
+                throw new ArgumentException("organisation_id is required.");
+            if (room.organisation_location_id <= 0)
+                throw new ArgumentException("organisation_location_id is required.");
+
+            var roomNumber = (room.room_number ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(roomNumber))
+                throw new ArgumentException("Room number is required.");
+
+            var adults = room.capacity?.adults_allowed ?? 0;
+            var totalGuests = room.capacity?.total_guests ?? 0;
+            if (adults < 1)
+                throw new ArgumentException("At least 1 adult capacity is required.");
+            if (totalGuests < 1)
+                throw new ArgumentException("Total max guests must be at least 1.");
+
+            var weekdayPrice = room.pricing?.price_per_night ?? 0;
+            var weekendPrice = room.pricing?.weekend_price ?? 0;
+            if (weekdayPrice < 1)
+                throw new ArgumentException("Weekday price must be at least ₹1.");
+            if (weekendPrice < 0 || (weekendPrice > 0 && weekendPrice < 1))
+                throw new ArgumentException("Weekend price must be ₹0 (use weekday rate) or at least ₹1.");
+
+            const string dupQuery = @"
+                SELECT id FROM organisation_rooms
+                WHERE organisation_id = @organisation_id
+                  AND organisation_location_id = @organisation_location_id
+                  AND isactive = TRUE
+                  AND LOWER(TRIM(room_number)) = LOWER(TRIM(@room_number))
+                  AND id <> @id
+                LIMIT 1";
+            DbCommand dupCmd = db.GetCommand(dupQuery);
+            db.AddParameter(dupCmd, "organisation_id", DbTypes.Types.Long).Value = room.organisation_id;
+            db.AddParameter(dupCmd, "organisation_location_id", DbTypes.Types.Long).Value = room.organisation_location_id;
+            db.AddParameter(dupCmd, "room_number", DbTypes.Types.String).Value = roomNumber;
+            db.AddParameter(dupCmd, "id", DbTypes.Types.Long).Value = existingId;
+            using DbDataReader dupReader = await db.Execute(dupCmd);
+            if (await dupReader.ReadAsync())
+                throw new ArgumentException($"Room number '{roomNumber}' already exists at this location.");
         }
 
         long ResolveActorUserId()

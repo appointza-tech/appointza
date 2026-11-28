@@ -41,6 +41,7 @@ type ResponsiveEditSheetProps = {
   onDelete?: () => void;
   onSave: () => void;
   saveLabel?: string;
+  saveDisabled?: boolean;
   children: React.ReactNode;
 };
 
@@ -54,6 +55,7 @@ function EditSheetHeader({
   onDelete,
   onSave,
   saveLabel,
+  saveDisabled,
 }: Omit<ResponsiveEditSheetProps, "open" | "onOpenChange" | "children">) {
   const busy = saving || deleting;
 
@@ -85,7 +87,7 @@ function EditSheetHeader({
               Delete
             </Button>
           : null}
-          <Button type="button" size="sm" onClick={onSave} disabled={busy} className={cn(saveBtnClass, "ml-auto sm:ml-0")}>
+          <Button type="button" size="sm" onClick={onSave} disabled={busy || saveDisabled} className={cn(saveBtnClass, "ml-auto sm:ml-0")}>
             {saving ?
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             : null}

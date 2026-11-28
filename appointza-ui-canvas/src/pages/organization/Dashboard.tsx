@@ -145,7 +145,7 @@ const OrganizationDashboard = () => {
   const globalLocationIdRef = useRef(globalLocationId);
   globalLocationIdRef.current = globalLocationId;
   const locationInitDoneRef = useRef(false);
-  const lastFetchedLocationRef = useRef(0);
+  const lastFetchedQueryRef = useRef("");
   const prevLocationIdRef = useRef<number>(0);
   const isInitialLoadRef = useRef<boolean>(true);
 
@@ -325,13 +325,14 @@ const OrganizationDashboard = () => {
     }
   }, [globalLocationId, locations, selectedLocationId]);
 
-  // One stats fetch per location (only mark fetched after auth + id are valid)
+  // Fetch whenever location or date filter changes
   useEffect(() => {
     if (!isAuthenticated || selectedLocationId <= 0) return;
-    if (lastFetchedLocationRef.current === selectedLocationId) return;
-    lastFetchedLocationRef.current = selectedLocationId;
+    const queryKey = `${selectedLocationId}:${statsDateFrom}:${statsDateTo}`;
+    if (lastFetchedQueryRef.current === queryKey) return;
+    lastFetchedQueryRef.current = queryKey;
     void loadDashboardStats();
-  }, [isAuthenticated, selectedLocationId, loadDashboardStats]);
+  }, [isAuthenticated, selectedLocationId, statsDateFrom, statsDateTo, loadDashboardStats]);
 
   const waitingForLocations =
     isAuthenticated &&
@@ -339,11 +340,43 @@ const OrganizationDashboard = () => {
   const showDashboardLoading = waitingForLocations || isLoading;
 
   const handleRefresh = async () => {
-    lastFetchedLocationRef.current = 0;
+    lastFetchedQueryRef.current = "";
     await loadDashboardStats();
     if (selectedLocationId > 0) {
-      lastFetchedLocationRef.current = selectedLocationId;
+      lastFetchedQueryRef.current = `${selectedLocationId}:${statsDateFrom}:${statsDateTo}`;
     }
+  };
+
+  const applyDatePreset = (preset: "all" | "today" | "week" | "month") => {
+    if (preset === "all") {
+      setStatsDateFrom("");
+      setStatsDateTo("");
+      return;
+    }
+    const now = new Date();
+    const toKey = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (preset === "today") {
+      const k = toKey(now);
+      setStatsDateFrom(k);
+      setStatsDateTo(k);
+      return;
+    }
+    if (preset === "week") {
+      const day = now.getDay();
+      const diffToMonday = day === 0 ? 6 : day - 1;
+      const start = new Date(now);
+      start.setDate(now.getDate() - diffToMonday);
+      const end = new Date(start);
+      end.setDate(start.getDate() + 6);
+      setStatsDateFrom(toKey(start));
+      setStatsDateTo(toKey(end));
+      return;
+    }
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    setStatsDateFrom(toKey(monthStart));
+    setStatsDateTo(toKey(monthEnd));
   };
 
   // Search appointments by phone number
@@ -414,6 +447,8 @@ const OrganizationDashboard = () => {
   };
 
   const totalRevenue = dashboardStats.totalrevenue ?? 0;
+  const bookedValue = dashboardStats.booked_value ?? totalRevenue;
+  const outstandingDue = dashboardStats.outstanding_due ?? Math.max(0, bookedValue - totalRevenue);
 
   const trendChartData = useMemo(
     () =>
@@ -531,6 +566,20 @@ const OrganizationDashboard = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+            <div className="flex flex-wrap items-center gap-1 rounded-md border border-stone-200 bg-white p-1">
+              <Button type="button" size="sm" variant={!statsDateFrom && !statsDateTo ? "secondary" : "ghost"} className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("all")}>
+                All
+              </Button>
+              <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("today")}>
+                Today
+              </Button>
+              <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("week")}>
+                This week
+              </Button>
+              <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("month")}>
+                This month
+              </Button>
+            </div>
             <div className="flex items-center gap-1.5 rounded-md border border-stone-200 bg-white px-2 py-1">
               <input
                 type="date"
@@ -735,7 +784,7 @@ const OrganizationDashboard = () => {
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
               <DashboardStatCard
                 label="Total appointments"
                 variant="coral"
@@ -744,11 +793,23 @@ const OrganizationDashboard = () => {
                 {dashboardStats.totalappointments ?? 0}
               </DashboardStatCard>
               <DashboardStatCard
-                label="Revenue"
+                label="Revenue collected"
                 variant="coral"
                 sparkValues={revenueSpark.length ? revenueSpark : appointmentSpark}
               >
                 ₹{totalRevenue.toLocaleString("en-IN")}
+              </DashboardStatCard>
+              <DashboardStatCard
+                label="Booked value"
+                variant="blue"
+                sparkValues={revenueSpark.length ? revenueSpark : appointmentSpark}
+              >
+                ₹{bookedValue.toLocaleString("en-IN")}
+                {outstandingDue > 0 ? (
+                  <p className="mt-1 text-xs font-normal text-amber-700">
+                    ₹{outstandingDue.toLocaleString("en-IN")} due
+                  </p>
+                ) : null}
               </DashboardStatCard>
               <DashboardStatCard
                 label="Confirmed"

@@ -175,6 +175,7 @@ namespace appointza.Services
                 weekend_nights = weekendNights,
                 weekday_rate = weekdayRate,
                 weekend_rate = weekendRate,
+                weekend_rate_fallback = weekendNights > 0 && (room?.pricing.weekend_price ?? 0) <= 0,
                 weekday_room_total = weekdayRoomTotal,
                 weekend_room_total = weekendRoomTotal,
                 extra_bed_total = extraBedTotal,
@@ -408,15 +409,13 @@ namespace appointza.Services
             return (weekdayTotal + weekendTotal, weekdayNights, weekendNights, weekdayTotal, weekendTotal);
         }
 
-        static decimal NightlyRate(RoomPricingData pricing, DateOnly night, out bool isWeekendApplied)
+        static decimal NightlyRate(RoomPricingData pricing, DateOnly night, out bool isWeekendNight)
         {
-            var isWeekend = night.DayOfWeek is DayOfWeek.Friday or DayOfWeek.Saturday or DayOfWeek.Sunday;
-            if (isWeekend && pricing.weekend_price > 0)
+            isWeekendNight = night.DayOfWeek is DayOfWeek.Friday or DayOfWeek.Saturday or DayOfWeek.Sunday;
+            if (isWeekendNight && pricing.weekend_price > 0)
             {
-                isWeekendApplied = true;
                 return pricing.weekend_price;
             }
-            isWeekendApplied = false;
             return pricing.price_per_night;
         }
     }

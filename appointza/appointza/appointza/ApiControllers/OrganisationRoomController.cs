@@ -132,6 +132,27 @@ namespace appointza.Controllers
             }
         }
 
+        [HttpPost("AdminCreateStay")]
+        public async Task<ActionResult<ActionRes<RoomStayRecord>>> AdminCreateStay(
+            ActionReq<OrganisationRoomAdminCreateStayReq>? req,
+            [FromServices] OrganisationHospitalityContentService hospitalityContentService)
+        {
+            if (req?.item == null || req.item.room_id <= 0 || req.item.organisation_id <= 0)
+                return BadRequest(new ActionRes<RoomStayRecord> { error = "organisation_id and room_id are required." });
+
+            try
+            {
+                var profile = await hospitalityContentService.GetProfile(req.item.organisation_id);
+                var created = await organisationRoomService.AdminCreateStay(req.item, profile);
+                return Ok(new ActionRes<RoomStayRecord> { item = created });
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "AdminCreateStay failed");
+                return BadRequest(new ActionRes<RoomStayRecord> { error = ex.Message });
+            }
+        }
+
         [HttpPost("Checkout")]
         public async Task<ActionResult<ActionRes<bool>>> Checkout(ActionReq<OrganisationRoomIdReq>? req)
         {

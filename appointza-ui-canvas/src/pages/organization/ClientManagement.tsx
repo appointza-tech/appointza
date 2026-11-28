@@ -19,6 +19,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { format } from "date-fns";
+import { formatAppointzaDate } from "@/utils/appointzaFormatters";
 import { useToast } from "@/hooks/use-toast";
 import ClientServiceHistory from "@/components/organization/ClientServiceHistory";
 import TodayAppointmentCard from "@/components/organization/TodayAppointmentCard";
@@ -1029,9 +1030,9 @@ const ClientManagement = () => {
                                   {roomBookingLabel(room)}
                                 </p>
                                 <p className="mt-0.5 text-[12px] text-[#5b6572]">
-                                  {checkIn ? format(checkIn, "MMM d") : "—"}
+                                  {checkIn ? formatAppointzaDate(checkIn) : "—"}
                                   {" → "}
-                                  {checkOut ? format(checkOut, "MMM d, yyyy") : "—"}
+                                  {checkOut ? formatAppointzaDate(checkOut) : "—"}
                                   <span className="text-[#cfd6e0]"> · </span>
                                   Ref {roomBookingReference(room)}
                                 </p>

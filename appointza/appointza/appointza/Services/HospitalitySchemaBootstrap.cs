@@ -177,6 +177,14 @@ namespace appointza.Services
                 ALTER TABLE Organisation
                     ADD COLUMN IF NOT EXISTS organisation_type VARCHAR(30) NOT NULL DEFAULT 'service'
                 """,
+                """
+                CREATE INDEX IF NOT EXISTS idx_organisation_rooms_org_loc_active
+                    ON organisation_rooms (organisation_id, organisation_location_id, isactive)
+                """,
+                """
+                CREATE INDEX IF NOT EXISTS idx_appoinment_loc_date
+                    ON appoinment (organisationlocationid, appoinmentdate)
+                """,
             ];
 
                 foreach (var sql in statements)

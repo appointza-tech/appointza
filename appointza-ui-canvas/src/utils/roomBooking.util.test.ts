@@ -7,8 +7,12 @@ import {
   formatRoomPricingRateSummary,
   getActiveStayOnDate,
   getNextUpcomingStay,
+  resolveActiveCurrentOrUpcomingStay,
   resolveRoomBookingId,
+  roomStatusDisplay,
+  validateOrganisationRoomDraft,
 } from "@/utils/roomBooking.util";
+import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
 
 describe("expandClientRoomStays", () => {
   it("includes closed history stays matching phone", () => {
@@ -166,5 +170,75 @@ describe("expandClientRoomStays", () => {
     expect(getNextUpcomingStay(room, "2026-11-28")?.booking_id).toBe("BK-261128-1398");
     expect(getActiveStayOnDate(room, "2026-12-05")?.guest?.name).toBe("Appointza");
     expect(getNextUpcomingStay(room, "2026-12-05")).toBeNull();
+  });
+
+  it("never surfaces cancelled stays as active current stay and maps status enums cleanly", () => {
+    const cancelledRoom = {
+      id: 11,
+      room_number: "101",
+      status: "available",
+      guest: { name: "Old Stale", phone: "9000000000" },
+      payment: { total: 101, paid: 0, balance: 101 },
+      booking: {
+        booking_id: "BK-CANCELLED",
+        check_in: "2026-11-29",
+        check_out: "2026-11-30",
+        nights: 1,
+        stays: [
+          {
+            booking_id: "BK-CANCELLED",
+            booking_guid: "g-c",
+            check_in: "2026-11-29",
+            check_out: "2026-11-30",
+            nights: 1,
+            closed: true,
+            status: "cancelled",
+            guest: { name: "Cancelled Guest", phone: "9000000000" },
+            payment: { total: 101, paid: 0, balance: 101 },
+            package_ids: [],
+          },
+        ],
+      },
+    } as OrganisationRoom;
+
+    expect(resolveActiveCurrentOrUpcomingStay(cancelledRoom)).toBeNull();
+    expect(formatRoomStayStatus("checked_out")).toBe("Completed");
+    expect(formatRoomStayStatus("checked_in")).toBe("Checked in");
+    expect(formatRoomStayStatus("no_show")).toBe("No-show");
+    expect(roomStatusDisplay({ ...cancelledRoom, booking: null, status: "checked_out" } as OrganisationRoom)).toBe("Completed");
+    expect(formatAppointzaDate("2026-11-28T12:00:00")).toMatch(/Sat, 28 Nov,? 2026/);
+  });
+
+  it("validates negative prices, zero adults capacity, and duplicate room numbers", () => {
+    const existing = [
+      {
+        id: 1,
+        organisation_id: 35,
+        organisation_location_id: 37,
+        room_number: "101",
+      } as OrganisationRoom,
+    ];
+    const invalidDraft = {
+      id: 0,
+      organisation_id: 35,
+      organisation_location_id: 37,
+      room_number: "101",
+      capacity: { adults_allowed: 0, children_allowed: 0, total_guests: 0, extra_beds_allowed: 0 },
+      pricing: { price_per_night: -50, weekend_price: 0, price_per_hour: 0, extra_guest_charge: 0, tax_percentage: 0 },
+    } as OrganisationRoom;
+
+    const result = validateOrganisationRoomDraft(invalidDraft, existing);
+    expect(result.isValid).toBe(false);
+    expect(result.errors.room_number).toBeTruthy();
+    expect(result.errors.capacity).toBeTruthy();
+    expect(result.errors.price_per_night).toBeTruthy();
+
+    const validDraft = {
+      ...invalidDraft,
+      room_number: "102",
+      capacity: { adults_allowed: 2, children_allowed: 0, total_guests: 2, extra_beds_allowed: 0 },
+      pricing: { price_per_night: 1500, weekend_price: 0, price_per_hour: 0, extra_guest_charge: 0, tax_percentage: 0 },
+    } as OrganisationRoom;
+    expect(validateOrganisationRoomDraft(validDraft, existing).isValid).toBe(true);
   });
 });

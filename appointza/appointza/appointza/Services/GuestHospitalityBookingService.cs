@@ -215,13 +215,13 @@ namespace appointza.Services
                     balance = quote.total,
                 };
 
-                var resolvedUserId = await ResolveOrCreateCustomerUserIdTransaction(
+                var resolvedUserId = await HospitalityCustomerHelper.ResolveOrCreateCustomerUserIdTransaction(
                     db,
                     guest.name,
                     guest.phone,
                     guest.email,
-                    req.organisation_id,
-                    req.organisation_location_id);
+                    req.organisation_location_id,
+                    requeststate.usercontext?.userid ?? 0);
 
                 var stays = RoomStayHistory.Collect(room);
                 stays.Add(new RoomStayRecord
@@ -244,12 +244,22 @@ namespace appointza.Services
                     throw new ArgumentException(
                         "Selected room is not available for these dates. Choose different dates or another room.");
 
+                var hadReservedStatus = string.Equals(room.status, "reserved", StringComparison.OrdinalIgnoreCase);
                 RoomStayHistory.ApplyToRoom(room, stays, OrganisationRoomService.ResolveOrgToday());
                 room.status = RoomStayHistory.HasActiveBooking(room) && room.guest != null ? "reserved" : room.status;
                 if (string.IsNullOrWhiteSpace(room.status))
                     room.status = "available";
 
                 await roomService.UpdateTransaction(db, room);
+                if (hadReservedStatus)
+                {
+                    await roomService.LogStayCreatedEventTransaction(
+                        db,
+                        room,
+                        bookingCode,
+                        "guest_booking",
+                        $"Booked by {guest.name} ({checkIn} to {checkOut})");
+                }
                 await db.CommitTransaction();
 
                 return new GuestHospitalityBookingResult
@@ -273,52 +283,6 @@ namespace appointza.Services
                 try { await db.RollbackTransaction(); } catch { }
                 throw;
             }
-        }
-
-        async Task<long> ResolveOrCreateCustomerUserIdTransaction(
-            IDb db,
-            string guestName,
-            string phone,
-            string? email,
-            long organisationId,
-            long locationId)
-        {
-            var digits = new string((phone ?? "").Where(char.IsDigit).ToArray());
-            var tail = digits.Length >= 10 ? digits[^10..] : digits;
-            if (!string.IsNullOrEmpty(tail))
-            {
-                const string findSql = @"
-                    SELECT id FROM users
-                    WHERE COALESCE(isactive, TRUE) = TRUE
-                      AND RIGHT(REGEXP_REPLACE(COALESCE(mobile, ''), '\D', '', 'g'), 10) = @tail
-                    ORDER BY id ASC
-                    LIMIT 1";
-                DbCommand findCmd = db.GetCommand(findSql);
-                db.AddParameter(findCmd, "tail", DbTypes.Types.String).Value = tail;
-                using DbDataReader reader = await db.Execute(findCmd);
-                if (await reader.ReadAsync() && reader["id"] != DBNull.Value)
-                    return Convert.ToInt64(reader["id"]);
-            }
-
-            if (requeststate.usercontext?.userid > 0)
-                return requeststate.usercontext.userid;
-
-            const string insertSql = @"
-                INSERT INTO users (name, email, mobile, mobilecountrycode, organisationid, locationid, isactive, createdon, modifiedon)
-                VALUES (@name, @email, @mobile, '+91', @organisationid, @locationid, TRUE, @now, @now)
-                RETURNING id";
-            DbCommand insertCmd = db.GetCommand(insertSql);
-            var now = DateTime.UtcNow;
-            db.AddParameter(insertCmd, "name", DbTypes.Types.String).Value = guestName;
-            db.AddParameter(insertCmd, "email", DbTypes.Types.String).Value = (object?)email ?? DBNull.Value;
-            db.AddParameter(insertCmd, "mobile", DbTypes.Types.String).Value = string.IsNullOrEmpty(tail) ? phone : tail;
-            db.AddParameter(insertCmd, "organisationid", DbTypes.Types.Long).Value = organisationId;
-            db.AddParameter(insertCmd, "locationid", DbTypes.Types.Long).Value = locationId;
-            db.AddParameter(insertCmd, "now", DbTypes.Types.DateTime).Value = now;
-            using DbDataReader insertReader = await db.Execute(insertCmd);
-            if (await insertReader.ReadAsync() && insertReader["id"] != DBNull.Value)
-                return Convert.ToInt64(insertReader["id"]);
-            return 0;
         }
 
         public async Task<bool> CancelMine(GuestHospitalityBookingCancelReq req)
@@ -529,12 +493,13 @@ namespace appointza.Services
                         });
                     }
 
+                    var orgToday = OrganisationRoomService.ResolveOrgToday();
                     foreach (var stay in stays)
                     {
                         if (!StayMatches(stay, ctx.userid, email, phoneTail))
                             continue;
 
-                        items.Add(ToMineItem(room, stay, orgName, locationName, city, state));
+                        items.Add(ToMineItem(room, stay, orgName, locationName, city, state, orgToday));
                     }
                 }
             }
@@ -613,17 +578,29 @@ namespace appointza.Services
             string orgName,
             string locationName,
             string city,
-            string state)
+            string state,
+            DateOnly orgToday)
         {
             var guest = stay.guest ?? room.guest;
             var payment = stay.payment ?? room.payment;
+            var stayClosed = stay.closed;
             var stayStatus = (stay.status ?? "").Trim().ToLowerInvariant();
             if (string.IsNullOrWhiteSpace(stayStatus))
             {
-                stayStatus = stay.closed
+                stayStatus = stayClosed
                     ? "checked_out"
                     : string.IsNullOrWhiteSpace(room.status) ? "reserved" : room.status.Trim().ToLowerInvariant();
             }
+
+            if (!stayClosed
+                && stayStatus is not ("cancelled" or "checked_out" or "no_show" or "checked_in")
+                && RoomStayHistory.TryParseDate(stay.check_out, out var outDate)
+                && outDate < orgToday)
+            {
+                stayStatus = "no_show";
+                stayClosed = true;
+            }
+
             return new GuestHospitalityBookingMineItem
             {
                 booking_id = stay.booking_id,
@@ -645,7 +622,7 @@ namespace appointza.Services
                 check_out = stay.check_out,
                 nights = stay.nights,
                 persons = stay.persons,
-                closed = stay.closed,
+                closed = stayClosed,
                 status = stayStatus,
                 total = payment?.total ?? 0,
                 paid = payment?.paid ?? 0,

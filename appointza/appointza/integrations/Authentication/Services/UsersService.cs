@@ -132,12 +132,33 @@ namespace appointza.Authentication.Services
                 return res;
             }
 
-            // Same organisation — safe to display existing member details.
+            // Same organisationid is not enough by itself (e.g. guest/owner accounts may share org id).
+            // Only reveal full name and email when the user is already an active staff member of this org.
+            var existingStaff = staffService != null
+                ? await staffService.Select(new StaffSelectReq
+                {
+                    userid = user.id,
+                    organisationid = callerOrganisationId,
+                })
+                : [];
+            var isOrgStaff = existingStaff != null && existingStaff.Any(s => s.isactive && !s.issuspended);
+            if (!isOrgStaff)
+            {
+                res.belongs_to_other_organisation = false;
+                res.can_invite = true;
+                res.userid = user.id;
+                res.display_name = StaffInvitePrivacy.MaskDisplayName(user.name);
+                res.email = "";
+                res.message = "Appointza account exists. You can invite this user by phone (name and email are hidden for privacy).";
+                return res;
+            }
+
+            // Verified active staff member of this organisation — safe to display details.
             res.can_invite = true;
             res.userid = user.id;
             res.display_name = string.IsNullOrWhiteSpace(user.name) ? "Appointza user" : user.name.Trim();
             res.email = user.email ?? "";
-            res.message = "User already belongs to your organisation.";
+            res.message = "User is already a staff member of your organisation.";
             return res;
         }
         public async Task<List<Users>> SelectTransaction(IDb db, UsersSelectReq req)

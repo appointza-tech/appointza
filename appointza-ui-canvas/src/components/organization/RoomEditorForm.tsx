@@ -1,5 +1,6 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { ArrowLeft, Loader2, Save } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 import {
   OrganisationRoom,
   ROOM_TYPES,
+  statusClassName,
 } from "@/models/hospitality.model";
 import { RoomCardPreview } from "@/components/organization/RoomCardPreview";
 import { OrgImageAssetField } from "@/components/organization/OrgImageAssetField";
@@ -23,10 +25,15 @@ import {
   ROOM_AMENITY_GROUPS,
   defaultRoomCode,
 } from "@/utils/roomAmenities.util";
-import { resolveRoomStay } from "@/utils/roomBooking.util";
+import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
+import {
+  resolveActiveCurrentOrUpcomingStay,
+  validateOrganisationRoomDraft,
+} from "@/utils/roomBooking.util";
 
 type RoomEditorFormProps = {
   draft: OrganisationRoom;
+  existingRooms?: OrganisationRoom[];
   onChange: (room: OrganisationRoom) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -59,6 +66,7 @@ function SectionCard({
 
 export function RoomEditorForm({
   draft,
+  existingRooms = [],
   onChange,
   onSave,
   onCancel,
@@ -66,6 +74,10 @@ export function RoomEditorForm({
   onOpenRoomStatus,
   embedded = false,
 }: RoomEditorFormProps) {
+  const validation = useMemo(
+    () => validateOrganisationRoomDraft(draft, existingRooms),
+    [draft, existingRooms],
+  );
   const patch = useCallback(
     (partial: Partial<OrganisationRoom>) => onChange({ ...draft, ...partial }),
     [draft, onChange],
@@ -115,7 +127,7 @@ export function RoomEditorForm({
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back to rooms
           </Button>
-          <Button type="button" onClick={onSave} disabled={saving}>
+          <Button type="button" onClick={onSave} disabled={saving || !validation.isValid}>
             {saving ?
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             : <Save className="mr-2 h-4 w-4" />}
@@ -149,6 +161,9 @@ export function RoomEditorForm({
                 onChange({ ...draft, room_number, booking_rules: nextRules });
               }}
             />
+            {validation.errors.room_number ? (
+              <p className="text-xs text-red-600">{validation.errors.room_number}</p>
+            ) : null}
           </div>
           <div className="space-y-1">
             <Label>Room Name</Label>
@@ -195,10 +210,10 @@ export function RoomEditorForm({
       <SectionCard step={2} title="Room Capacity">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1">
-            <Label>Adults Allowed</Label>
+            <Label>Adults Allowed *</Label>
             <Input
               type="number"
-              min={0}
+              min={1}
               value={draft.capacity.adults_allowed}
               onChange={(e) => patchCapacity({ adults_allowed: Number(e.target.value) || 0 })}
             />
@@ -217,6 +232,9 @@ export function RoomEditorForm({
             <Input type="number" value={draft.capacity.total_guests} readOnly className="bg-stone-50" />
           </div>
         </div>
+        {validation.errors.capacity ? (
+          <p className="text-xs text-red-600">{validation.errors.capacity}</p>
+        ) : null}
         <div className="rounded-xl border border-stone-100 bg-stone-50/80 p-4">
           <p className="text-sm font-medium text-stone-800">Extra beds</p>
           <p className="text-xs text-stone-500">
@@ -255,22 +273,36 @@ export function RoomEditorForm({
         </CardDescription>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1">
-            <Label>Weekday Price (₹ / night)</Label>
+            <Label>Weekday Price (₹ / night) *</Label>
             <Input
               type="number"
-              min={0}
-              value={draft.pricing.price_per_night || ""}
-              onChange={(e) => patchPricing({ price_per_night: Number(e.target.value) || 0 })}
+              min={1}
+              value={draft.pricing.price_per_night === 0 ? "" : draft.pricing.price_per_night}
+              onChange={(e) =>
+                patchPricing({
+                  price_per_night: e.target.value === "" ? 0 : Number(e.target.value),
+                })
+              }
             />
+            {validation.errors.price_per_night ? (
+              <p className="text-xs text-red-600">{validation.errors.price_per_night}</p>
+            ) : null}
           </div>
           <div className="space-y-1">
             <Label>Weekend Price (₹ / night)</Label>
             <Input
               type="number"
               min={0}
-              value={draft.pricing.weekend_price || ""}
-              onChange={(e) => patchPricing({ weekend_price: Number(e.target.value) || 0 })}
+              value={draft.pricing.weekend_price === 0 ? "" : draft.pricing.weekend_price}
+              onChange={(e) =>
+                patchPricing({
+                  weekend_price: e.target.value === "" ? 0 : Number(e.target.value),
+                })
+              }
             />
+            {validation.errors.weekend_price ? (
+              <p className="text-xs text-red-600">{validation.errors.weekend_price}</p>
+            ) : null}
           </div>
         </div>
       </SectionCard>
@@ -350,22 +382,43 @@ export function RoomEditorForm({
       <SectionCard step={6} title="Booked stays">
         {(draft.booking?.stays ?? []).length > 0 ? (
           <ul className="space-y-2 text-sm">
-            {(draft.booking?.stays ?? []).map((stay) => (
-              <li
-                key={`${stay.booking_id}-${stay.check_in}`}
-                className="rounded-xl border border-stone-100 bg-stone-50/80 px-3 py-2"
-              >
-                <p className="font-medium text-appointza-navy">
-                  {stay.check_in} → {stay.check_out}
-                </p>
-                {stay.booking_id ? (
-                  <p className="text-xs text-stone-500">{stay.booking_id}</p>
-                ) : null}
-                {stay.guest?.name ? (
-                  <p className="text-xs text-stone-500">{stay.guest.name}</p>
-                ) : null}
-              </li>
-            ))}
+            {(draft.booking?.stays ?? []).map((stay) => {
+              const stayStatusText = formatRoomStayStatus(stay.status, stay.closed);
+              const stayKey = (stay.status || "").trim().toLowerCase();
+              const badgeTone =
+                stayKey === "cancelled"
+                  ? "bg-red-100 text-red-700"
+                  : stayKey === "no_show"
+                    ? "bg-zinc-100 text-zinc-700"
+                    : stayKey === "checked_out" || stay.closed
+                      ? "bg-emerald-100 text-emerald-800"
+                      : stayKey === "checked_in"
+                        ? "bg-indigo-100 text-indigo-800"
+                        : statusClassName("reserved");
+              const inFormatted = formatAppointzaDate(`${stay.check_in?.slice(0, 10)}T12:00:00`) || stay.check_in;
+              const outFormatted = formatAppointzaDate(`${stay.check_out?.slice(0, 10)}T12:00:00`) || stay.check_out;
+              return (
+                <li
+                  key={`${stay.booking_id}-${stay.check_in}`}
+                  className="rounded-xl border border-stone-100 bg-stone-50/80 px-3 py-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-medium text-appointza-navy">
+                      {inFormatted} → {outFormatted}
+                    </p>
+                    <Badge className={cn("h-5 text-[10px] font-medium", badgeTone)}>
+                      {stayStatusText}
+                    </Badge>
+                  </div>
+                  {stay.booking_id ? (
+                    <p className="text-xs text-stone-500">{stay.booking_id}</p>
+                  ) : null}
+                  {stay.guest?.name ? (
+                    <p className="text-xs text-stone-500">{stay.guest.name}</p>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="text-sm text-stone-500">No stays on this room yet.</p>
@@ -374,17 +427,20 @@ export function RoomEditorForm({
 
       <SectionCard step={7} title="Current / Upcoming Stay">
         {(() => {
-          const activeStay = resolveRoomStay(draft);
-          const stayGuest = activeStay?.guest ?? draft.guest;
-          const stayCheckIn = activeStay?.check_in || draft.booking?.check_in || "";
-          const stayCheckOut = activeStay?.check_out || draft.booking?.check_out || "";
-          const stayPayment = activeStay?.payment ?? draft.payment;
-          const bookedPersons = activeStay?.persons ?? 0;
-          if (!stayGuest?.name && !stayCheckIn) {
+          const activeStay = resolveActiveCurrentOrUpcomingStay(draft);
+          if (!activeStay) {
             return <p className="text-sm text-stone-500">No active guest stay for this room.</p>;
           }
+          const stayGuest = activeStay.guest;
+          const stayCheckIn = activeStay.check_in || "";
+          const stayCheckOut = activeStay.check_out || "";
+          const stayPayment = activeStay.payment;
+          const bookedPersons = activeStay.persons ?? 0;
           return (
           <div className="space-y-2 text-sm text-stone-700">
+            <Badge className="mb-1 h-5 bg-blue-100 text-[10px] font-medium text-blue-700">
+              {formatRoomStayStatus(activeStay.status, activeStay.closed)}
+            </Badge>
             {stayGuest?.name ?
               <p>
                 <span className="font-medium">Name:</span> {stayGuest.name}
@@ -398,21 +454,13 @@ export function RoomEditorForm({
             {stayCheckIn ?
               <p>
                 <span className="font-medium">Check-in:</span>{" "}
-                {new Date(`${stayCheckIn.slice(0, 10)}T12:00:00`).toLocaleDateString("en-IN", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                })}
+                {formatAppointzaDate(`${stayCheckIn.slice(0, 10)}T12:00:00`) || stayCheckIn}
               </p>
             : null}
             {stayCheckOut ?
               <p>
                 <span className="font-medium">Check-out:</span>{" "}
-                {new Date(`${stayCheckOut.slice(0, 10)}T12:00:00`).toLocaleDateString("en-IN", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                })}
+                {formatAppointzaDate(`${stayCheckOut.slice(0, 10)}T12:00:00`) || stayCheckOut}
               </p>
             : null}
             <p>
@@ -421,7 +469,7 @@ export function RoomEditorForm({
                 ? `${bookedPersons} guest${bookedPersons === 1 ? "" : "s"} · max ${draft.capacity.total_guests}`
                 : `max ${draft.capacity.total_guests}`}
             </p>
-            {stayPayment ?
+            {stayPayment && stayPayment.total > 0 ?
               <p>
                 <span className="font-medium">Payment:</span> ₹
                 {stayPayment.paid.toLocaleString("en-IN")} paid · ₹
@@ -471,7 +519,7 @@ export function RoomEditorForm({
 
       {!embedded ?
         <div className="flex justify-end border-t border-stone-100 pt-4">
-          <Button type="button" onClick={onSave} disabled={saving}>
+          <Button type="button" onClick={onSave} disabled={saving || !validation.isValid}>
             {saving ?
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             : <Save className="mr-2 h-4 w-4" />}

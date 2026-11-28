@@ -15,6 +15,7 @@ import EventBookingsPanel, {
 } from "@/components/organization/EventBookingsPanel";
 import UserAppointmentDetails from "@/components/organization/UserAppointmentDetails";
 import RoomBookingDetailsDialog from "@/components/organization/RoomBookingDetailsDialog";
+import { AdminNewStayDialog } from "@/components/organization/AdminNewStayDialog";
 import { BookedAppoinmentRes, UpdateStatusReq } from "@/models/appoinment.model";
 import { AppoinmentService } from "@/services/appoinment.service";
 import { useAuth } from "@/contexts/AuthContext";
@@ -103,7 +104,15 @@ const OrganizationBookings = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [allRooms, setAllRooms] = useState<OrganisationRoom[]>([]);
   const [roomOccupancyByDay, setRoomOccupancyByDay] = useState<Record<string, number>>({});
-  const [selectedDayRoomStats, setSelectedDayRoomStats] = useState({ available: 0, occupied: 0 });
+  const [selectedDayRoomStats, setSelectedDayRoomStats] = useState({
+    available: 0,
+    occupied: 0,
+    reserved: 0,
+    checkedIn: 0,
+    cleaning: 0,
+    maintenance: 0,
+  });
+  const [isNewStayOpen, setIsNewStayOpen] = useState(false);
   const [organisationType, setOrganisationType] = useState<OrganisationType>("service");
   const [timeSlots, setTimeSlots] = useState<TimingSlot[]>([]);
   const [isLoadingSlots, setIsLoadingSlots] = useState(false);
@@ -210,7 +219,14 @@ const OrganizationBookings = () => {
       if (!organisationlocationid) {
         setAllRooms([]);
         setRoomOccupancyByDay({});
-        setSelectedDayRoomStats({ available: 0, occupied: 0 });
+        setSelectedDayRoomStats({
+          available: 0,
+          occupied: 0,
+          reserved: 0,
+          checkedIn: 0,
+          cleaning: 0,
+          maintenance: 0,
+        });
         return [];
       }
 
@@ -226,13 +242,24 @@ const OrganizationBookings = () => {
       setSelectedDayRoomStats({
         available: board?.available_count ?? 0,
         occupied: board?.occupied_count ?? 0,
+        reserved: board?.reserved_count ?? 0,
+        checkedIn: board?.checked_in_count ?? 0,
+        cleaning: board?.cleaning_count ?? 0,
+        maintenance: board?.maintenance_count ?? 0,
       });
       return normalized;
     } catch (error) {
       console.error("❌ Error fetching room bookings:", error);
       setAllRooms([]);
       setRoomOccupancyByDay({});
-      setSelectedDayRoomStats({ available: 0, occupied: 0 });
+      setSelectedDayRoomStats({
+        available: 0,
+        occupied: 0,
+        reserved: 0,
+        checkedIn: 0,
+        cleaning: 0,
+        maintenance: 0,
+      });
       return [];
     }
   }, [
@@ -782,11 +809,16 @@ const OrganizationBookings = () => {
       isLoading={false}
       availableCount={selectedDayRoomStats.available}
       occupiedCount={selectedDayRoomStats.occupied}
+      reservedCount={selectedDayRoomStats.reserved}
+      checkedInCount={selectedDayRoomStats.checkedIn}
+      cleaningCount={selectedDayRoomStats.cleaning}
+      maintenanceCount={selectedDayRoomStats.maintenance}
       busyRoomId={busyRoomId}
       onViewDetails={handleViewRoomDetails}
       onStatusChange={handleRoomStatusChange}
       onCheckout={handleRoomCheckout}
       onMarkClean={handleRoomMarkClean}
+      onCreateStay={() => setIsNewStayOpen(true)}
     />
   );
 
@@ -948,7 +980,18 @@ const OrganizationBookings = () => {
           onMarkClean={handleRoomMarkClean}
           onStayAction={handleStayAction}
         />
-      ) : null}    </OrganizationPageShell>
+      ) : null}
+
+      <AdminNewStayDialog
+        open={isNewStayOpen}
+        onOpenChange={setIsNewStayOpen}
+        organisationId={organizationId}
+        organisationLocationId={organisationLocationId}
+        rooms={allRooms}
+        defaultDateIso={toDateKey(selectedDate)}
+        onCreated={fetchRoomBookings}
+      />
+    </OrganizationPageShell>
   );
 };
 

@@ -78,6 +78,7 @@ namespace appointza.Models.Hospitality
         public int weekend_nights { get; set; }
         public decimal weekday_rate { get; set; }
         public decimal weekend_rate { get; set; }
+        public bool weekend_rate_fallback { get; set; }
         public decimal weekday_room_total { get; set; }
         public decimal weekend_room_total { get; set; }
         public decimal extra_bed_total { get; set; }

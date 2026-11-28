@@ -64,3 +64,43 @@ export function formatAppointzaInr(amount: number | string | null | undefined): 
   const safe = Number.isFinite(n) ? n : 0;
   return `₹${safe.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
+
+/** Map backend stay/room enum values consistently to human labels (never raw snake_case). */
+export function formatRoomStayStatus(status: string | null | undefined, closed?: boolean): string {
+  const normalized = (status || "").trim().toLowerCase();
+  if (!normalized) return closed ? "Completed" : "Reserved";
+  switch (normalized) {
+    case "reserved":
+      return "Reserved";
+    case "confirmed":
+      return "Confirmed";
+    case "checked_in":
+    case "occupied":
+      return "Checked in";
+    case "checked_out":
+    case "completed":
+      return "Completed";
+    case "cancelled":
+    case "canceled":
+      return "Cancelled";
+    case "no_show":
+    case "noshow":
+      return "No-show";
+    case "checkout_pending":
+      return "Check-out pending";
+    case "modification_requested":
+      return "Modification requested";
+    case "available":
+      return "Available";
+    case "cleaning":
+      return "Cleaning";
+    case "maintenance":
+      return "Maintenance";
+    case "blocked":
+      return "Out of Service";
+    case "hold":
+      return "Hold";
+    default:
+      return normalized.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+}

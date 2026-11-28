@@ -17,12 +17,18 @@ import {
   Users,
   MapPin,
   Star,
-  MessageSquare
+  MessageSquare,
+  BedDouble
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { AppoinmentService } from "@/services/appoinment.service";
 import { BookedAppoinmentRes, AppoinmentSelectReq, SelectedSerivice } from "@/models/appoinment.model";
+import {
+  GuestHospitalityBookingService,
+  type GuestHospitalityBookingMineItem,
+} from "@/services/guestHospitalityBooking.service";
 import { ReviewService } from "@/services/review.service";
 import { Review, ReviewSelectReq } from "@/models/review.model";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -34,7 +40,7 @@ import {
   isUpcomingAppointmentStatus,
   toAppointmentStatusBucket,
 } from "@/utils/appointmentStatus.util";
-import { formatAppointzaDate } from "@/utils/appointzaFormatters";
+import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
 
 const UserDashboard = () => {
   const { isAuthenticated, user } = useAuth();
@@ -42,12 +48,14 @@ const UserDashboard = () => {
 
   // API services
   const appointmentService = useMemo(() => new AppoinmentService(), []);
+  const roomBookingService = useMemo(() => new GuestHospitalityBookingService(), []);
   const reviewService = useMemo(() => new ReviewService(), []);
 
   // State
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [appointments, setAppointments] = useState<BookedAppoinmentRes[]>([]);
+  const [roomBookings, setRoomBookings] = useState<GuestHospitalityBookingMineItem[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   
   // Review dialog state
@@ -89,41 +97,35 @@ const UserDashboard = () => {
       
       const req = new AppoinmentSelectReq();
       req.userid = user.id;
-      
-      console.log('🔍 Appointment request object:', req);
-      
-      const response = await appointmentService.SelectBookedAppoinment(req);
-      console.log('✅ User appointments API response:', response);
-      
+
+      const [response, myRooms] = await Promise.all([
+        appointmentService.SelectBookedAppoinment(req),
+        roomBookingService.myBookings().catch(() => [] as GuestHospitalityBookingMineItem[]),
+      ]);
+
+      setRoomBookings(myRooms || []);
       if (response) {
         setAppointments(response);
         calculateDashboardStats(response);
       } else {
-        console.log('⚠️ No appointments returned, setting empty array');
         setAppointments([]);
         calculateDashboardStats([]);
       }
     } catch (error) {
       console.error('❌ Error loading appointments:', error);
-      console.error('❌ Error details:', {
-        message: error.message,
-        response: error.response?.data,
-        status: error.response?.status
-      });
-      
-      // Set empty data instead of showing error
       setAppointments([]);
+      setRoomBookings([]);
       calculateDashboardStats([]);
       
       toast({
         title: "Warning",
-        description: "Could not load appointments. Showing empty dashboard.",
+        description: "Could not load bookings. Showing empty dashboard.",
         variant: "destructive"
       });
     } finally {
       setIsLoading(false);
     }
-  }, [isAuthenticated, user?.id, appointmentService, toast]);
+  }, [isAuthenticated, user?.id, appointmentService, roomBookingService, toast]);
 
   // Calculate dashboard statistics
   const calculateDashboardStats = useCallback((appointments: BookedAppoinmentRes[]) => {
@@ -319,17 +321,25 @@ const UserDashboard = () => {
           </Button>
         </div>
 
-        {/* Stats Overview — 2 cols until xl so sidebar width does not clip labels */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5 sm:gap-4">
-          {(
-            [
-              { label: "Total Appointments", value: totalAppointments, icon: Activity },
-              { label: "Confirmed", value: confirmedCount, icon: CheckCircle },
-              { label: "Pending", value: pendingCount, icon: Clock },
-              { label: "Cancelled", value: cancelledCount, icon: XCircle },
-              { label: "Completed", value: completedCount, icon: TrendingUp },
-            ] as const
-          ).map(({ label, value, icon: Icon }) => (
+        {/* Stats Overview — include room stays alongside appointments */}
+        {(() => {
+          const roomConfirmedOrActive = roomBookings.filter((r) => {
+            const s = (r.status || "").toLowerCase();
+            return !r.closed && (s === "reserved" || s === "confirmed" || s === "checked_in" || s === "modification_requested");
+          }).length;
+          const roomCancelled = roomBookings.filter((r) => (r.status || "").toLowerCase() === "cancelled").length;
+          const roomCompleted = roomBookings.filter((r) => (r.status || "").toLowerCase() === "checked_out" || (r.closed && (r.status || "").toLowerCase() !== "cancelled" && (r.status || "").toLowerCase() !== "no_show")).length;
+          const stats = [
+            { label: "Total Bookings", value: totalAppointments + roomBookings.length, icon: Activity },
+            { label: "Room Stays", value: roomBookings.length, icon: BedDouble },
+            { label: "Confirmed / Active", value: confirmedCount + roomConfirmedOrActive, icon: CheckCircle },
+            { label: "Pending", value: pendingCount, icon: Clock },
+            { label: "Cancelled", value: cancelledCount + roomCancelled, icon: XCircle },
+            { label: "Completed", value: completedCount + roomCompleted, icon: TrendingUp },
+          ] as const;
+          return (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 sm:gap-4">
+          {stats.map(({ label, value, icon: Icon }) => (
             <Card key={label} className="min-w-0 shadow-sm">
               <CardContent className="p-4 sm:p-5">
                 <div className="flex min-w-0 items-start gap-3">
@@ -345,6 +355,57 @@ const UserDashboard = () => {
             </Card>
           ))}
         </div>
+          );
+        })()}
+
+        {roomBookings.length > 0 ? (
+          <Card className="shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
+              <div>
+                <CardTitle className="flex items-center space-x-2 text-lg sm:text-xl">
+                  <BedDouble className="h-5 w-5" />
+                  <span>My Room Stays</span>
+                </CardTitle>
+                <CardDescription className="text-sm">
+                  Recent and upcoming room reservations
+                </CardDescription>
+              </div>
+              <Button asChild variant="outline" size="sm">
+                <Link to="/user/my-room-bookings">View all stays</Link>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {roomBookings.slice(0, 4).map((stay) => (
+                  <div
+                    key={stay.booking_guid || `${stay.room_id}-${stay.booking_id}-${stay.check_in}`}
+                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg border p-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold text-gray-900 truncate">
+                          {stay.organisation_name || "Property"} — {stay.room_name || `Room ${stay.room_number}`}
+                        </p>
+                        {stay.booking_id ? (
+                          <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium text-zinc-600">
+                            {stay.booking_id}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-sm text-gray-600 mt-0.5">
+                        {formatAppointzaDate(`${stay.check_in?.slice(0, 10)}T12:00:00`) || stay.check_in} →{" "}
+                        {formatAppointzaDate(`${stay.check_out?.slice(0, 10)}T12:00:00`) || stay.check_out}
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="w-fit text-xs">
+                      {formatRoomStayStatus(stay.status, stay.closed)}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        ) : null}
 
 
         {/* Upcoming Appointments */}

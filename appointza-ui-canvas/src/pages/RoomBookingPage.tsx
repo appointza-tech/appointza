@@ -953,13 +953,16 @@ export default function RoomBookingPage() {
                             </div>
                           ) : null}
                           {(quote.weekend_nights ?? 0) > 0 ? (
-                            <div className="flex justify-between">
+                            <div className="flex justify-between gap-2">
                               <span>
                                 {quote.weekend_nights} weekend night
-                                {quote.weekend_nights === 1 ? "" : "s"} (Fri–Sun) ×{" "}
+                                {quote.weekend_nights === 1 ? "" : "s"} ×{" "}
                                 {formatInr(quote.weekend_rate ?? 0)}
+                                {quote.weekend_rate_fallback
+                                  ? " (weekday rate, no weekend rate set)"
+                                  : " (Fri–Sun)"}
                               </span>
-                              <span>{formatInr(quote.weekend_room_total ?? 0)}</span>
+                              <span className="shrink-0">{formatInr(quote.weekend_room_total ?? 0)}</span>
                             </div>
                           ) : null}
                         </div>

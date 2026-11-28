@@ -217,6 +217,8 @@ public string whatsapp_mobile { get; set; } = "";
         public int pendingcount { get; set; }
         public int cancelledcount { get; set; }
         public decimal totalrevenue { get; set; }
+        public decimal booked_value { get; set; }
+        public decimal outstanding_due { get; set; }
         public List<OrganisationDashboardTrendPoint> trend_last_7_days { get; set; } = new List<OrganisationDashboardTrendPoint>();
         public List<OrganisationDashboardStatusPoint> status_breakdown { get; set; } = new List<OrganisationDashboardStatusPoint>();
         public List<OrganisationDashboardRevenueWeekPoint> revenue_by_week_this_month { get; set; } = new List<OrganisationDashboardRevenueWeekPoint>();

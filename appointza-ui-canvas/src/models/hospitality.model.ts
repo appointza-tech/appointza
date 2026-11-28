@@ -194,11 +194,29 @@ export const BOOKING_STAY_STATUSES = [
   { value: "reserved", label: "Reserved" },
   { value: "confirmed", label: "Confirmed" },
   { value: "checked_in", label: "Checked in" },
-  { value: "checked_out", label: "Checked out" },
+  { value: "checked_out", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
   { value: "no_show", label: "No-show" },
   { value: "modification_requested", label: "Modification requested" },
 ] as const;
+
+export class OrganisationRoomAdminCreateStayReq {
+  organisation_id: number = 0;
+  organisation_location_id: number = 0;
+  room_id: number = 0;
+  check_in: string = "";
+  check_out: string = "";
+  check_in_time?: string;
+  check_out_time?: string;
+  persons: number = 1;
+  guest_name: string = "";
+  guest_phone: string = "";
+  guest_email?: string;
+  payment_status: "paid" | "unpaid" = "unpaid";
+  payment_method?: string;
+  paid_amount?: number;
+  notes?: string;
+}
 
 export class RoomBookingData {
   booking_id: string = "";
@@ -300,6 +318,10 @@ export class OrganisationRoomStatusBoardRes {
   occupancy_by_day: Record<string, number> = {};
   available_count: number = 0;
   occupied_count: number = 0;
+  reserved_count: number = 0;
+  checked_in_count: number = 0;
+  cleaning_count: number = 0;
+  maintenance_count: number = 0;
 }
 
 export class OrganisationRoomStatusSummaryItem {

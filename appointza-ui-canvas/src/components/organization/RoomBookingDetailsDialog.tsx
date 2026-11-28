@@ -38,6 +38,7 @@ import {
 } from "@/utils/roomBooking.util";
 import { hospitalityService } from "@/services/hospitality.service";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
 import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 
@@ -65,6 +66,7 @@ function formatEventTime(value?: string) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -198,6 +200,7 @@ export default function RoomBookingDetailsDialog({
   const latestByFunnelType = new Map<string, OrganisationRoomStatusEvent>();
   for (const ev of chronological) {
     const key = (ev.event_type || "").toLowerCase();
+    const src = (ev.source || "").toLowerCase();
     if (ROOM_STATUS_FUNNEL.some((s) => s.event_type === key)) {
       latestByFunnelType.set(key, ev);
     }
@@ -205,7 +208,13 @@ export default function RoomBookingDetailsDialog({
     if (key === "booked" || ev.to_status === "reserved") {
       latestByFunnelType.set("booked", ev);
     }
-    if (key === "available" && (ev.source || "").toLowerCase() === "mark_clean") {
+    if (key === "checkin" || src === "check_in" || src === "checkin" || ev.to_status === "occupied") {
+      latestByFunnelType.set("checkin", ev);
+    }
+    if (key === "checkout" || src === "check_out" || src === "checkout" || ev.to_status === "checkout_pending") {
+      latestByFunnelType.set("checkout", ev);
+    }
+    if (key === "available" && src === "mark_clean") {
       latestByFunnelType.set("clean", ev);
     }
   }
@@ -230,7 +239,7 @@ export default function RoomBookingDetailsDialog({
           <div className="flex flex-wrap items-center gap-2">
             <Badge className={statusClassName(room.status)}>{statusLabel(room.status)}</Badge>
             <Badge variant="outline">
-              {activeStay?.status ? `Stay: ${activeStay.status.replaceAll("_", " ")}` : "Room stay"}
+              {activeStay?.status ? `Stay: ${formatRoomStayStatus(activeStay.status, activeStay.closed)}` : "Room stay"}
             </Badge>
             {effectiveBookingId ? (
               <Badge variant="secondary">Ref {roomBookingReference(displayRoom)}</Badge>
@@ -387,11 +396,11 @@ export default function RoomBookingDetailsDialog({
             <dl className="grid gap-1.5 sm:grid-cols-2">
               <div>
                 <dt className="text-stone-500">Check-in</dt>
-                <dd>{effectiveCheckIn || "—"}</dd>
+                <dd>{effectiveCheckIn ? formatAppointzaDate(`${effectiveCheckIn.slice(0, 10)}T12:00:00`) || effectiveCheckIn : "—"}</dd>
               </div>
               <div>
                 <dt className="text-stone-500">Check-out</dt>
-                <dd>{effectiveCheckOut || "—"}</dd>
+                <dd>{effectiveCheckOut ? formatAppointzaDate(`${effectiveCheckOut.slice(0, 10)}T12:00:00`) || effectiveCheckOut : "—"}</dd>
               </div>
               {effectiveNights > 0 ? (
                 <div>
@@ -411,10 +420,15 @@ export default function RoomBookingDetailsDialog({
                 {(room.booking?.stays ?? []).map((stay) => (
                   <li key={`${stay.booking_id}-${stay.check_in}`}>
                     <p className="font-medium text-appointza-navy">
-                      {stay.check_in} → {stay.check_out}
+                      {formatAppointzaDate(`${stay.check_in?.slice(0, 10)}T12:00:00`) || stay.check_in} → {formatAppointzaDate(`${stay.check_out?.slice(0, 10)}T12:00:00`) || stay.check_out}
                       {stay.booking_id ? (
                         <span className="ml-2 text-xs font-normal text-stone-500">
                           {stay.booking_id}
+                        </span>
+                      ) : null}
+                      {stay.status ? (
+                        <span className="ml-2 text-xs font-medium text-stone-600">
+                          · {formatRoomStayStatus(stay.status, stay.closed)}
                         </span>
                       ) : null}
                     </p>

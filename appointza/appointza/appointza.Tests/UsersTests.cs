@@ -82,6 +82,50 @@ public class UsersTests
         return table;
     }
 
+    private static DataTable CreateStaffTable(params Staff[] rows)
+    {
+        var table = new DataTable();
+        table.Columns.Add("id", typeof(long));
+        table.Columns.Add("userid", typeof(long));
+        table.Columns.Add("organisationid", typeof(long));
+        table.Columns.Add("roles", typeof(string));
+        table.Columns.Add("image", typeof(long));
+        table.Columns.Add("version", typeof(int));
+        table.Columns.Add("createdby", typeof(long));
+        table.Columns.Add("createdon", typeof(DateTime));
+        table.Columns.Add("modifiedby", typeof(long));
+        table.Columns.Add("modifiedon", typeof(DateTime));
+        table.Columns.Add("attributes", typeof(string));
+        table.Columns.Add("isactive", typeof(bool));
+        table.Columns.Add("issuspended", typeof(bool));
+        table.Columns.Add("organisationlocationid", typeof(long));
+        table.Columns.Add("isfactory", typeof(bool));
+        table.Columns.Add("notes", typeof(string));
+
+        foreach (var s in rows)
+        {
+            table.Rows.Add(
+                s.id,
+                s.userid,
+                s.organisationid,
+                s.roles_json ?? "null",
+                s.image,
+                s.version,
+                s.createdby,
+                s.createdon == default ? DateTime.UtcNow : s.createdon,
+                s.modifiedby,
+                s.modifiedon == default ? DateTime.UtcNow : s.modifiedon,
+                s.attributes_json ?? "null",
+                s.isactive,
+                s.issuspended,
+                s.organisationlocationid,
+                s.isfactory,
+                s.notes ?? "");
+        }
+
+        return table;
+    }
+
     private static (UsersController Controller, UsersService Service, FakeDb Db) CreateUsersController(
         UsersContext? userContext)
     {
@@ -99,7 +143,10 @@ public class UsersTests
             null!,
             NullLogger<UsersService>.Instance,
             null!,
-            null!);
+            new appointza.Services.StaffService(
+                TestContextFactory.CreateDbProvider(db).Object,
+                new QueryBuilderProvider(),
+                state));
 
         var controller = new UsersController(
             NullLogger<UsersController>.Instance,
@@ -156,7 +203,10 @@ public class UsersTests
             null!,
             NullLogger<UsersService>.Instance,
             null!,
-            null!);
+            new appointza.Services.StaffService(
+                TestContextFactory.CreateDbProvider(db).Object,
+                new QueryBuilderProvider(),
+                state));
 
         var inserted = await service.Insert(new Users
         {
@@ -230,7 +280,25 @@ public class UsersTests
         Assert.Equal("M*** N***", customerRes.display_name);
         Assert.Equal("", customerRes.email);
 
-        // 5. Same organisation -> full identity revealed
+        // 5a. Same organisationid (e.g. owner/customer) but NOT an active staff member -> masked
+        db.EnqueueQueryResult(CreateUsersTable(new Users
+        {
+            id = 54,
+            name = "Aravindan K",
+            email = "owner@ourorg.com",
+            mobile = "8270612215",
+            organisationid = 16,
+            isactive = true,
+        }));
+        db.EnqueueQueryResult(CreateStaffTable());
+        var nonStaffSameOrgRes = await service.LookupForStaffInvite("8270612215", 16);
+        Assert.True(nonStaffSameOrgRes.exists);
+        Assert.True(nonStaffSameOrgRes.can_invite);
+        Assert.Equal(54L, nonStaffSameOrgRes.userid);
+        Assert.Equal("A*** K***", nonStaffSameOrgRes.display_name);
+        Assert.Equal("", nonStaffSameOrgRes.email);
+
+        // 5b. Active staff member of the same organisation -> full identity revealed
         db.EnqueueQueryResult(CreateUsersTable(new Users
         {
             id = 55,
@@ -239,6 +307,14 @@ public class UsersTests
             mobile = "9000000004",
             organisationid = 16,
             isactive = true,
+        }));
+        db.EnqueueQueryResult(CreateStaffTable(new Staff
+        {
+            id = 12,
+            userid = 55,
+            organisationid = 16,
+            isactive = true,
+            issuspended = false,
         }));
         var sameOrgRes = await service.LookupForStaffInvite("9000000004", 16);
         Assert.True(sameOrgRes.exists);

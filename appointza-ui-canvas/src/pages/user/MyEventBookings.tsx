@@ -31,7 +31,7 @@ import { useLocation } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { decodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
 import { formatEventDateLong, compareDateOnly, todayDateOnlyString } from "@/utils/eventDate.util";
-import { formatAppointzaDate } from "@/utils/appointzaFormatters";
+import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
 import { cn } from "@/lib/utils";
 
 const QRCodeSVG = lazy(() =>
@@ -734,22 +734,7 @@ const MyEventBookings: React.FC = () => {
                               : rawStatus === "checked_out" || room.closed
                                 ? "completed"
                                 : rawStatus || "reserved";
-                        const roomStatusLabel =
-                          roomStatus === "cancelled"
-                            ? "Cancelled"
-                            : roomStatus === "no_show"
-                              ? "No Show"
-                              : roomStatus === "completed"
-                                ? "Completed"
-                                : roomStatus === "checked_in"
-                                  ? "Checked In"
-                                  : roomStatus === "modification_requested"
-                                    ? "Modification Requested"
-                                    : roomStatus === "confirmed"
-                                      ? "Confirmed"
-                                      : roomStatus === "checkout_pending"
-                                        ? "Checkout Pending"
-                                        : "Reserved";
+                        const roomStatusLabel = formatRoomStayStatus(rawStatus || roomStatus, room.closed);
                         const roomStatusClass =
                           roomStatus === "cancelled"
                             ? "bg-red-100 text-red-700"
@@ -1114,7 +1099,7 @@ const MyEventBookings: React.FC = () => {
                   {roomDetails.nights > 0 ? ` · ${roomDetails.nights} night(s)` : ""}
                 </p>
                 {roomDetails.persons ? <p>Guests: {roomDetails.persons}</p> : null}
-                <p className="capitalize">Status: {(roomDetails.status || "").replaceAll("_", " ")}</p>
+                <p>Status: {formatRoomStayStatus(roomDetails.status, roomDetails.closed)}</p>
                 {roomDetails.pay_at_property ? (
                   <p>Payment: Pay at property</p>
                 ) : roomDetails.total > 0 ? (

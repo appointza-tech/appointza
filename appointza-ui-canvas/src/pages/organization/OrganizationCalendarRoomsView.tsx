@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { format } from "date-fns";
-import { BedDouble, Eye, Loader2 } from "lucide-react";
+import { BedDouble, Eye, Loader2, Plus } from "lucide-react";
 
 type RoomCardBoundaryState = { hasError: boolean };
 
@@ -55,11 +55,16 @@ type OrganizationCalendarRoomsViewProps = {
   isLoading: boolean;
   occupiedCount: number;
   availableCount: number;
+  reservedCount?: number;
+  checkedInCount?: number;
+  cleaningCount?: number;
+  maintenanceCount?: number;
   busyRoomId?: number | null;
   onViewDetails?: (room: OrganisationRoom) => void;
   onStatusChange?: (room: OrganisationRoom, status: string) => void;
   onCheckout?: (room: OrganisationRoom) => void;
   onMarkClean?: (room: OrganisationRoom) => void;
+  onCreateStay?: () => void;
 };
 
 function formatStayDate(value?: string | null) {
@@ -75,26 +80,67 @@ export function OrganizationCalendarRoomsView({
   isLoading,
   occupiedCount,
   availableCount,
+  reservedCount = 0,
+  checkedInCount = 0,
+  cleaningCount = 0,
+  maintenanceCount = 0,
   busyRoomId = null,
   onViewDetails,
   onStatusChange,
   onCheckout,
   onMarkClean,
+  onCreateStay,
 }: OrganizationCalendarRoomsViewProps) {
   return (
     <div className="min-w-0 space-y-4">
       <div className={cn(org.card, "p-4 sm:p-5")}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#eef1f5] pb-4">
-          <h2 className="text-[15px] font-semibold text-[#1a1a1a]">
-            {format(selectedDate, "EEEE, d MMMM yyyy")}
-          </h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-[15px] font-semibold text-[#1a1a1a]">
+              {format(selectedDate, "EEEE, d MMMM yyyy")}
+            </h2>
+            {onCreateStay ? (
+              <Button
+                type="button"
+                size="sm"
+                className={cn(org.btnPrimary, "h-8 px-3 text-[12px]")}
+                onClick={onCreateStay}
+                disabled={rooms.length === 0}
+              >
+                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                New stay
+              </Button>
+            ) : null}
+          </div>
           <div className="flex flex-wrap gap-2 text-[12px]">
             <Badge className="rounded-md border-transparent bg-[#ecfdf3] font-medium text-[#067647]">
               {availableCount} available
             </Badge>
-            <Badge className="rounded-md border-transparent bg-[#fff4e5] font-medium text-[#b54708]">
-              {occupiedCount} occupied / reserved
-            </Badge>
+            {reservedCount > 0 ? (
+              <Badge className="rounded-md border-transparent bg-[#fff4e5] font-medium text-[#b54708]">
+                {reservedCount} reserved
+              </Badge>
+            ) : null}
+            {checkedInCount > 0 ? (
+              <Badge className="rounded-md border-transparent bg-indigo-50 font-medium text-indigo-700">
+                {checkedInCount} occupied
+              </Badge>
+            ) : null}
+            {cleaningCount > 0 ? (
+              <Badge className="rounded-md border-transparent bg-amber-50 font-medium text-amber-800">
+                {cleaningCount} cleaning
+              </Badge>
+            ) : null}
+            {maintenanceCount > 0 ? (
+              <Badge className="rounded-md border-transparent bg-stone-100 font-medium text-stone-700">
+                {maintenanceCount} unavailable
+              </Badge>
+            ) : null}
+            {reservedCount === 0 && checkedInCount === 0 && occupiedCount > 0 ? (
+              <Badge className="rounded-md border-transparent bg-[#fff4e5] font-medium text-[#b54708]">
+                {occupiedCount} occupied / reserved
+              </Badge>
+            ) : null}
             <Badge
               variant="outline"
               className="rounded-md border-[#e6eaf0] font-medium text-[#667085]"

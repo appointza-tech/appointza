@@ -282,8 +282,35 @@ namespace appointza.Models.Hospitality
         public string modify_request_note { get; set; } = "";
         public string requested_check_in { get; set; } = "";
         public string requested_check_out { get; set; } = "";
+        public string checked_in_at { get; set; } = "";
+        public string checked_in_by { get; set; } = "";
+        public string checked_out_at { get; set; } = "";
+        public string checked_out_by { get; set; } = "";
+        public string cancelled_at { get; set; } = "";
+        public string cancelled_by { get; set; } = "";
+        public string payment_method { get; set; } = "";
+        public string notes { get; set; } = "";
         /// <summary>True after checkout/cancel/no-show. Stay is kept for history and no longer occupies the room.</summary>
         public bool closed { get; set; }
+    }
+
+    public class OrganisationRoomAdminCreateStayReq
+    {
+        public long organisation_id { get; set; }
+        public long organisation_location_id { get; set; }
+        public long room_id { get; set; }
+        public string check_in { get; set; } = "";
+        public string check_out { get; set; } = "";
+        public string? check_in_time { get; set; }
+        public string? check_out_time { get; set; }
+        public int persons { get; set; } = 1;
+        public string guest_name { get; set; } = "";
+        public string guest_phone { get; set; } = "";
+        public string? guest_email { get; set; }
+        public string payment_status { get; set; } = "unpaid";
+        public string payment_method { get; set; } = "";
+        public decimal? paid_amount { get; set; }
+        public string notes { get; set; } = "";
     }
 
     public class OrganisationRoomStayActionReq
@@ -397,6 +424,10 @@ namespace appointza.Models.Hospitality
         public Dictionary<string, int> occupancy_by_day { get; set; } = new();
         public int available_count { get; set; }
         public int occupied_count { get; set; }
+        public int reserved_count { get; set; }
+        public int checked_in_count { get; set; }
+        public int cleaning_count { get; set; }
+        public int maintenance_count { get; set; }
     }
 
     public class OrganisationRoomStatusSummaryItem

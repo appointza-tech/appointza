@@ -395,4 +395,30 @@ public class RoomStayHistoryCheckoutTests
         Assert.False(RoomStayHistory.OverlapsOtherStays(
             stays, editedStay, new DateOnly(2026, 12, 6), new DateOnly(2026, 12, 7)));
     }
+
+    [Fact]
+    public void Compute_labels_weekend_night_with_fallback_when_weekend_price_is_blank()
+    {
+        var flatRoom = new OrganisationRoom
+        {
+            capacity = new RoomCapacityData { total_guests = 2 },
+            pricing = new RoomPricingData { price_per_night = 101, weekend_price = 0 },
+        };
+
+        // Sat 28 Nov 2026 -> Sun 29 Nov 2026 (1 weekend night falling back to weekday rate)
+        var quote = HospitalityBookingCalculator.Compute(
+            new DateOnly(2026, 11, 28),
+            new DateOnly(2026, 11, 29),
+            persons: 1,
+            extraBeds: 0,
+            room: flatRoom);
+
+        Assert.Equal(1, quote.nights);
+        Assert.Equal(0, quote.weekday_nights);
+        Assert.Equal(1, quote.weekend_nights);
+        Assert.Equal(101, quote.weekend_rate);
+        Assert.True(quote.weekend_rate_fallback);
+        Assert.Equal(101, quote.weekend_room_total);
+        Assert.Equal(101, quote.room_total);
+    }
 }

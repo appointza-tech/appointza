@@ -15,6 +15,7 @@ export type HospitalityBookingQuote = {
   weekend_nights?: number;
   weekday_rate?: number;
   weekend_rate?: number;
+  weekend_rate_fallback?: boolean;
   weekday_room_total?: number;
   weekend_room_total?: number;
   extra_bed_total?: number;

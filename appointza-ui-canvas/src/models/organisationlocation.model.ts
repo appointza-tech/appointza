@@ -141,6 +141,8 @@ export class OrganisationDashboardStats {
   pendingcount: number = 0;
   cancelledcount: number = 0;
   totalrevenue: number = 0;
+  booked_value: number = 0;
+  outstanding_due: number = 0;
   trend_last_7_days: OrganisationDashboardTrendPoint[] = [];
   status_breakdown: OrganisationDashboardStatusPoint[] = [];
   revenue_by_week_this_month: OrganisationDashboardRevenueWeekPoint[] = [];

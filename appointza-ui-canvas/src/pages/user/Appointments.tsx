@@ -70,6 +70,7 @@ const UserAppointments = () => {
   // Action states
   const [selectedAppointment, setSelectedAppointment] = useState<BookedAppoinmentRes | null>(null);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [showPaymentDialog, setShowPaymentDialog] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [paymentAmount, setPaymentAmount] = useState('');
@@ -128,7 +129,8 @@ const UserAppointments = () => {
 
   // Handle cancel appointment
   const handleCancelAppointment = async () => {
-    if (!selectedAppointment || !cancelReason) {
+    if (isCancelling) return;
+    if (!selectedAppointment || !cancelReason.trim()) {
       toast({
         title: "Validation Error",
         description: "Please provide a reason for cancellation",
@@ -148,21 +150,21 @@ const UserAppointments = () => {
       }
     }
 
+    setIsCancelling(true);
     try {
       const req = new UpdateStatusReq();
       req.appoinmentid = selectedAppointment.id;
       req.statuscode = 'CANCELLED';
-      
+
       await appointmentService.UpdateStatus(req);
-      
-      // Refresh the appointments list
-      await refetchAppointments();
-      
-      // Close the dialog
+
+      // Close dialog promptly, then refresh list
       setShowCancelDialog(false);
       setSelectedAppointment(null);
       setCancelReason('');
-      
+
+      await refetchAppointments();
+
       toast({
         title: "Success",
         description: "Appointment cancelled successfully",
@@ -175,6 +177,8 @@ const UserAppointments = () => {
         description: "Failed to cancel appointment",
         variant: "destructive"
       });
+    } finally {
+      setIsCancelling(false);
     }
   };
 
@@ -702,7 +706,12 @@ const UserAppointments = () => {
         </Dialog>
 
         {/* Cancel Appointment Dialog */}
-        <Dialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+        <Dialog
+          open={showCancelDialog}
+          onOpenChange={(open) => {
+            if (!open && !isCancelling) setShowCancelDialog(false);
+          }}
+        >
           <DialogContent className="max-w-[95vw] sm:max-w-md rounded-3xl border-gray-200">
             <DialogHeader>
               <DialogTitle className="text-lg sm:text-xl font-semibold">Cancel appointment</DialogTitle>
@@ -749,6 +758,7 @@ const UserAppointments = () => {
                 <div className="flex flex-col sm:flex-row gap-2 pt-1">
                   <Button
                     onClick={() => setShowCancelDialog(false)}
+                    disabled={isCancelling}
                     variant="outline"
                     className="flex-1 h-11 rounded-2xl border-gray-200"
                   >
@@ -756,10 +766,10 @@ const UserAppointments = () => {
                   </Button>
                   <Button
                     onClick={handleCancelAppointment}
-                    disabled={!cancelReason.trim()}
+                    disabled={isCancelling || !cancelReason.trim()}
                     className="flex-1 h-11 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-semibold"
                   >
-                    Cancel appointment
+                    {isCancelling ? "Cancelling…" : "Cancel appointment"}
                   </Button>
                 </div>
               </div>

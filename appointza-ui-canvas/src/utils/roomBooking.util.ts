@@ -1,5 +1,6 @@
 import type { OrganisationRoom, RoomStayRecord } from "@/models/hospitality.model";
 import { statusLabel } from "@/models/hospitality.model";
+import { formatRoomStayStatus } from "@/utils/appointzaFormatters";
 
 const INACTIVE_BOOKING_STATUSES = new Set(["available", "maintenance", "blocked"]);
 
@@ -127,6 +128,10 @@ export function roomIsPaid(room: OrganisationRoom): boolean {
 }
 
 export function roomPaymentSummary(room: OrganisationRoom): string {
+  const stayStatus = (resolveRoomStay(room)?.status || room.status || "").trim().toLowerCase();
+  if (stayStatus === "cancelled" || stayStatus === "no_show") {
+    return formatRoomStayStatus(stayStatus);
+  }
   const total = room.payment?.total ?? 0;
   const paid = room.payment?.paid ?? 0;
   const balance = room.payment?.balance ?? Math.max(0, total - paid);
@@ -136,7 +141,9 @@ export function roomPaymentSummary(room: OrganisationRoom): string {
 }
 
 export function roomStatusDisplay(room: OrganisationRoom): string {
-  return statusLabel(room.status);
+  const active = resolveRoomStay(room);
+  const raw = active ? (active.status || room.status) : room.status;
+  return formatRoomStayStatus(raw, active?.closed);
 }
 
 export function isOccupyingStayRecord(stay: RoomStayRecord | null | undefined): boolean {
@@ -181,6 +188,74 @@ export function resolveRoomStay(room: OrganisationRoom | null | undefined): Room
     if (exact) return exact;
   }
   return stays.find((s) => !s.closed) ?? stays[stays.length - 1] ?? null;
+}
+
+/** Strict current/upcoming stay for room master preview — never returns cancelled, no-show, or checked-out stays. */
+export function resolveActiveCurrentOrUpcomingStay(
+  room: OrganisationRoom | null | undefined,
+): RoomStayRecord | null {
+  if (!room) return null;
+  const occupying = collectStays(room)
+    .filter((s) => isOccupyingStayRecord(s))
+    .sort((a, b) => (a.check_in || "").localeCompare(b.check_in || ""));
+  if (occupying.length === 0) return null;
+
+  const bookingId = (room.booking?.booking_id || "").trim().toLowerCase();
+  if (bookingId) {
+    const exact = occupying.find((s) => (s.booking_id || "").trim().toLowerCase() === bookingId);
+    if (exact) return exact;
+  }
+  return occupying[0] ?? null;
+}
+
+export type RoomValidationResult = {
+  isValid: boolean;
+  errors: {
+    room_number?: string;
+    capacity?: string;
+    price_per_night?: string;
+    weekend_price?: string;
+  };
+};
+
+export function validateOrganisationRoomDraft(
+  draft: OrganisationRoom,
+  existingRooms: OrganisationRoom[] = [],
+): RoomValidationResult {
+  const errors: RoomValidationResult["errors"] = {};
+  const roomNumber = (draft.room_number || "").trim();
+  if (!roomNumber) {
+    errors.room_number = "Room number is required.";
+  } else {
+    const dup = existingRooms.some(
+      (r) =>
+        r.id !== draft.id &&
+        (draft.organisation_location_id <= 0 ||
+          r.organisation_location_id === draft.organisation_location_id) &&
+        (r.room_number || "").trim().toLowerCase() === roomNumber.toLowerCase(),
+    );
+    if (dup) {
+      errors.room_number = `Room ${roomNumber} already exists at this location.`;
+    }
+  }
+
+  const adults = Number(draft.capacity?.adults_allowed ?? 0);
+  const totalGuests = Number(draft.capacity?.total_guests ?? 0);
+  if (adults < 1 || totalGuests < 1) {
+    errors.capacity = "Room must allow at least 1 adult and 1 total guest.";
+  }
+
+  const weekdayPrice = Number(draft.pricing?.price_per_night ?? 0);
+  if (!Number.isFinite(weekdayPrice) || weekdayPrice < 1) {
+    errors.price_per_night = "Weekday price must be at least ₹1.";
+  }
+
+  const weekendPrice = Number(draft.pricing?.weekend_price ?? 0);
+  if (!Number.isFinite(weekendPrice) || weekendPrice < 0 || (weekendPrice > 0 && weekendPrice < 1)) {
+    errors.weekend_price = "Weekend price must be ₹0 (use weekday rate) or at least ₹1.";
+  }
+
+  return { isValid: Object.keys(errors).length === 0, errors };
 }
 
 export function resolveRoomBookingId(room: OrganisationRoom | null | undefined): string {

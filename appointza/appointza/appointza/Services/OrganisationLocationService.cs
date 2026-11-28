@@ -707,10 +707,16 @@ WITH appointment_counts AS (
       AND (@date_from::date IS NULL OR DATE(appoinmentdate) >= @date_from::date)
       AND (@date_to::date IS NULL OR DATE(appoinmentdate) <= @date_to::date)
 ),
--- Appointment revenue = listed service prices on COMPLETED bookings.
--- Accept common key casings (serviceprice / ServicePrice / prize / offerprize).
-appointment_revenue AS (
-    SELECT COALESCE(SUM(item.service_price), 0) AS total_revenue
+-- Appointment collected revenue = paid appointments (`ispaid = true` or `COMPLETED` with payment recorded).
+-- Appointment booked value = listed service prices on all non-cancelled/non-no-show appointments.
+appointment_financials AS (
+    SELECT
+        COALESCE(SUM(CASE
+            WHEN COALESCE(a.ispaid, FALSE) = TRUE OR UPPER(COALESCE(a.statuscode, '')) IN ('COMPLETED', 'COMPLETE', 'DONE')
+            THEN item.service_price
+            ELSE 0
+        END), 0) AS collected_revenue,
+        COALESCE(SUM(item.service_price), 0) AS booked_value
     FROM appoinment a
     CROSS JOIN LATERAL (
         SELECT COALESCE(
@@ -730,20 +736,23 @@ appointment_revenue AS (
         ) el
     ) item
     WHERE a.organisationlocationid = @orglocid
-      AND UPPER(COALESCE(a.statuscode, '')) IN ('COMPLETED', 'COMPLETE', 'DONE')
+      AND UPPER(COALESCE(a.statuscode, '')) NOT IN ('CANCELLED', 'NO_SHOW')
       AND (@date_from::date IS NULL OR DATE(a.appoinmentdate) >= @date_from::date)
       AND (@date_to::date IS NULL OR DATE(a.appoinmentdate) <= @date_to::date)
 ),
--- Room revenue = stay payment total (paid + due) for non-cancelled stays.
-room_revenue AS (
-    SELECT COALESCE(SUM(
-        COALESCE(
-            NULLIF(s.stay->'payment'->>'total', '')::numeric,
-            COALESCE(NULLIF(s.stay->'payment'->>'paid', '')::numeric, 0)
-              + COALESCE(NULLIF(s.stay->'payment'->>'balance', '')::numeric, 0),
-            0
-        )
-    ), 0) AS total_revenue
+-- Room financials:
+-- collected_revenue = actual paid amount only; booked_value = total stay amount; outstanding_due = unpaid balance.
+room_financials AS (
+    SELECT
+        COALESCE(SUM(COALESCE(NULLIF(s.stay->'payment'->>'paid', '')::numeric, 0)), 0) AS collected_revenue,
+        COALESCE(SUM(
+            COALESCE(
+                NULLIF(s.stay->'payment'->>'total', '')::numeric,
+                COALESCE(NULLIF(s.stay->'payment'->>'paid', '')::numeric, 0)
+                  + COALESCE(NULLIF(s.stay->'payment'->>'balance', '')::numeric, 0),
+                0
+            )
+        ), 0) AS booked_value
     FROM organisation_rooms r
     CROSS JOIN LATERAL (
         SELECT jsonb_array_elements(
@@ -770,8 +779,11 @@ room_revenue AS (
       AND (@date_to::date IS NULL OR COALESCE(NULLIF(s.stay->>'check_in', '')::date, CURRENT_DATE) <= @date_to::date)
 ),
 revenue_total AS (
-    SELECT COALESCE((SELECT total_revenue FROM appointment_revenue), 0)
-         + COALESCE((SELECT total_revenue FROM room_revenue), 0) AS total_revenue
+    SELECT
+        COALESCE((SELECT collected_revenue FROM appointment_financials), 0)
+          + COALESCE((SELECT collected_revenue FROM room_financials), 0) AS total_revenue,
+        COALESCE((SELECT booked_value FROM appointment_financials), 0)
+          + COALESCE((SELECT booked_value FROM room_financials), 0) AS booked_value
 ),
 trend AS (
     SELECT
@@ -818,7 +830,8 @@ revenue_weeks AS (
         ) el
     ) item
     WHERE a.organisationlocationid = @orglocid
-      AND UPPER(COALESCE(a.statuscode, '')) IN ('COMPLETED', 'COMPLETE', 'DONE')
+      AND UPPER(COALESCE(a.statuscode, '')) NOT IN ('CANCELLED', 'NO_SHOW')
+      AND (COALESCE(a.ispaid, FALSE) = TRUE OR UPPER(COALESCE(a.statuscode, '')) IN ('COMPLETED', 'COMPLETE', 'DONE'))
       AND (
             (@date_from::date IS NOT NULL AND @date_to::date IS NOT NULL
                 AND DATE(a.appoinmentdate) >= @date_from::date
@@ -835,6 +848,8 @@ SELECT
     ac.pending_count,
     ac.cancelled_count,
     rt.total_revenue,
+    rt.booked_value,
+    GREATEST(0, rt.booked_value - rt.total_revenue) AS outstanding_due,
     (
         SELECT COALESCE(json_agg(
             json_build_object(
@@ -893,6 +908,12 @@ CROSS JOIN revenue_total rt";
                     result.totalrevenue = reader.IsDBNull(reader.GetOrdinal("total_revenue"))
                         ? 0
                         : reader.GetDecimal(reader.GetOrdinal("total_revenue"));
+                    result.booked_value = reader.IsDBNull(reader.GetOrdinal("booked_value"))
+                        ? 0
+                        : reader.GetDecimal(reader.GetOrdinal("booked_value"));
+                    result.outstanding_due = reader.IsDBNull(reader.GetOrdinal("outstanding_due"))
+                        ? 0
+                        : reader.GetDecimal(reader.GetOrdinal("outstanding_due"));
 
                     if (!reader.IsDBNull(reader.GetOrdinal("trend_json")))
                     {

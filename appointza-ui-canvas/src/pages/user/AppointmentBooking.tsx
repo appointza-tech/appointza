@@ -153,6 +153,8 @@ const AppointmentBooking = () => {
   const [isLoadingLeaveRequests, setIsLoadingLeaveRequests] = useState(false);
   const [bookingWindowDays, setBookingWindowDays] = useState<number>(5); // Default to 5 days if not loaded
   const [rescheduleServiceIdsFromApi, setRescheduleServiceIdsFromApi] = useState<number[]>([]);
+  const [showBookingReview, setShowBookingReview] = useState(false);
+  const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
   const [confirmedBooking, setConfirmedBooking] = useState<{
     reference: string;
     isReschedule: boolean;
@@ -195,7 +197,7 @@ const AppointmentBooking = () => {
     if ((searchParams.get("serviceIds") || searchParams.get("serviceId") || "").trim()) return;
     let cancelled = false;
     void (async () => {
-      try {
+    try {
         const req = new AppoinmentSelectReq();
         req.userid = user.id;
         const rows = await appointmentService.SelectBookedAppoinment(req);
@@ -232,7 +234,7 @@ const AppointmentBooking = () => {
     }));
 
     setHolidayDates(holidays);
-    console.log('🔄 Converted leave requests to holidays:', holidays);
+    console.log('ðŸ”„ Converted leave requests to holidays:', holidays);
   }, [hasLeaveRequests, leaveRequests]);
 
   // Initialize holiday dates - only use actual leave requests from database
@@ -406,20 +408,20 @@ const AppointmentBooking = () => {
       }
 
       if (locRes && locRes.length > 0) {
-        console.log('🔍 Location data loaded:', locRes[0]);
-        console.log('🔍 isPaymentRequired value:', locRes[0].isPaymentRequired);
-        console.log('🔍 isPaymentRequired type:', typeof locRes[0].isPaymentRequired);
+        console.log('ðŸ” Location data loaded:', locRes[0]);
+        console.log('ðŸ” isPaymentRequired value:', locRes[0].isPaymentRequired);
+        console.log('ðŸ” isPaymentRequired type:', typeof locRes[0].isPaymentRequired);
         setLocationDetails(locRes[0]);
         const paymentRequired = locRes[0].isPaymentRequired === true || locRes[0].isPaymentRequired === 'true';
         setIsPaymentRequired(paymentRequired);
-        console.log('💰 Payment required (final):', paymentRequired);
+        console.log('ðŸ’° Payment required (final):', paymentRequired);
         // Unblock the booking UI as soon as org/location are ready; credentials can finish after.
         setIsLoading(false);
 
         // Check if payment gateway credentials exist and are active for the organization
         // If no records OR is_active = false, make it free booking
         if (paymentRequired && parseInt(organisationId || '0') > 0) {
-          try {
+    try {
             const credentialsResponse = await fetch(`${environment.baseurl}/api/PaymentGatewayCredentials/Select`, {
               method: 'POST',
               headers: {
@@ -444,7 +446,7 @@ const AppointmentBooking = () => {
                 credentials.some((cred: any) => cred.is_active === true && cred.gateway_name === 'razorpay');
               
               setHasPaymentCredentials(hasActiveCredentials);
-              console.log('💳 Payment credentials check:', {
+              console.log('ðŸ’³ Payment credentials check:', {
                 found: credentials.length,
                 hasActive: hasActiveCredentials,
                 credentials: credentials
@@ -452,18 +454,18 @@ const AppointmentBooking = () => {
               
               // If no active credentials, treat as free booking
               if (!hasActiveCredentials) {
-                console.log('💰 No active payment credentials found - booking will be free');
+                console.log('ðŸ’° No active payment credentials found - booking will be free');
               }
             } else {
               // API error - treat as free booking
               setHasPaymentCredentials(false);
-              console.log('💰 Payment credentials API error - booking will be free');
+              console.log('ðŸ’° Payment credentials API error - booking will be free');
             }
           } catch (error) {
             console.error('Error checking payment credentials:', error);
             // Error checking credentials - treat as free booking for safety
             setHasPaymentCredentials(false);
-            console.log('💰 Error checking credentials - booking will be free');
+            console.log('ðŸ’° Error checking credentials - booking will be free');
           }
         } else {
           // Payment not required - free booking
@@ -496,7 +498,7 @@ const AppointmentBooking = () => {
       if (response) {
         // Filter only active services
         const activeServices = response.filter(service => service.isactive);
-        console.log('📦 Services loaded:', {
+        console.log('ðŸ“¦ Services loaded:', {
           total: response.length,
           active: activeServices.length,
           services: activeServices.map(s => ({
@@ -537,14 +539,14 @@ const AppointmentBooking = () => {
 
       const response = await organisationServiceTimingService.getLeaveRequests(req);
       
-      console.log('🔍 Leave requests response:', response);
-      console.log('🔍 Leave requests length:', response?.length);
+      console.log('ðŸ” Leave requests response:', response);
+      console.log('ðŸ” Leave requests length:', response?.length);
       
       if (response && response.length > 0) {
         setLeaveRequests(response);
         setHasLeaveRequests(true);
         
-        console.log('✅ Leave requests loaded:', {
+        console.log('âœ… Leave requests loaded:', {
           count: response.length,
           requests: response.map(leave => ({
             date: leave.appointmentdate,
@@ -554,12 +556,12 @@ const AppointmentBooking = () => {
           }))
         });
       } else {
-        console.log('ℹ️ No leave requests found');
+        console.log('â„¹ï¸ No leave requests found');
         setLeaveRequests([]);
         setHasLeaveRequests(false);
       }
     } catch (error) {
-      console.error('❌ Error loading leave requests:', error);
+      console.error('âŒ Error loading leave requests:', error);
       // Don't show error toast for leave requests as it's not critical
     } finally {
       setIsLoadingLeaveRequests(false);
@@ -622,7 +624,7 @@ const AppointmentBooking = () => {
         setTimeSlots(response);
       }
     } catch (error) {
-      console.error('❌ Error loading time slots:', error);
+      console.error('âŒ Error loading time slots:', error);
       toast({
         title: "Error",
         description: "Failed to load time slots",
@@ -757,14 +759,45 @@ const AppointmentBooking = () => {
   // Format time from API TimeSpan (.NET may serialize as "23:15:00" or "1.00:00:00" after midnight)
   const formatTime = (timeString: string) => {
     const ms = parseDotNetTimeSpanToMilliseconds(timeString);
-    if (ms == null || !Number.isFinite(ms)) return "—";
+    if (ms == null || !Number.isFinite(ms)) return "â€”";
     const d = new Date(new Date(1970, 0, 1).getTime() + ms);
-    if (isNaN(d.getTime())) return "—";
+    if (isNaN(d.getTime())) return "â€”";
     return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
 
-  // Handle booking
+  const handleOpenBookingReview = () => {
+    if (!isAuthenticated) {
+      toast({
+        title: "Login Required",
+        description: "Please log in before booking an appointment. You will be redirected to the login page.",
+        variant: "destructive"
+      });
+      redirectToLogin(getCurrentAppPath(), navigate);
+      return;
+    }
+    if (isHoliday(selectedDate)) {
+      const holidayInfo = getHolidayInfo(selectedDate);
+      toast({
+        title: "Holiday Selected",
+        description: `${holidayInfo?.reason || "Selected day"} - Please select a different date`,
+        variant: "destructive",
+      });
+      return;
+    }
+    if (selectedServices.length === 0 || !selectedTimeSlot.fromtime) {
+      toast({
+        title: "Selection required",
+        description: "Choose service(s) and a time slot first.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setShowBookingReview(true);
+  };
+
+  // Handle booking (guarded against double submission)
   const handleBooking = async () => {
+    if (isSubmittingBooking) return;
     if (!isAuthenticated) {
       toast({
         title: "Login Required",
@@ -856,13 +889,14 @@ const AppointmentBooking = () => {
     appointment.fromtime = selectedTimeSlot.fromtime;
     appointment.attributes.servicelist = selectedServices;
 
+    setIsSubmittingBooking(true);
     try {
       // Try to book first - this will validate slot availability
       // If payment is required, it will return "PAYMENT_REQUIRED"
       // If slot is not available, it will return an error message
       const validationResponse = await organisationServiceTimingService.Bookappoinment(appointment);
       
-      console.log('📋 Booking validation response:', validationResponse);
+      console.log('ðŸ“‹ Booking validation response:', validationResponse);
       
       // Check if payment is required and credentials exist
       const totalAmount = calculateTotalAmount();
@@ -872,13 +906,13 @@ const AppointmentBooking = () => {
         // API says payment is required - check if we have active credentials
         if (hasPaymentCredentials && totalAmount > 0) {
           // We have credentials - proceed with payment flow
-          console.log('💳 Payment required and credentials available - initiating payment');
+          console.log('ðŸ’³ Payment required and credentials available - initiating payment');
           setPendingAppointment(appointment);
           handlePaymentFlow(appointment);
         } else {
           // No active credentials - treat as free booking
           // Set ispaid = true to bypass payment requirement in backend
-          console.log('💰 Payment required but no active credentials - booking as free');
+          console.log('ðŸ’° Payment required but no active credentials - booking as free');
           appointment.ispaid = true; // Mark as paid to allow free booking
           const freeBookingResponse = await organisationServiceTimingService.Bookappoinment(appointment);
           
@@ -895,7 +929,7 @@ const AppointmentBooking = () => {
               isReschedule: rescheduleAppointmentId > 0,
               statusLabel: "Pending",
               dateLabel: formatAppointzaDate(selectedDate) || format(selectedDate, "dd MMM yyyy"),
-              timeLabel: `${formatTime(selectedTimeSlot.fromtime)} – ${formatTime(selectedTimeSlot.totime)}`,
+              timeLabel: `${formatTime(selectedTimeSlot.fromtime)} â€“ ${formatTime(selectedTimeSlot.totime)}`,
               servicesLabel: selectedServices.map((s) => s.servicename).join(", "),
               total: totalAmount,
             };
@@ -907,9 +941,9 @@ const AppointmentBooking = () => {
                 ? "Appointment Rescheduled"
                 : "Appointment Request Submitted",
               description: rescheduleAppointmentId
-                ? `Rescheduled to ${bookedSummary.dateLabel} · ${bookedSummary.timeLabel}${ref ? ` (${ref})` : ""}.`
+                ? `Rescheduled to ${bookedSummary.dateLabel} Â· ${bookedSummary.timeLabel}${ref ? ` (${ref})` : ""}.`
                 : ref
-                  ? `Reference ${ref} · Status: Pending confirmation.`
+                  ? `Reference ${ref} Â· Status: Pending confirmation.`
                   : "Status: Pending confirmation.",
             });
           } else {
@@ -934,21 +968,22 @@ const AppointmentBooking = () => {
           isReschedule: rescheduleAppointmentId > 0,
           statusLabel: "Pending",
           dateLabel: formatAppointzaDate(selectedDate) || format(selectedDate, "dd MMM yyyy"),
-          timeLabel: `${formatTime(selectedTimeSlot.fromtime)} – ${formatTime(selectedTimeSlot.totime)}`,
+          timeLabel: `${formatTime(selectedTimeSlot.fromtime)} â€“ ${formatTime(selectedTimeSlot.totime)}`,
           servicesLabel: selectedServices.map((s) => s.servicename).join(", "),
           total: totalAmount,
         };
         setSelectedServices([]);
         setSelectedTimeSlot(new AppoinmentFinal());
+        setShowBookingReview(false);
         setConfirmedBooking(bookedSummary);
         toast({
           title: rescheduleAppointmentId
             ? "Appointment Rescheduled"
             : "Appointment Request Submitted",
           description: rescheduleAppointmentId
-            ? `Rescheduled to ${bookedSummary.dateLabel} · ${bookedSummary.timeLabel}${ref ? ` (${ref})` : ""}.`
+            ? `Rescheduled to ${bookedSummary.dateLabel} Â· ${bookedSummary.timeLabel}${ref ? ` (${ref})` : ""}.`
             : ref
-              ? `Reference ${ref} · Status: Pending confirmation.`
+              ? `Reference ${ref} Â· Status: Pending confirmation.`
               : "Status: Pending confirmation.",
         });
       } else {
@@ -966,6 +1001,8 @@ const AppointmentBooking = () => {
         description: error.message || "There was an error checking slot availability. Please try again.",
         variant: "destructive"
       });
+    } finally {
+      setIsSubmittingBooking(false);
     }
   };
 
@@ -1063,7 +1100,7 @@ const AppointmentBooking = () => {
         return;
       }
 
-      console.log('💰 Creating payment order:', {
+      console.log('ðŸ’° Creating payment order:', {
         organizationid: orgId,
         organisationlocationid: locId,
         userid: user.id,
@@ -1192,7 +1229,7 @@ const AppointmentBooking = () => {
 
         if (bookedAppointment && bookedAppointment.id > 0) {
           // Verify payment with appointment ID
-          try {
+    try {
             const verifyReq: VerifyPaymentReq = {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
@@ -1208,7 +1245,7 @@ const AppointmentBooking = () => {
               toast({
                 title: "Payment Successful!",
                 description: finalRef
-                  ? `Reference ${finalRef} · Payment received (Pending confirmation).`
+                  ? `Reference ${finalRef} Â· Payment received (Pending confirmation).`
                   : "Your appointment has been booked and payment is received.",
               });
             } else {
@@ -1230,7 +1267,7 @@ const AppointmentBooking = () => {
           toast({
             title: "Payment Successful!",
             description: finalRef
-              ? `Reference ${finalRef} · Payment verification will be processed.`
+              ? `Reference ${finalRef} Â· Payment verification will be processed.`
               : "Your appointment has been booked. Payment verification will be processed.",
           });
         }
@@ -1241,7 +1278,7 @@ const AppointmentBooking = () => {
           isReschedule: rescheduleAppointmentId > 0,
           statusLabel: "Pending",
           dateLabel: formatAppointzaDate(selectedDate) || format(selectedDate, "dd MMM yyyy"),
-          timeLabel: `${formatTime(selectedTimeSlot.fromtime)} – ${formatTime(selectedTimeSlot.totime)}`,
+          timeLabel: `${formatTime(selectedTimeSlot.fromtime)} â€“ ${formatTime(selectedTimeSlot.totime)}`,
           servicesLabel: selectedServices.map((s) => s.servicename).join(", "),
           total: totalPaid,
         });
@@ -1298,7 +1335,7 @@ const AppointmentBooking = () => {
   // Keyboard navigation for carousel
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      try {
+    try {
         const images = locationDetails?.images || 
                       locationDetails?.attributes?.images || 
                       (locationDetails as any)?.images || 
@@ -1351,7 +1388,7 @@ const AppointmentBooking = () => {
           </div>
           <div className="flex items-center gap-2 text-sm text-stone-500">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Loading appointment booking…
+            Loading appointment bookingâ€¦
           </div>
         </div>
       </UserLayout>
@@ -1413,7 +1450,7 @@ const AppointmentBooking = () => {
           </div>
         )}
 
-        {/* Header — org & location */}
+        {/* Header â€” org & location */}
         <div className="border-b border-gray-100 py-4 sm:py-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4 min-w-0">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-orange-500 to-pink-500 text-lg font-bold text-white">
@@ -1464,7 +1501,7 @@ const AppointmentBooking = () => {
 
         {/* Location Images Carousel */}
         {(() => {
-          try {
+    try {
             const images =
               locationDetails?.images ||
               locationDetails?.attributes?.images ||
@@ -1561,13 +1598,13 @@ const AppointmentBooking = () => {
             <span className="font-semibold">
               Rescheduling Appointment APT-{rescheduleAppointmentId}
             </span>{" "}
-            — Your previous services are pre-selected below. Pick a new date &amp; time slot; status will remain{" "}
+            â€” Your previous services are pre-selected below. Pick a new date &amp; time slot; status will remain{" "}
             <span className="font-medium">Pending</span> until confirmed by the provider.
           </div>
         ) : null}
 
         <div className="grid md:grid-cols-5 gap-6 py-6 md:gap-6 items-start">
-          {/* Left: services — scroll list only on md+ */}
+          {/* Left: services â€” scroll list only on md+ */}
           <div className="md:col-span-3 flex flex-col gap-6 min-h-0 min-w-0">
             <h2 className="text-xl font-semibold mb-0 shrink-0">Available Services</h2>
 
@@ -1587,7 +1624,7 @@ const AppointmentBooking = () => {
                 </div>
                 {selectedTimeSlot.fromtime ? (
                   <div className="text-sm text-blue-800 bg-blue-50 border border-blue-100 rounded-md px-3 py-2">
-                    {formatTime(selectedTimeSlot.fromtime)} — {formatTime(selectedTimeSlot.totime)}
+                    {formatTime(selectedTimeSlot.fromtime)} â€” {formatTime(selectedTimeSlot.totime)}
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">
@@ -1661,10 +1698,10 @@ const AppointmentBooking = () => {
                                   isSelected ? "text-green-600" : "text-gray-900"
                                 )}
                               >
-                                ₹{displayPrice}
+                                â‚¹{displayPrice}
                               </span>
                               <span className="text-sm text-gray-500 line-through tabular-nums">
-                                ₹{calculatedPrice}
+                                â‚¹{calculatedPrice}
                               </span>
                             </div>
                           ) : (
@@ -1674,7 +1711,7 @@ const AppointmentBooking = () => {
                                 isSelected ? "text-green-600" : "text-gray-900"
                               )}
                             >
-                              ₹{displayPrice}
+                              â‚¹{displayPrice}
                               {service.is_price_different ? (
                                 <span className="text-xs font-normal text-gray-500">
                                   {" "}
@@ -1698,7 +1735,7 @@ const AppointmentBooking = () => {
             </div>
           </div>
 
-          {/* Right: date, slots, pricing, confirm — time grid scrolls independently */}
+          {/* Right: date, slots, pricing, confirm â€” time grid scrolls independently */}
           <div className="md:col-span-2 space-y-6 min-h-0 min-w-0">
             <div className="bg-white border border-gray-200 rounded-3xl p-6 shadow-sm">
               <h3 className="font-semibold flex items-center gap-2 mb-4">
@@ -1768,7 +1805,7 @@ const AppointmentBooking = () => {
                       const checkDate = new Date(date);
                       checkDate.setHours(0, 0, 0, 0);
 
-                      console.log("🗓️ Checking date:", {
+                      console.log("ðŸ—“ï¸ Checking date:", {
                         date: date.toDateString(),
                         checkDate: checkDate.toDateString(),
                         today: today.toDateString(),
@@ -1777,7 +1814,7 @@ const AppointmentBooking = () => {
                       });
 
                       if (checkDate < today) {
-                        console.log("🚫 Disabling past date:", date.toDateString());
+                        console.log("ðŸš« Disabling past date:", date.toDateString());
                         return true;
                       }
 
@@ -1786,7 +1823,7 @@ const AppointmentBooking = () => {
                         maxBookingDate.setDate(today.getDate() + bookingWindowDays);
                         maxBookingDate.setHours(23, 59, 59, 999);
 
-                        console.log("📅 Booking window check:", {
+                        console.log("ðŸ“… Booking window check:", {
                           today: today.toDateString(),
                           checkDate: checkDate.toDateString(),
                           bookingWindowDays,
@@ -1799,7 +1836,7 @@ const AppointmentBooking = () => {
 
                         if (checkDate > maxBookingDate) {
                           console.log(
-                            "🚫 Disabling date beyond booking window:",
+                            "ðŸš« Disabling date beyond booking window:",
                             date.toDateString(),
                             "Max allowed:",
                             maxBookingDate.toDateString()
@@ -1809,11 +1846,11 @@ const AppointmentBooking = () => {
                       }
 
                       if (isHoliday(date)) {
-                        console.log("🚫 Disabling holiday date:", date.toDateString());
+                        console.log("ðŸš« Disabling holiday date:", date.toDateString());
                         return true;
                       }
 
-                      console.log("✅ Date is available:", date.toDateString());
+                      console.log("âœ… Date is available:", date.toDateString());
                       return false;
                     }}
                     initialFocus
@@ -1881,28 +1918,109 @@ const AppointmentBooking = () => {
               {selectedServices.length === 0
                 ? "Select service(s) to calculate total"
                 : calculateTotalAmount() > 0
-                  ? `Total Amount: ₹${calculateTotalAmount().toLocaleString("en-IN")}`
+                  ? `Total Amount: â‚¹${calculateTotalAmount().toLocaleString("en-IN")}`
                   : "Appointment is free"}
             </div>
 
             <Button
-              onClick={handleBooking}
-              disabled={!isAuthenticated || selectedServices.length === 0 || !selectedTimeSlot.fromtime}
+              onClick={handleOpenBookingReview}
+              disabled={!isAuthenticated || selectedServices.length === 0 || !selectedTimeSlot.fromtime || isSubmittingBooking}
               className="w-full rounded-3xl py-5 h-auto text-lg font-semibold bg-gradient-to-r from-orange-500 to-pink-500 text-white shadow-md hover:shadow-lg transition border-0 hover:opacity-95 flex items-center justify-center gap-2"
             >
               <CalendarCheck className="h-5 w-5 shrink-0" />
               {!isAuthenticated
                 ? "Login to Book Appointment"
                 : isPaymentRequired && hasPaymentCredentials && calculateTotalAmount() > 0
-                  ? `${rescheduleAppointmentId > 0 ? "Pay & Reschedule" : "Pay & Book"} ₹${calculateTotalAmount().toLocaleString("en-IN")}`
+                  ? `${rescheduleAppointmentId > 0 ? "Pay & Reschedule" : "Pay & Book"} â‚¹${calculateTotalAmount().toLocaleString("en-IN")}`
                   : calculateTotalAmount() > 0
-                    ? `${rescheduleAppointmentId > 0 ? "Confirm Reschedule" : "Confirm"} · ₹${calculateTotalAmount().toLocaleString("en-IN")}`
+                    ? `${rescheduleAppointmentId > 0 ? "Confirm Reschedule" : "Confirm"} Â· â‚¹${calculateTotalAmount().toLocaleString("en-IN")}`
                     : rescheduleAppointmentId > 0
                       ? "Confirm Reschedule"
                       : "Confirm Booking"}
             </Button>
           </div>
         </div>
+
+        <Dialog
+          open={showBookingReview}
+          onOpenChange={(open) => {
+            if (!open && !isSubmittingBooking) setShowBookingReview(false);
+          }}
+        >
+          <DialogContent className="max-w-md rounded-3xl">
+            <DialogHeader>
+              <DialogTitle className="text-lg text-zinc-900">
+                {rescheduleAppointmentId > 0 ? "Review reschedule summary" : "Review appointment summary"}
+              </DialogTitle>
+              <DialogDescription>
+                Check your date, time, services, and total before confirming.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-sm">
+              {organisationDetails?.name ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-zinc-500">Provider</span>
+                  <span className="font-medium text-zinc-900">{organisationDetails.name}</span>
+                </div>
+              ) : null}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500">Date &amp; Time</span>
+                <span className="text-right font-medium text-zinc-800">
+                  {formatAppointzaDate(selectedDate)} Â· {formatTime(selectedTimeSlot.fromtime)} â€“ {formatTime(selectedTimeSlot.totime)}
+                </span>
+              </div>
+              <div className="space-y-1 border-t border-zinc-200 pt-2">
+                <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Selected services</span>
+                {selectedServices.map((svc) => (
+                  <div key={svc.id} className="flex items-center justify-between text-zinc-800">
+                    <span>{svc.servicename}</span>
+                    <span className="font-medium">â‚¹{Number(svc.serviceprice || 0).toLocaleString("en-IN")}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-2 font-semibold text-zinc-900">
+                <span>Total</span>
+                <span>
+                  {calculateTotalAmount() > 0
+                    ? `â‚¹${calculateTotalAmount().toLocaleString("en-IN")}`
+                    : "Free"}
+                </span>
+              </div>
+              <p className="text-xs text-zinc-500">
+                Free rescheduling or cancellation is subject to the property policy (typically 24h before appointment).
+              </p>
+            </div>
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isSubmittingBooking}
+                onClick={() => setShowBookingReview(false)}
+              >
+                Go back
+              </Button>
+              <Button
+                type="button"
+                disabled={isSubmittingBooking}
+                onClick={() => {
+                  setShowBookingReview(false);
+                  void handleBooking();
+                }}
+              >
+                {isSubmittingBooking ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Bookingâ€¦
+                  </>
+                ) : rescheduleAppointmentId > 0 ? (
+                  "Confirm & Reschedule"
+                ) : (
+                  "Confirm & Book"
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <Dialog
           open={!!confirmedBooking}
@@ -1940,7 +2058,7 @@ const AppointmentBooking = () => {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-zinc-500">Date &amp; Time</span>
                   <span className="text-right font-medium text-zinc-800">
-                    {confirmedBooking.dateLabel} · {confirmedBooking.timeLabel}
+                    {confirmedBooking.dateLabel} Â· {confirmedBooking.timeLabel}
                   </span>
                 </div>
                 {confirmedBooking.servicesLabel ? (
@@ -1955,7 +2073,7 @@ const AppointmentBooking = () => {
                   <span className="text-zinc-500">Total</span>
                   <span className="font-semibold text-zinc-900">
                     {confirmedBooking.total > 0
-                      ? `₹${confirmedBooking.total.toLocaleString("en-IN")}`
+                      ? `â‚¹${confirmedBooking.total.toLocaleString("en-IN")}`
                       : "Free"}
                   </span>
                 </div>
