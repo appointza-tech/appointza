@@ -13,6 +13,7 @@ import { getApiErrorMessage } from "@/utils/apiError.util";
 import {
   isCancelAction,
   isConfirmAction,
+  isRaiseTicketAction,
   normalizeAssistantResponse,
 } from "@/utils/assistantActions.util";
 
@@ -27,10 +28,10 @@ type TicketDraft = {
 };
 
 const DEFAULT_SUGGESTIONS = [
+  "How do I connect WhatsApp?",
+  "How do I set business hours?",
   "Available rooms tomorrow",
-  "Create room 101",
   "Raise a support ticket",
-  "Create service Haircut price 500",
 ];
 
 export function AssistantWidget() {
@@ -57,12 +58,13 @@ export function AssistantWidget() {
       id: "welcome",
       role: "assistant",
       content:
-        'Hi — I\'m the Appointza Assistant. I can open screens, show available rooms, and create rooms, services, or events. Need help from our team? Tap "Raise ticket".',
+        'Hi — I\'m the Appointza Assistant. Ask me how to use any module (Bookings, Rooms, Services, CRM/WhatsApp, Templates, Staff, Payments, Reports, or Settings), open screens, or run quick actions. If that doesn\'t help, tap "Raise ticket".',
     },
   ]);
   const [suggestions, setSuggestions] = useState<string[]>(DEFAULT_SUGGESTIONS);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const conversationIdRef = useRef<string | null>(conversationId);
+  const lastHelpQueryRef = useRef<string>("");
   conversationIdRef.current = conversationId;
 
   useEffect(() => {
@@ -92,16 +94,27 @@ export function AssistantWidget() {
     ]);
   }, []);
 
-  const startTicketFlow = useCallback(() => {
-    if (loading) return;
-    setTicketDraft({ module: "", what_tried: "", details: "" });
-    setTicketStep("module");
-    setSuggestions([...SUPPORT_TICKET_MODULES]);
-    pushUser("Raise a support ticket");
-    pushAssistant(
-      "Sure — I'll collect a few details for our team.\n\nWhich module is this about?",
-    );
-  }, [loading, pushAssistant, pushUser]);
+  const startTicketFlow = useCallback(
+    (suggestedModule?: string) => {
+      if (loading) return;
+      setTicketDraft({ module: "", what_tried: "", details: "" });
+      setTicketStep("module");
+      const normalizedModule = SUPPORT_TICKET_MODULES.find(
+        (m) => m.toLowerCase() === (suggestedModule || "").trim().toLowerCase(),
+      );
+      const moduleSuggestions = normalizedModule
+        ? [normalizedModule, ...SUPPORT_TICKET_MODULES.filter((m) => m !== normalizedModule)]
+        : [...SUPPORT_TICKET_MODULES];
+      setSuggestions(moduleSuggestions);
+      pushUser("Raise a support ticket");
+      pushAssistant(
+        normalizedModule
+          ? `Sure — I'll collect a few details for our team.\n\nWhich module is this about? (Suggested: ${normalizedModule})`
+          : "Sure — I'll collect a few details for our team.\n\nWhich module is this about?",
+      );
+    },
+    [loading, pushAssistant, pushUser],
+  );
 
   const cancelTicketFlow = useCallback(() => {
     setTicketStep(null);
@@ -123,6 +136,7 @@ export function AssistantWidget() {
           conversation_id: conversationIdRef.current,
         });
         setTicketStep(null);
+        setTicketDraft({ module: "", what_tried: "", details: "" });
         setSuggestions(DEFAULT_SUGGESTIONS);
         pushAssistant(
           `Ticket #${created.id} is open. Our team can see the module, what you tried, and your notes. A super admin will mark it resolved when done.`,
@@ -156,12 +170,18 @@ export function AssistantWidget() {
       if (ticketStep === "module") {
         setTicketDraft((d) => ({ ...d, module: trimmed }));
         setTicketStep("what_tried");
-        setSuggestions([
+        const previous = lastHelpQueryRef.current.trim();
+        const defaultTried = [
           "Book a room for a guest",
           "Reschedule an appointment",
           "Connect WhatsApp inbox",
           "Cancel ticket",
-        ]);
+        ];
+        setSuggestions(
+          previous && !defaultTried.includes(previous)
+            ? [previous, ...defaultTried]
+            : defaultTried,
+        );
         pushAssistant("Got it. What were you trying to do?");
         return;
       }
@@ -284,10 +304,15 @@ export function AssistantWidget() {
         return;
       }
 
+      if (isRaiseTicketAction(action)) {
+        startTicketFlow(action.actionId);
+        return;
+      }
+
       const route = resolveAssistantRoute(action.screenId, action.route);
       if (route) navigate(route);
     },
-    [confirmAction, loading, navigate, pushAssistant],
+    [confirmAction, loading, navigate, pushAssistant, startTicketFlow],
   );
 
   const sendText = useCallback(
@@ -301,10 +326,20 @@ export function AssistantWidget() {
         return;
       }
 
-      if (/^raise(\s+a)?\s+support\s+ticket$/i.test(trimmed) || /^raise\s+ticket$/i.test(trimmed)) {
+      if (
+        /^(raise(\s+a)?\s+support\s+ticket|raise\s+ticket|create(\s+a)?(\s+support)?\s+ticket)$/i.test(
+          trimmed,
+        )
+      ) {
         setMessage("");
         startTicketFlow();
         return;
+      }
+
+      if (
+        !/^(didn'?t\s+help|did\s+not\s+help|not\s+helpful|still\s+not\s+working)$/i.test(trimmed)
+      ) {
+        lastHelpQueryRef.current = trimmed;
       }
 
       pushUser(trimmed);
@@ -324,7 +359,9 @@ export function AssistantWidget() {
         const normalized = normalizeAssistantResponse(response);
         applyResponse(normalized, (normalized.intent || "").toUpperCase() !== "CONFIRM");
       } catch (err) {
-        pushAssistant(getApiErrorMessage(err, "Sorry, I could not process your request."));
+        pushAssistant(getApiErrorMessage(err, "Sorry, I could not process your request."), [
+          { type: "RAISE_TICKET", label: "Raise support ticket" },
+        ]);
       } finally {
         setLoading(false);
       }
@@ -402,7 +439,7 @@ export function AssistantWidget() {
                 variant="ghost"
                 size="sm"
                 className="h-8 gap-1 px-2 text-[11px] text-[#2a5af5]"
-                onClick={startTicketFlow}
+                onClick={() => startTicketFlow()}
                 disabled={loading}
                 aria-label="Raise support ticket"
               >
@@ -450,6 +487,7 @@ export function AssistantWidget() {
                     {item.actions.map((action, idx) => {
                       const confirm = isConfirmAction(action);
                       const cancel = isCancelAction(action);
+                      const raiseTicket = isRaiseTicketAction(action);
                       return (
                         <button
                           key={`${item.id}-a-${idx}`}
@@ -462,7 +500,9 @@ export function AssistantWidget() {
                               ? "bg-[#2a5af5] text-white ring-[#2a5af5] hover:bg-[#1f4ad4]"
                               : cancel
                                 ? "bg-white text-[#5b6572] ring-[#d7dee8] hover:bg-[#f4f6f9]"
-                                : "bg-white text-[#2a5af5] ring-[#d7e0f5] hover:bg-[#eef3ff]",
+                                : raiseTicket
+                                  ? "bg-[#fff8eb] text-[#b45309] ring-[#f3d3a2] hover:bg-[#fef0d4]"
+                                  : "bg-white text-[#2a5af5] ring-[#d7e0f5] hover:bg-[#eef3ff]",
                           )}
                           onClick={(e) => onActionClick(action, e)}
                         >

@@ -111,6 +111,33 @@ namespace appointza.AI.Navigation
                 Keywords = new[] { "lead", "leads", "enquiry", "enquiries" },
                 PermissionCode = "editandviewClients"
             },
+            new()
+            {
+                ScreenId = "templates",
+                Name = "Templates",
+                Description = "Public booking templates and links",
+                Route = "/organization/templates",
+                Keywords = new[] { "template", "templates", "website", "microsite", "booking link" },
+                PermissionCode = "editandviewTemplates"
+            },
+            new()
+            {
+                ScreenId = "payments",
+                Name = "Payment Settings",
+                Description = "Payment gateway and billing settings",
+                Route = "/organization/payment-settings",
+                Keywords = new[] { "payment", "payments", "razorpay", "gateway" },
+                PermissionCode = "editandviewPaymentSettings"
+            },
+            new()
+            {
+                ScreenId = "locations",
+                Name = "Locations",
+                Description = "Business branches and locations",
+                Route = "/organization/locations",
+                Keywords = new[] { "location", "locations", "branch", "branches" },
+                PermissionCode = "editandviewLocationManagement"
+            },
         };
 
         public static IReadOnlyList<AssistantScreenDefinition> All => Screens;
@@ -133,7 +160,21 @@ namespace appointza.AI.Navigation
                 "open ", "go to ", "show ", "take me to ", "navigate to ",
                 "திற", "காட்டு", "போ"
             };
+            var startsWithExplicitNav = new[]
+            {
+                "open ", "go to ", "take me to ", "navigate to ", "திற", "போ"
+            }.Any(h => text.StartsWith(h, StringComparison.Ordinal));
             var looksLikeNav = navHints.Any(h => text.Contains(h, StringComparison.Ordinal));
+
+            // Help, how-to, and troubleshooting questions should be answered first rather than auto-navigated.
+            var looksLikeSupportOrHelp = new[]
+            {
+                "how ", "how to", "help", "why ", "what ", "cannot", "can't", "unable",
+                "error", "failed", "failing", "not working", "doesn't", "does not",
+                "won't", "issue", "problem", "bug", "fix", "support", "ticket", "?"
+            }.Any(h => text.Contains(h, StringComparison.Ordinal));
+            if (looksLikeSupportOrHelp && !startsWithExplicitNav)
+                return null;
 
             AssistantScreenDefinition? best = null;
             var bestScore = 0;

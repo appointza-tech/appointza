@@ -52,9 +52,11 @@ namespace appointza.Utils
             var stays = Collect(room);
             room.booking ??= new RoomBookingData();
             room.booking.stays = stays;
-            // Prefer an overnight covering stay; on turnover day also surface the departing stay.
+            // Prefer an overnight covering stay; on turnover day also surface the departing stay;
+            // fall back to completed (checked_out) stays on their stay dates so checkout history remains inspectable.
             var covering = stays.FirstOrDefault(s => CoversNight(s, asOf))
-                ?? stays.FirstOrDefault(s => IsCheckoutMorning(s, asOf));
+                ?? stays.FirstOrDefault(s => IsCheckoutMorning(s, asOf))
+                ?? stays.FirstOrDefault(s => IsRecordedStayOnDay(s, asOf));
             if (covering == null)
             {
                 // Do not keep a sticky guest from another date on the board.
@@ -169,11 +171,25 @@ namespace appointza.Utils
             var monthEnd = monthStart.AddMonths(1).AddDays(-1);
             for (var day = monthStart; day <= monthEnd; day = day.AddDays(1))
             {
-                var busy = rooms.Count(r => GetAvailabilityState(r, day) != "Available");
+                var busy = rooms.Count(r =>
+                    GetAvailabilityState(r, day) != "Available"
+                    || Collect(r).Any(s => IsRecordedStayOnDay(s, day)));
                 if (busy > 0)
                     result[day.ToString("yyyy-MM-dd")] = busy;
             }
             return result;
+        }
+
+        public static bool IsRecordedStayOnDay(RoomStayRecord stay, DateOnly day)
+        {
+            var status = (stay.status ?? "").Trim().ToLowerInvariant();
+            if (status != "checked_out")
+                return false;
+            if (!TryParseDate(stay.check_in, out var checkIn) || !TryParseDate(stay.check_out, out var checkOut))
+                return false;
+            if (checkOut <= checkIn)
+                return day == checkIn;
+            return day >= checkIn && day <= checkOut;
         }
 
         public static bool AnyStayCoversDay(OrganisationRoom room, DateOnly day) =>
@@ -284,15 +300,17 @@ namespace appointza.Utils
 
         public static void PreserveStaysOnUpdate(OrganisationRoom incoming, OrganisationRoom existing)
         {
+            // When stays were already computed by ApplyToRoom (e.g. checkout/cancel cleared top-level
+            // guest & payment while keeping the closed record in stays), never resurrect stale guest/payment.
+            if (incoming.booking?.stays is { Count: > 0 })
+                return;
+
             incoming.guest ??= existing.guest;
             incoming.booking ??= existing.booking;
             incoming.payment ??= existing.payment;
 
             var existingStays = Collect(existing);
             if (existingStays.Count == 0 || incoming.booking == null)
-                return;
-
-            if (incoming.booking.stays is { Count: > 0 })
                 return;
 
             incoming.booking.stays = existingStays;
@@ -304,34 +322,33 @@ namespace appointza.Utils
             if (covering != null)
                 return covering;
 
-            RoomStayRecord? soonestFuture = null;
-            DateOnly? soonestIn = null;
-            foreach (var stay in stays)
-            {
-                if (!TryParseDate(stay.check_in, out var inDate) || inDate < day)
-                    continue;
-                if (soonestIn == null || inDate < soonestIn)
-                {
-                    soonestIn = inDate;
-                    soonestFuture = stay;
-                }
-            }
-            if (soonestFuture != null)
-                return soonestFuture;
+            return stays.FirstOrDefault(s => IsCheckoutMorning(s, day))!;
+        }
 
-            RoomStayRecord? latest = null;
-            DateOnly? latestIn = null;
-            foreach (var stay in stays)
+        /// <summary>Returns true if updating stayDates on editedStay overlaps any other open stay on the room.</summary>
+        public static bool OverlapsOtherStays(
+            IEnumerable<RoomStayRecord> stays,
+            RoomStayRecord editedStay,
+            DateOnly newCheckIn,
+            DateOnly newCheckOut)
+        {
+            foreach (var s in stays)
             {
-                if (!TryParseDate(stay.check_in, out var inDate))
+                if (!IsOccupyingStay(s))
                     continue;
-                if (latestIn == null || inDate > latestIn)
-                {
-                    latestIn = inDate;
-                    latest = stay;
-                }
+                var sameStay = ReferenceEquals(s, editedStay)
+                    || (!string.IsNullOrWhiteSpace(editedStay.booking_guid)
+                        && string.Equals(s.booking_guid, editedStay.booking_guid, StringComparison.OrdinalIgnoreCase))
+                    || (!string.IsNullOrWhiteSpace(editedStay.booking_id)
+                        && string.Equals(s.booking_id, editedStay.booking_id, StringComparison.OrdinalIgnoreCase));
+                if (sameStay)
+                    continue;
+                if (!TryParseDate(s.check_in, out var inDate) || !TryParseDate(s.check_out, out var outDate))
+                    continue;
+                if (RangesOverlap(newCheckIn, newCheckOut, inDate, outDate))
+                    return true;
             }
-            return latest;
+            return false;
         }
 
         static bool CoversNight(RoomStayRecord stay, DateOnly day)

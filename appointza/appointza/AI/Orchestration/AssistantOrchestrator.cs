@@ -1,6 +1,7 @@
 using System.Text.Json;
 using appointza.AI.Abstractions;
 using appointza.AI.Context;
+using appointza.AI.Knowledge;
 using appointza.AI.Models;
 using appointza.AI.Navigation;
 using appointza.AI.Providers;
@@ -186,18 +187,27 @@ namespace appointza.AI.Orchestration
                 return navResponse;
             }
 
-            // 3) Knowledge + optional LLM tool calling.
+            // 3) Knowledge + built-in module support guide + optional LLM tool calling.
             var knowledge = await _knowledge.SearchAsync(
                 request.message,
                 user.OrganisationId,
                 user.Language,
                 cancellationToken);
+            var helpMatch = AppointzaHelpGuide.FindHelp(request.message, user.ScreenId);
+            var combinedKnowledge = CombineKnowledge(knowledge, helpMatch.Topic?.Guidance);
 
             var history = await _conversations.GetHistoryAsync(conversationId, 12, cancellationToken);
             if (history.Count > 0 &&
                 string.Equals(history[^1].Role, "user", StringComparison.OrdinalIgnoreCase))
             {
                 history = history.Take(history.Count - 1).ToList();
+            }
+
+            if (!_ai.IsConfigured)
+            {
+                var offlineResponse = BuildOfflineSupportResponse(conversationId, knowledge, helpMatch);
+                await SaveAssistant(conversationId, offlineResponse, cancellationToken);
+                return offlineResponse;
             }
 
             var toolDefs = _tools.GetTools().Select(t => new AIActionDefinition
@@ -207,21 +217,13 @@ namespace appointza.AI.Orchestration
                 ParametersJson = t.ParametersJson
             }).ToList();
 
-            AIResponse aiResult;
-            if (_ai.IsConfigured)
+            var aiResult = await _ai.GenerateAsync(new AIRequest
             {
-                aiResult = await _ai.GenerateAsync(new AIRequest
-                {
-                    SystemPrompt = BuildSystemPrompt(knowledge, user),
-                    UserMessage = request.message.Trim(),
-                    History = history,
-                    AvailableActions = toolDefs
-                }, cancellationToken);
-            }
-            else
-            {
-                aiResult = BuildOfflineAnswer(request.message, knowledge);
-            }
+                SystemPrompt = BuildSystemPrompt(combinedKnowledge, user),
+                UserMessage = request.message.Trim(),
+                History = history,
+                AvailableActions = toolDefs
+            }, cancellationToken);
 
             var response = new AssistantChatResponse
             {
@@ -251,19 +253,32 @@ namespace appointza.AI.Orchestration
                 {
                     response.message = $"I could not complete that action: {ex.Message}";
                     response.intent = "ANSWER";
+                    AddTicketFallbackAction(response, helpMatch.Topic, "Raise support ticket");
                 }
             }
-            else if (!string.IsNullOrWhiteSpace(knowledge) &&
-                     string.IsNullOrWhiteSpace(response.message))
+            else
             {
-                response.message = knowledge;
-                response.intent = "GUIDE";
+                if (!string.IsNullOrWhiteSpace(combinedKnowledge) &&
+                    string.IsNullOrWhiteSpace(response.message))
+                {
+                    response.message = combinedKnowledge;
+                    response.intent = "GUIDE";
+                }
+
+                if (helpMatch.IsHelpOrIssueQuery || helpMatch.IsEscalation)
+                {
+                    AddTicketFallbackAction(
+                        response,
+                        helpMatch.Topic,
+                        helpMatch.IsEscalation ? "Raise support ticket" : "Didn't help? Raise ticket");
+                }
             }
 
             if (string.IsNullOrWhiteSpace(response.message))
             {
                 response.message =
-                    "I can open screens, show available rooms, and help create rooms, services, or events. Try \"available rooms tomorrow\" or \"create service Haircut price 500\".";
+                    "I can help with Bookings, Rooms, Services, CRM/WhatsApp, Templates, Staff, Payments, Reports, and Settings. If you're stuck, tap \"Raise support ticket\".";
+                AddTicketFallbackAction(response, helpMatch.Topic, "Raise support ticket");
             }
 
             await SaveAssistant(conversationId, response, cancellationToken);
@@ -373,14 +388,22 @@ namespace appointza.AI.Orchestration
                 cancellationToken);
         }
 
+        private static string CombineKnowledge(string? dbKnowledge, string? guideText)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(dbKnowledge)) parts.Add(dbKnowledge.Trim());
+            if (!string.IsNullOrWhiteSpace(guideText)) parts.Add(guideText.Trim());
+            return string.Join("\n\n", parts);
+        }
+
         private static string BuildSystemPrompt(string knowledge, AssistantUserContext user)
         {
             var screens = string.Join(", ",
                 NavigationRegistry.All.Select(s => $"{s.ScreenId} ({s.Name})"));
 
             return $"""
-                You are Appointza's application assistant for business owners and staff.
-                Help users understand and use Appointza. Prefer short, clear answers.
+                You are Appointza's support and help assistant for business owners and staff.
+                Your primary goal is to help users understand, troubleshoot, and use every Appointza module clearly and concisely.
                 Current screen: {user.ScreenId}. Language preference: {user.Language}.
                 Never invent screens or routes. Allowed screen ids: {screens}.
                 Use navigate_screen to open pages.
@@ -388,39 +411,101 @@ namespace appointza.AI.Orchestration
                 Use create_room, create_service, create_event when the user wants to create those records.
                 Ask for missing required fields. Never claim success without a tool result.
                 Never bypass permissions.
+                If the user's issue cannot be solved in chat or they say your steps did not help, invite them to tap "Raise support ticket" so our team can assist.
+
+                Appointza modules overview:
+                {AppointzaHelpGuide.BuildModuleReferenceSummary()}
 
                 Relevant documentation:
                 {(string.IsNullOrWhiteSpace(knowledge) ? "(none)" : knowledge)}
                 """;
         }
 
-        private static AIResponse BuildOfflineAnswer(string message, string knowledge)
+        private static AssistantChatResponse BuildOfflineSupportResponse(
+            Guid conversationId,
+            string knowledge,
+            AppointzaHelpMatch helpMatch)
         {
-            if (!string.IsNullOrWhiteSpace(knowledge))
+            var response = new AssistantChatResponse
             {
-                var first = knowledge.Split('\n')
-                    .Select(l => l.Trim())
-                    .FirstOrDefault(l => l.Length > 3) ?? knowledge;
-                if (first.Length > 3 && char.IsDigit(first[0]) && first[1] == '.')
-                    first = first[2..].Trim();
+                conversationId = conversationId.ToString(),
+                intent = "GUIDE",
+                suggestions = DefaultSuggestions()
+            };
 
-                return new AIResponse { Message = first, Intent = "GUIDE" };
+            if (helpMatch.IsEscalation)
+            {
+                response.intent = "ANSWER";
+                response.message = helpMatch.Topic != null
+                    ? $"Sorry those steps didn't resolve your {helpMatch.Topic.ModuleName} issue. Tap \"Raise support ticket\" below and our support team will follow up."
+                    : "Sorry I couldn't solve that in chat. Tap \"Raise support ticket\" below and our support team will follow up.";
+                AddTicketFallbackAction(response, helpMatch.Topic, "Raise support ticket");
+                return response;
             }
 
-            return new AIResponse
+            if (!string.IsNullOrWhiteSpace(knowledge) || helpMatch.Topic != null)
             {
-                Message =
-                    "I can open screens, list available rooms, and create rooms, services, or events. Try \"available rooms tomorrow\", \"create room 101\", \"create service Haircut price 500\", or \"create event Diwali Night on 2026-11-25\".",
-                Intent = "ANSWER"
-            };
+                var firstDb = "";
+                if (!string.IsNullOrWhiteSpace(knowledge))
+                {
+                    firstDb = knowledge.Split('\n')
+                        .Select(l => l.Trim())
+                        .FirstOrDefault(l => l.Length > 3) ?? knowledge;
+                    if (firstDb.Length > 3 && char.IsDigit(firstDb[0]) && firstDb[1] == '.')
+                        firstDb = firstDb[2..].Trim();
+                }
+
+                var parts = new List<string>();
+                if (!string.IsNullOrWhiteSpace(firstDb)) parts.Add(firstDb);
+                if (!string.IsNullOrWhiteSpace(helpMatch.Topic?.Guidance)) parts.Add(helpMatch.Topic.Guidance);
+                parts.Add("If this doesn't solve it, tap \"Didn't help? Raise ticket\" below.");
+                response.message = string.Join("\n\n", parts);
+
+                if (helpMatch.Topic != null && NavigationRegistry.FindById(helpMatch.Topic.ScreenId) != null)
+                {
+                    response.actions.Add(new AssistantActionDto
+                    {
+                        type = "NAVIGATE",
+                        screenId = helpMatch.Topic.ScreenId,
+                        route = helpMatch.Topic.Route,
+                        label = $"Open {helpMatch.Topic.ScreenLabel}"
+                    });
+                }
+
+                AddTicketFallbackAction(response, helpMatch.Topic, "Didn't help? Raise ticket");
+                return response;
+            }
+
+            response.intent = "ANSWER";
+            response.message =
+                "I can help with Bookings, Rooms / Hospitality, Services & Events, CRM / WhatsApp, Templates / Website, Staff, Payments / Billing, Settings / Business Hours, and Reports.\n\nAsk how any module works — or if you're stuck, tap \"Raise support ticket\".";
+            AddTicketFallbackAction(response, null, "Raise support ticket");
+            return response;
+        }
+
+        private static void AddTicketFallbackAction(
+            AssistantChatResponse response,
+            AppointzaHelpTopic? topic,
+            string label)
+        {
+            if (response.actions.Any(a => string.Equals(a.type, "RAISE_TICKET", StringComparison.OrdinalIgnoreCase)))
+                return;
+
+            response.actions.Add(new AssistantActionDto
+            {
+                type = "RAISE_TICKET",
+                screenId = topic?.ScreenId,
+                actionId = topic?.ModuleName,
+                label = label
+            });
         }
 
         private static List<string> DefaultSuggestions() => new()
         {
+            "How do I connect WhatsApp?",
+            "How do I set business hours?",
             "Available rooms tomorrow",
-            "Create room 101",
-            "Create service Haircut price 500",
-            "Create event Diwali Night on 2026-11-25"
+            "Raise a support ticket"
         };
     }
 }

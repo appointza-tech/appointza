@@ -59,3 +59,8 @@ export function isCancelAction(action: AssistantAction): boolean {
   const type = (action.type || "").toUpperCase();
   return type === "CANCEL" || /^cancel$/i.test(action.label || "");
 }
+
+export function isRaiseTicketAction(action: AssistantAction): boolean {
+  const type = (action.type || "").toUpperCase();
+  return type === "RAISE_TICKET";
+}

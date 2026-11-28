@@ -100,7 +100,7 @@ export default function SuperAdminSupportTickets() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search module, details, org, user"
+            placeholder="Search module, details, org, user, mobile"
             className="pl-8"
             aria-label="Search tickets"
           />
@@ -186,6 +186,11 @@ export default function SuperAdminSupportTickets() {
                             {ticket.user_name || `User #${ticket.user_id}`}
                             {ticket.user_email ? ` · ${ticket.user_email}` : ""}
                           </p>
+                          {ticket.user_mobile ? (
+                            <p className="text-[12px] text-[#7a8494]">
+                              {ticket.user_mobile}
+                            </p>
+                          ) : null}
                         </td>
                         <td className={tdCls}>
                           <Pill tone={ticket.status === "resolved" ? "green" : "amber"}>

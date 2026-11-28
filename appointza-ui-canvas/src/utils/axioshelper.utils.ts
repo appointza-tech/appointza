@@ -68,6 +68,7 @@ export class AxiosHelperUtils {
     data: any,
     skipAuthorization: boolean = false,
     headers: AxiosRequestHeaders = {},
+    config?: { timeout?: number },
   ) {
     // If data is FormData, don't set Content-Type - let axios set it automatically
     const isFormData = data instanceof FormData;
@@ -81,6 +82,7 @@ export class AxiosHelperUtils {
     try {
       let response = await axios.post<T>(url, data, {
         headers,
+        timeout: config?.timeout,
       });
       return response.data;
     } catch (error) {

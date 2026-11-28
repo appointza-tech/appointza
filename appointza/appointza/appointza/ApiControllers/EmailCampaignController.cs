@@ -128,6 +128,52 @@ namespace appointza.ApiControllers
             }
         }
 
+        [HttpGet("connection-status")]
+        public async Task<ActionResult<ActionRes<EmailConnectionStatusDto>>> ConnectionStatus(
+            [FromServices] appointza.Services.OrganisationEmailMailService mail)
+        {
+            try
+            {
+                var item = await mail.GetConnectionStatusAsync();
+                return Ok(new ActionRes<EmailConnectionStatusDto> { item = item });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost("verify-connection")]
+        public async Task<ActionResult<ActionRes<EmailVerifyConnectionResult>>> VerifyConnection(
+            [FromServices] appointza.Services.OrganisationEmailMailService mail)
+        {
+            try
+            {
+                var item = await mail.VerifyConnectionAsync();
+                return Ok(new ActionRes<EmailVerifyConnectionResult> { item = item });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
+        [HttpPost("inbox/reply")]
+        public async Task<ActionResult<ActionRes<EmailMessageDto>>> Reply(
+            [FromBody] EmailReplyReq? body,
+            [FromServices] appointza.Services.OrganisationEmailMailService mail)
+        {
+            try
+            {
+                var item = await mail.ReplyAsync(body ?? new EmailReplyReq());
+                return Ok(new ActionRes<EmailMessageDto> { item = item });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
+
         [HttpGet("inbox")]
         public async Task<ActionResult<ActionRes<List<EmailMessageDto>>>> Inbox([FromQuery] int limit = 50)
         {

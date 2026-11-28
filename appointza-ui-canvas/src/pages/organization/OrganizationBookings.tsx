@@ -90,6 +90,7 @@ const OrganizationBookings = () => {
     offersServices,
     offersEvents,
     offersRooms,
+    isLoading: isOfferingsLoading,
   } = useOrganisationCatalogOfferings(organizationId);
   const eventBookingsRef = useRef<EventBookingsPanelHandle>(null);
   const [eventFiltersHost, setEventFiltersHost] = useState<HTMLDivElement | null>(null);
@@ -131,7 +132,7 @@ const OrganizationBookings = () => {
   const showRoomsCalendar = offersRooms;
 
   useEffect(() => {
-    if (catalogOfferings.length === 0) return;
+    if (isOfferingsLoading || catalogOfferings.length === 0) return;
     const normalized = normalizeCatalogTab(searchParams.get("kind"), catalogOfferings);
     setCalendarKind((prev) => (prev === normalized ? prev : normalized));
     const urlKind = searchParams.get("kind");
@@ -147,7 +148,7 @@ const OrganizationBookings = () => {
         { replace: true },
       );
     }
-  }, [catalogOfferings, searchParams, setSearchParams]);
+  }, [isOfferingsLoading, catalogOfferings, searchParams, setSearchParams]);
 
   const [bookingCountByDay, setBookingCountByDay] = useState<Map<string, number>>(
     () => new Map(),
@@ -645,7 +646,10 @@ const OrganizationBookings = () => {
         hospitalityService.updateStayAction({
           organisation_id: organizationId,
           room_id: room.id,
-          booking_id: room.booking?.booking_id || "",
+          booking_id:
+            room.booking?.booking_id ||
+            room.booking?.stays?.[room.booking.stays.length - 1]?.booking_id ||
+            "",
           booking_guid: "",
           action,
           cancel_reason: extra?.cancel_reason,

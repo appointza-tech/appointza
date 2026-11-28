@@ -7,6 +7,7 @@ import {
   Mail,
   Plus,
   RefreshCw,
+  Reply,
   Send,
   TestTube2,
 } from "lucide-react";
@@ -21,9 +22,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  EmailAppConnectCard,
+  EmailMessageReaderDialog,
+} from "@/components/crm/EmailMarketingExtras";
+import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import type {
   EmailCampaignDto,
+  EmailConnectionStatusDto,
   EmailMessageDto,
 } from "@/models/emailCampaign.model";
 import { EmailCampaignService } from "@/services/emailCampaign.service";
@@ -55,10 +62,15 @@ function statusClass(status: string) {
 
 export default function CrmEmailCampaigns() {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const orgId = Number(user?.organisationid || 0);
   const api = useMemo(() => new EmailCampaignService(), []);
 
   const [campaigns, setCampaigns] = useState<EmailCampaignDto[]>([]);
   const [inbox, setInbox] = useState<EmailMessageDto[]>([]);
+  const [connectionStatus, setConnectionStatus] = useState<EmailConnectionStatusDto | null>(null);
+  const [connectExpanded, setConnectExpanded] = useState(false);
+  const [selectedEmail, setSelectedEmail] = useState<EmailMessageDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -72,12 +84,19 @@ export default function CrmEmailCampaigns() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [c, messages] = await Promise.all([
+      const [c, messages, conn] = await Promise.all([
         api.select({ limit: 50 }),
         api.listInbox(40),
+        api.getConnectionStatus().catch(() => null),
       ]);
       setCampaigns(c);
       setInbox(messages);
+      if (conn) {
+        setConnectionStatus(conn);
+        if (!conn.connected) {
+          setConnectExpanded(true);
+        }
+      }
     } catch (err) {
       toast({
         title: "Could not load email campaigns",
@@ -214,6 +233,14 @@ export default function CrmEmailCampaigns() {
             Refresh
           </Button>
         </div>
+
+        <EmailAppConnectCard
+          orgId={orgId}
+          status={connectionStatus}
+          expanded={connectExpanded}
+          onToggleExpand={() => setConnectExpanded((v) => !v)}
+          onSaved={load}
+        />
 
         <section className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-5">
           <div className="mb-4 flex items-center gap-2">
@@ -407,36 +434,62 @@ export default function CrmEmailCampaigns() {
           ) : (
             <ul className="divide-y divide-stone-100">
               {inbox.map((m) => (
-                <li key={m.id} className="px-4 py-3 sm:px-5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={cn(
-                        "rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase",
-                        m.direction === "outbound"
-                          ? "bg-blue-50 text-blue-700"
-                          : "bg-emerald-50 text-emerald-700",
-                      )}
-                    >
-                      {m.direction}
+                <li key={m.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedEmail(m)}
+                    className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-stone-50 sm:px-5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={cn(
+                            "rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase",
+                            m.direction === "outbound"
+                              ? "bg-blue-50 text-blue-700"
+                              : "bg-emerald-50 text-emerald-700",
+                          )}
+                        >
+                          {m.direction}
+                        </span>
+                        <p className="text-[13px] font-medium text-appointza-navy">
+                          {m.subject || "(no subject)"}
+                        </p>
+                      </div>
+                      <p className="mt-0.5 text-[12px] text-stone-500">
+                        {m.direction === "outbound" ? `To ${m.to_address}` : `From ${m.from_address}`}
+                        {m.received_at
+                          ? ` · ${format(new Date(m.received_at), "dd MMM yyyy HH:mm")}`
+                          : ""}
+                      </p>
+                      {m.body_preview || m.body_text ? (
+                        <p className="mt-1 line-clamp-2 text-[12px] text-stone-600">
+                          {m.body_preview || m.body_text}
+                        </p>
+                      ) : null}
+                    </div>
+                    <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-md border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-appointza-navy">
+                      <Reply className="h-3 w-3" aria-hidden />
+                      Read &amp; Reply
                     </span>
-                    <p className="text-[13px] font-medium text-appointza-navy">
-                      {m.subject || "(no subject)"}
-                    </p>
-                  </div>
-                  <p className="mt-0.5 text-[12px] text-stone-500">
-                    {m.direction === "outbound" ? `To ${m.to_address}` : `From ${m.from_address}`}
-                    {m.received_at
-                      ? ` · ${format(new Date(m.received_at), "dd MMM yyyy HH:mm")}`
-                      : ""}
-                  </p>
-                  {m.body_preview ? (
-                    <p className="mt-1 line-clamp-2 text-[12px] text-stone-600">{m.body_preview}</p>
-                  ) : null}
+                  </button>
                 </li>
               ))}
             </ul>
           )}
         </section>
+
+        <EmailMessageReaderDialog
+          message={selectedEmail}
+          open={!!selectedEmail}
+          onOpenChange={(open) => {
+            if (!open) setSelectedEmail(null);
+          }}
+          onReplySent={(sent) => {
+            setInbox((prev) => [sent, ...prev]);
+            toast({ title: "Reply sent", description: `Sent to ${sent.to_address}` });
+          }}
+        />
       </div>
     </div>
   );

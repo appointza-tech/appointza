@@ -74,6 +74,12 @@ namespace appointza.Models.Hospitality
         public int duration { get; set; }
         public string duration_label { get; set; } = "";
         public decimal room_total { get; set; }
+        public int weekday_nights { get; set; }
+        public int weekend_nights { get; set; }
+        public decimal weekday_rate { get; set; }
+        public decimal weekend_rate { get; set; }
+        public decimal weekday_room_total { get; set; }
+        public decimal weekend_room_total { get; set; }
         public decimal extra_bed_total { get; set; }
         public decimal extra_guest_total { get; set; }
         public decimal packages_total { get; set; }

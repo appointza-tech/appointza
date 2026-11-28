@@ -574,6 +574,231 @@ namespace appointza.Services
         }
 
         /// <summary>
+        /// Uploads image bytes to Meta Cloud API media storage: POST /{phone-number-id}/media.
+        /// </summary>
+        public async Task<WhatsAppCloudMediaUploadResult> UploadMediaAsync(
+            string phoneNumberId,
+            string accessToken,
+            byte[] bytes,
+            string fileName,
+            string contentType,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(phoneNumberId) || string.IsNullOrWhiteSpace(accessToken))
+            {
+                return new WhatsAppCloudMediaUploadResult
+                {
+                    success = false,
+                    error = "WhatsApp connection credentials are missing.",
+                };
+            }
+            if (bytes == null || bytes.Length == 0)
+            {
+                return new WhatsAppCloudMediaUploadResult
+                {
+                    success = false,
+                    error = "Image file is empty.",
+                };
+            }
+
+            var url = $"{BaseUrl}/{ApiVersion}/{phoneNumberId.Trim()}/media";
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent("whatsapp"), "messaging_product");
+            var safeMime = string.IsNullOrWhiteSpace(contentType) ? "image/jpeg" : contentType.Trim();
+            form.Add(new StringContent(safeMime), "type");
+
+            var fileContent = new ByteArrayContent(bytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(safeMime);
+            var safeName = string.IsNullOrWhiteSpace(fileName) ? "image.jpg" : Path.GetFileName(fileName);
+            form.Add(fileContent, "file", safeName);
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken.Trim());
+            request.Content = form;
+
+            try
+            {
+                using var response = await _httpClient.SendAsync(request, cancellationToken);
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    var err = ExtractGraphError(body) ?? $"Meta API returned {(int)response.StatusCode}";
+                    _logger.LogWarning("WhatsApp media upload failed ({Status}): {Error}", (int)response.StatusCode, err);
+                    return new WhatsAppCloudMediaUploadResult
+                    {
+                        success = false,
+                        error = err,
+                        http_status = (int)response.StatusCode,
+                        is_transient = IsTransientStatus(response.StatusCode),
+                    };
+                }
+
+                using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+                var mediaId = doc.RootElement.TryGetProperty("id", out var idProp)
+                    ? idProp.GetString() ?? ""
+                    : "";
+                if (string.IsNullOrWhiteSpace(mediaId))
+                {
+                    return new WhatsAppCloudMediaUploadResult
+                    {
+                        success = false,
+                        error = "Meta did not return a media ID.",
+                        http_status = (int)response.StatusCode,
+                    };
+                }
+                return new WhatsAppCloudMediaUploadResult
+                {
+                    success = true,
+                    media_id = mediaId,
+                    http_status = (int)response.StatusCode,
+                };
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "WhatsApp media upload exception");
+                return new WhatsAppCloudMediaUploadResult
+                {
+                    success = false,
+                    error = "Transient network error uploading media to Meta.",
+                    is_transient = true,
+                };
+            }
+        }
+
+        /// <summary>
+        /// Sends an uploaded image by media_id (with optional caption) via Cloud API.
+        /// </summary>
+        public Task<WhatsAppCloudSendResult> SendImageAsync(
+            string phoneNumberId,
+            string accessToken,
+            string toWaId,
+            string mediaId,
+            string? caption = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(mediaId))
+            {
+                return Task.FromResult(new WhatsAppCloudSendResult
+                {
+                    success = false,
+                    error = "Media ID is required.",
+                });
+            }
+
+            object imageObj = string.IsNullOrWhiteSpace(caption)
+                ? new { id = mediaId.Trim() }
+                : new { id = mediaId.Trim(), caption = caption.Trim() };
+
+            var payload = new
+            {
+                messaging_product = "whatsapp",
+                recipient_type = "individual",
+                to = NormalizeWaId(toWaId),
+                type = "image",
+                image = imageObj,
+            };
+            return PostMessageAsync(phoneNumberId, accessToken, payload, cancellationToken);
+        }
+
+        /// <summary>
+        /// Downloads inbound media from Meta Graph API (`GET /{media_id}` -> download `url` bytes).
+        /// </summary>
+        public async Task<WhatsAppCloudMediaDownloadResult> DownloadMediaAsync(
+            string mediaId,
+            string accessToken,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(mediaId) || string.IsNullOrWhiteSpace(accessToken))
+            {
+                return new WhatsAppCloudMediaDownloadResult
+                {
+                    success = false,
+                    error = "Media ID or access token is missing.",
+                };
+            }
+
+            var metaUrl = $"{BaseUrl}/{ApiVersion}/{mediaId.Trim()}";
+            using var metaReq = new HttpRequestMessage(HttpMethod.Get, metaUrl);
+            metaReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken.Trim());
+
+            try
+            {
+                using var metaResp = await _httpClient.SendAsync(metaReq, cancellationToken);
+                var metaBody = await metaResp.Content.ReadAsStringAsync(cancellationToken);
+                if (!metaResp.IsSuccessStatusCode)
+                {
+                    var err = ExtractGraphError(metaBody) ?? $"Meta API returned {(int)metaResp.StatusCode}";
+                    return new WhatsAppCloudMediaDownloadResult
+                    {
+                        success = false,
+                        error = err,
+                        http_status = (int)metaResp.StatusCode,
+                    };
+                }
+
+                using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(metaBody) ? "{}" : metaBody);
+                var downloadUrl = doc.RootElement.TryGetProperty("url", out var urlProp)
+                    ? urlProp.GetString() ?? ""
+                    : "";
+                var mimeType = doc.RootElement.TryGetProperty("mime_type", out var mimeProp)
+                    ? mimeProp.GetString() ?? "image/jpeg"
+                    : "image/jpeg";
+
+                if (string.IsNullOrWhiteSpace(downloadUrl))
+                {
+                    return new WhatsAppCloudMediaDownloadResult
+                    {
+                        success = false,
+                        error = "Meta did not return a download URL for this media.",
+                        http_status = (int)metaResp.StatusCode,
+                    };
+                }
+
+                using var binReq = new HttpRequestMessage(HttpMethod.Get, downloadUrl);
+                binReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken.Trim());
+                binReq.Headers.UserAgent.ParseAdd("appointza/1.0");
+
+                using var binResp = await _httpClient.SendAsync(binReq, cancellationToken);
+                if (!binResp.IsSuccessStatusCode)
+                {
+                    return new WhatsAppCloudMediaDownloadResult
+                    {
+                        success = false,
+                        error = $"Failed downloading media binary ({(int)binResp.StatusCode}).",
+                        http_status = (int)binResp.StatusCode,
+                    };
+                }
+
+                var bytes = await binResp.Content.ReadAsByteArrayAsync(cancellationToken);
+                var respMime = binResp.Content.Headers.ContentType?.MediaType;
+                return new WhatsAppCloudMediaDownloadResult
+                {
+                    success = true,
+                    bytes = bytes,
+                    content_type = string.IsNullOrWhiteSpace(respMime) ? mimeType : respMime,
+                    http_status = (int)binResp.StatusCode,
+                };
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "WhatsApp media download failed for {MediaId}", mediaId);
+                return new WhatsAppCloudMediaDownloadResult
+                {
+                    success = false,
+                    error = "Failed downloading media from Meta.",
+                };
+            }
+        }
+
+        /// <summary>
         /// Sets the phone-number webhook override so real inbound messages hit Appointza
         /// (not a stale ngrok / local tunnel). POST /{phone-number-id}
         /// </summary>

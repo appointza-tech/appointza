@@ -6,6 +6,7 @@ import type {
   ReportListItemDto,
   ReportValidateResult,
 } from "@/models/dynamicReport.model";
+import type { SupportTicket, SupportTicketListRes } from "@/models/supportTicket.model";
 import { environment } from "@/utils/environment";
 import { getAuthHeaders } from "@/utils/authSession.util";
 
@@ -366,6 +367,28 @@ export class SuperAdminService {
     sample_limit?: number;
   }) {
     return await this.reportsPost<ReportExecutionResult>("/preview", body);
+  }
+
+  // ---- Support tickets ----
+  listSupportTickets(params: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    status?: string | null;
+  }) {
+    return this.post<SupportTicketListRes>("SuperAdmin/ListSupportTickets", {
+      status: params.status ?? null,
+      search: params.search?.trim() || null,
+      page: params.page ?? 1,
+      page_size: params.pageSize ?? 20,
+    });
+  }
+
+  resolveSupportTicket(id: number, resolverNotes?: string) {
+    return this.post<SupportTicket>("SuperAdmin/ResolveSupportTicket", {
+      id,
+      resolver_notes: resolverNotes?.trim() || null,
+    });
   }
 }
 

@@ -16,6 +16,7 @@ import {
 } from "@/services/guestHospitalityBooking.service";
 import { parseRoomBookingSearchParams } from "@/utils/roomBookingLinks.util";
 import { formatRoomTypeLabel } from "@/utils/roomAmenities.util";
+import { formatRoomPricingRateSummary } from "@/utils/roomBooking.util";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   getCurrentAppPath,
@@ -62,7 +63,7 @@ type PublicRoom = {
   room_name: string;
   room_type: string;
   capacity?: { total_guests?: number; extra_beds_allowed?: number };
-  pricing?: { price_per_night?: number; price_per_hour?: number };
+  pricing?: { price_per_night?: number; weekend_price?: number; price_per_hour?: number };
   main_photo?: string;
   available_for_dates?: boolean;
 };
@@ -183,14 +184,16 @@ export default function RoomBookingPage() {
     }
   }, [user, mobile, form]);
 
-  // Property / policy bootstrap (no room list until dates are chosen).
+  const hasInitialDates = Boolean(parsed.checkIn && parsed.checkOut);
+
+  // Property / policy bootstrap (skip extra request if URL already supplied stay dates).
   const {
     data: bootstrapData,
     isLoading: bootstrapLoading,
     error: bootstrapError,
   } = useQuery({
     queryKey: ["room-booking-bootstrap", parsed.organisationId, parsed.organisationLocationId],
-    enabled: scopeReady,
+    enabled: scopeReady && !hasInitialDates,
     queryFn: () =>
       bookingService.index({
         organisationId: parsed.organisationId,
@@ -203,17 +206,16 @@ export default function RoomBookingPage() {
     const page = pickRecord(bootstrapData);
     return pickRecord(page.organisation);
   }, [bootstrapData]);
-  const isHourlyBooking =
+  const initialHourly =
     pickStr(bootstrapOrg, "booking_type", "bookingType").toLowerCase() === "hourly";
-  const policyCheckInTime = normalizeTime(
+  const initialCheckInTime = normalizeTime(
     pickStr(bootstrapOrg, "check_in_time", "checkInTime"),
     "14:00",
   );
-  const policyCheckOutTime = normalizeTime(
+  const initialCheckOutTime = normalizeTime(
     pickStr(bootstrapOrg, "check_out_time", "checkOutTime"),
     "11:00",
   );
-  const paymentPolicy = pickStr(bootstrapOrg, "payment_policy", "paymentPolicy");
 
   // Rooms for the selected stay window only.
   const {
@@ -228,8 +230,8 @@ export default function RoomBookingPage() {
       checkIn,
       checkOut,
       // Only bind times into availability when hourly — avoids remount/mangling on keystrokes.
-      isHourlyBooking ? checkInTime : "policy",
-      isHourlyBooking ? checkOutTime : "policy",
+      initialHourly ? checkInTime : "policy",
+      initialHourly ? checkOutTime : "policy",
     ],
     enabled: scopeReady && datesReady,
     queryFn: () =>
@@ -240,8 +242,8 @@ export default function RoomBookingPage() {
         packageId: parsed.packageId || undefined,
         checkIn,
         checkOut,
-        checkInTime: isHourlyBooking ? checkInTime : policyCheckInTime,
-        checkOutTime: isHourlyBooking ? checkOutTime : policyCheckOutTime,
+        checkInTime: initialHourly ? checkInTime : initialCheckInTime,
+        checkOutTime: initialHourly ? checkOutTime : initialCheckOutTime,
       }),
   });
 
@@ -250,6 +252,37 @@ export default function RoomBookingPage() {
     [availabilityData, bootstrapData],
   );
   const organisation = useMemo(() => pickRecord(page.organisation), [page.organisation]);
+  const effectiveLoading = hasInitialDates
+    ? roomsLoading && !availabilityData
+    : bootstrapLoading;
+
+  const isHourlyBooking =
+    pickStr(
+      organisation.booking_type ? organisation : bootstrapOrg,
+      "booking_type",
+      "bookingType",
+    ).toLowerCase() === "hourly";
+  const policyCheckInTime = normalizeTime(
+    pickStr(
+      organisation.check_in_time || organisation.checkInTime ? organisation : bootstrapOrg,
+      "check_in_time",
+      "checkInTime",
+    ),
+    "14:00",
+  );
+  const policyCheckOutTime = normalizeTime(
+    pickStr(
+      organisation.check_out_time || organisation.checkOutTime ? organisation : bootstrapOrg,
+      "check_out_time",
+      "checkOutTime",
+    ),
+    "11:00",
+  );
+  const paymentPolicy = pickStr(
+    organisation.payment_policy || organisation.paymentPolicy ? organisation : bootstrapOrg,
+    "payment_policy",
+    "paymentPolicy",
+  );
 
   const preferredPackage = useMemo(() => {
     if (!preferredPackageId) return null;
@@ -283,6 +316,7 @@ export default function RoomBookingPage() {
           },
           pricing: {
             price_per_night: pickNum(pricing, "price_per_night", "pricePerNight"),
+            weekend_price: pickNum(pricing, "weekend_price", "weekendPrice"),
             price_per_hour: pickNum(pricing, "price_per_hour", "pricePerHour"),
           },
           main_photo: pickStr(r, "main_photo", "mainPhoto"),
@@ -333,7 +367,7 @@ export default function RoomBookingPage() {
 
   // Apply property check-in/out times once; leave dates empty so the guest chooses first.
   useEffect(() => {
-    if (bootstrapLoading || policyHydratedRef.current) return;
+    if (effectiveLoading || policyHydratedRef.current) return;
     policyHydratedRef.current = true;
     form.setValue("checkInTime", policyCheckInTime);
     form.setValue("checkOutTime", policyCheckOutTime);
@@ -344,7 +378,7 @@ export default function RoomBookingPage() {
       form.setValue("checkOut", parsed.checkOut);
     }
   }, [
-    bootstrapLoading,
+    effectiveLoading,
     policyCheckInTime,
     policyCheckOutTime,
     parsed.checkIn,
@@ -425,7 +459,7 @@ export default function RoomBookingPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void refreshQuote();
-    }, 350);
+    }, 80);
     return () => window.clearTimeout(timer);
   }, [refreshQuote]);
 
@@ -614,7 +648,7 @@ export default function RoomBookingPage() {
 
       <div className="mx-auto grid max-w-5xl gap-6 px-4 py-6 lg:grid-cols-[1.2fr_0.8fr]">
         <form onSubmit={onSubmit} className="space-y-6">
-          {bootstrapLoading ? (
+          {effectiveLoading ? (
             <div className="flex items-center gap-2 text-sm text-stone-500">
               <Loader2 className="h-4 w-4 animate-spin" /> Loading property…
             </div>
@@ -733,15 +767,16 @@ export default function RoomBookingPage() {
                           onChange={(e) => form.setValue("roomId", e.target.value)}
                         >
                           <option value="">Select an available room</option>
-                          {availableRooms.map((room) => (
-                            <option key={room.id} value={room.id}>
-                              {formatRoomLabel(room)} (
-                              {formatRoomTypeLabel(room.room_type)})
-                              {room.pricing?.price_per_night
-                                ? ` · ${formatInr(room.pricing.price_per_night)}/night`
-                                : ""}
-                            </option>
-                          ))}
+                          {availableRooms.map((room) => {
+                            const rateSummary = formatRoomPricingRateSummary(room.pricing);
+                            return (
+                              <option key={room.id} value={room.id}>
+                                {formatRoomLabel(room)} (
+                                {formatRoomTypeLabel(room.room_type)})
+                                {rateSummary ? ` · ${rateSummary}` : ""}
+                              </option>
+                            );
+                          })}
                         </select>
 
                         {selectedRoom ? (
@@ -749,8 +784,8 @@ export default function RoomBookingPage() {
                             <p className="font-medium">{formatRoomLabel(selectedRoom)}</p>
                             <p className="text-stone-500">
                               Up to {selectedRoom.capacity?.total_guests ?? 2} guests
-                              {selectedRoom.pricing?.price_per_night
-                                ? ` · ${formatInr(selectedRoom.pricing.price_per_night)}/night`
+                              {formatRoomPricingRateSummary(selectedRoom.pricing)
+                                ? ` · ${formatRoomPricingRateSummary(selectedRoom.pricing)}`
                                 : null}
                             </p>
                           </div>
@@ -899,9 +934,36 @@ export default function RoomBookingPage() {
                     <p className="text-stone-600">Duration: {quote.duration_label}</p>
                   ) : null}
                   {(quote.room_total ?? 0) > 0 ? (
-                    <div className="flex justify-between">
-                      <span>Room</span>
-                      <span>{formatInr(quote.room_total ?? 0)}</span>
+                    <div className="space-y-1">
+                      <div className="flex justify-between">
+                        <span>Room</span>
+                        <span>{formatInr(quote.room_total ?? 0)}</span>
+                      </div>
+                      {quote.booking_type !== "hourly" &&
+                      ((quote.weekday_nights ?? 0) > 0 || (quote.weekend_nights ?? 0) > 0) ? (
+                        <div className="space-y-0.5 pl-2 text-xs text-stone-500">
+                          {(quote.weekday_nights ?? 0) > 0 ? (
+                            <div className="flex justify-between">
+                              <span>
+                                {quote.weekday_nights} weekday night
+                                {quote.weekday_nights === 1 ? "" : "s"} ×{" "}
+                                {formatInr(quote.weekday_rate ?? 0)}
+                              </span>
+                              <span>{formatInr(quote.weekday_room_total ?? 0)}</span>
+                            </div>
+                          ) : null}
+                          {(quote.weekend_nights ?? 0) > 0 ? (
+                            <div className="flex justify-between">
+                              <span>
+                                {quote.weekend_nights} weekend night
+                                {quote.weekend_nights === 1 ? "" : "s"} (Fri–Sun) ×{" "}
+                                {formatInr(quote.weekend_rate ?? 0)}
+                              </span>
+                              <span>{formatInr(quote.weekend_room_total ?? 0)}</span>
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                   {(quote.extra_bed_total ?? 0) > 0 ? (

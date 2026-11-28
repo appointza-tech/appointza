@@ -12,6 +12,9 @@ export const ASSISTANT_SCREENS: Record<string, string> = {
   hospitality: "/organization/hospitality",
   timing: "/organization/timing",
   leads: "/organization/leads",
+  templates: "/organization/templates",
+  payments: "/organization/payment-settings",
+  locations: "/organization/locations",
 };
 
 /** Map current URL path → screenId for assistant context. */
@@ -27,6 +30,10 @@ export const ROUTE_TO_SCREEN: Array<{ prefix: string; screenId: string }> = [
   { prefix: "/organization/hospitality", screenId: "hospitality" },
   { prefix: "/organization/timing", screenId: "timing" },
   { prefix: "/organization/leads", screenId: "leads" },
+  { prefix: "/organization/templates", screenId: "templates" },
+  { prefix: "/organization/template-builder", screenId: "templates" },
+  { prefix: "/organization/payment-settings", screenId: "payments" },
+  { prefix: "/organization/locations", screenId: "locations" },
   { prefix: "/organization/dashboard", screenId: "dashboard" },
 ];
 

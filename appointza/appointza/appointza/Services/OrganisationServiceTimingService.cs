@@ -380,7 +380,8 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
                 (result, notificationContext) = await this.BookappoinmentTransaction(db, appoinment);
             }
 
-            if (notificationContext != null && result == "Successfully booked.")
+            if (notificationContext != null &&
+                result.StartsWith("Successfully booked.", StringComparison.Ordinal))
             {
                 await SendPostBookingNotificationsAsync(notificationContext);
             }

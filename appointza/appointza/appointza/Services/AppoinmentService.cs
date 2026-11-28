@@ -1614,33 +1614,78 @@ namespace appointza.Services
         {
             await HospitalitySchemaBootstrap.EnsureSchemaTransaction(db);
 
-            var query = @"
-                SELECT
-                    r.id AS room_id,
-                    r.room_number,
-                    COALESCE(r.guest->>'name', '') AS guest_name,
-                    COALESCE(r.guest->>'phone', '') AS guest_phone,
-                    COALESCE(r.guest->>'email', '') AS guest_email,
-                    COALESCE(r.booking->>'booking_id', '') AS booking_reference,
-                    COALESCE(r.booking->>'check_in', '') AS check_in,
-                    ol.city
-                FROM organisation_rooms r
-                LEFT JOIN organisationlocation ol ON ol.id = r.organisation_location_id
-                WHERE r.isactive = TRUE
-                  AND r.guest IS NOT NULL
-                  AND (
-                    COALESCE(NULLIF(TRIM(r.guest->>'phone'), ''), '') <> ''
-                    OR COALESCE(NULLIF(TRIM(r.guest->>'name'), ''), '') <> ''
-                  )";
-
+            var scopeFilters = "r.isactive = TRUE";
             if (req.organisationlocationid > 0)
-                query += " AND r.organisation_location_id = @organisationlocationid";
+                scopeFilters += " AND r.organisation_location_id = @organisationlocationid";
             if (req.organisationid > 0)
-                query += " AND r.organisation_id = @organisationid";
-            if (!string.IsNullOrWhiteSpace(req.mobilenumber))
-                query += " AND (r.guest->>'phone' ILIKE @mobilenumber OR r.guest->>'name' ILIKE @mobilenumber)";
+                scopeFilters += " AND r.organisation_id = @organisationid";
 
-            query += " ORDER BY COALESCE(r.booking->>'check_in', '') DESC, r.id DESC";
+            var searchFilter = string.IsNullOrWhiteSpace(req.mobilenumber)
+                ? ""
+                : " AND (src.guest_phone ILIKE @mobilenumber OR src.guest_name ILIKE @mobilenumber)";
+
+            var query = $@"
+                SELECT
+                    src.room_id,
+                    src.room_number,
+                    src.stay_user_id,
+                    src.guest_name,
+                    src.guest_phone,
+                    src.guest_email,
+                    src.booking_reference,
+                    src.check_in,
+                    src.city
+                FROM (
+                    SELECT
+                        r.id AS room_id,
+                        r.room_number,
+                        0::bigint AS stay_user_id,
+                        COALESCE(r.guest->>'name', '') AS guest_name,
+                        COALESCE(r.guest->>'phone', '') AS guest_phone,
+                        COALESCE(r.guest->>'email', '') AS guest_email,
+                        COALESCE(r.booking->>'booking_id', '') AS booking_reference,
+                        COALESCE(r.booking->>'check_in', '') AS check_in,
+                        COALESCE(ol.city, '') AS city
+                    FROM organisation_rooms r
+                    LEFT JOIN organisationlocation ol ON ol.id = r.organisation_location_id
+                    WHERE {scopeFilters}
+                      AND r.guest IS NOT NULL
+                      AND (
+                        COALESCE(NULLIF(TRIM(r.guest->>'phone'), ''), '') <> ''
+                        OR COALESCE(NULLIF(TRIM(r.guest->>'name'), ''), '') <> ''
+                      )
+                    UNION ALL
+                    SELECT
+                        r.id AS room_id,
+                        r.room_number,
+                        CASE
+                            WHEN COALESCE(stay->>'user_id', '') ~ '^[0-9]+$' THEN (stay->>'user_id')::bigint
+                            ELSE 0::bigint
+                        END AS stay_user_id,
+                        COALESCE(stay->'guest'->>'name', '') AS guest_name,
+                        COALESCE(stay->'guest'->>'phone', '') AS guest_phone,
+                        COALESCE(stay->'guest'->>'email', '') AS guest_email,
+                        COALESCE(stay->>'booking_id', '') AS booking_reference,
+                        COALESCE(stay->>'check_in', '') AS check_in,
+                        COALESCE(ol.city, '') AS city
+                    FROM organisation_rooms r
+                    LEFT JOIN organisationlocation ol ON ol.id = r.organisation_location_id
+                    CROSS JOIN LATERAL jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(r.booking->'stays') = 'array' THEN r.booking->'stays'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS stay
+                    WHERE {scopeFilters}
+                      AND (stay->'guest') IS NOT NULL
+                      AND LOWER(COALESCE(stay->>'status', '')) <> 'cancelled'
+                      AND (
+                        COALESCE(NULLIF(TRIM(stay->'guest'->>'phone'), ''), '') <> ''
+                        OR COALESCE(NULLIF(TRIM(stay->'guest'->>'name'), ''), '') <> ''
+                      )
+                ) src
+                WHERE 1=1 {searchFilter}
+                ORDER BY src.check_in DESC, src.room_id DESC";
 
             var command = db.GetCommand(query);
             if (req.organisationlocationid > 0)
@@ -1653,6 +1698,7 @@ namespace appointza.Services
             var roomClients = new List<ClientInfoRes>();
             using (DbDataReader reader = await db.Execute(command))
             {
+                long syntheticSeq = 1;
                 while (await reader.ReadAsync())
                 {
                     var guestName = reader["guest_name"]?.ToString()?.Trim() ?? "";
@@ -1660,14 +1706,18 @@ namespace appointza.Services
                     if (string.IsNullOrWhiteSpace(guestName) && string.IsNullOrWhiteSpace(guestPhone))
                         continue;
 
+                    var roomId = reader["room_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["room_id"]);
+                    var stayUserId = reader["stay_user_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["stay_user_id"]);
+                    var clientId = stayUserId > 0 ? stayUserId : -(roomId * 10000L + syntheticSeq++);
+
                     roomClients.Add(new ClientInfoRes
                     {
-                        userid = -Convert.ToInt64(reader["room_id"]),
+                        userid = clientId,
                         username = string.IsNullOrWhiteSpace(guestName) ? $"Room guest ({reader["room_number"]})" : guestName,
                         mobile = guestPhone,
                         city = reader["city"] == DBNull.Value ? "" : reader["city"].ToString() ?? "",
                         is_room_customer = true,
-                        room_id = reader["room_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["room_id"]),
+                        room_id = roomId,
                         room_number = reader["room_number"]?.ToString() ?? "",
                         booking_reference = reader["booking_reference"]?.ToString() ?? "",
                         guest_email = reader["guest_email"]?.ToString() ?? "",
@@ -1679,7 +1729,11 @@ namespace appointza.Services
             {
                 var phoneKey = NormalizeClientPhone(roomClient.mobile);
                 ClientInfoRes? existing = null;
-                if (!string.IsNullOrEmpty(phoneKey))
+                if (roomClient.userid > 0)
+                {
+                    existing = result.FirstOrDefault(c => c.userid == roomClient.userid);
+                }
+                if (existing == null && !string.IsNullOrEmpty(phoneKey))
                 {
                     existing = result.FirstOrDefault(c => NormalizeClientPhone(c.mobile) == phoneKey);
                 }
@@ -1700,14 +1754,11 @@ namespace appointza.Services
                     continue;
                 }
 
-                var duplicateRoom = result.Any(c => c.room_id == roomClient.room_id && c.is_room_customer);
-                if (!duplicateRoom)
-                {
-                    // Paginated lists must not append the full room-guest set onto every page.
-                    if (req.take > 0)
-                        continue;
-                    result.Add(roomClient);
-                }
+                // Append unpaginated/page-0 room-only guests so first-page customer load always includes them.
+                if (req.skip > 0)
+                    continue;
+
+                result.Add(roomClient);
             }
 
             result.Sort((a, b) => string.Compare(a.username, b.username, StringComparison.OrdinalIgnoreCase));

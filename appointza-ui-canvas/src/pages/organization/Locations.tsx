@@ -862,7 +862,20 @@ const LocationsScreen = ({
     setSavingOrganization(true);
     setIsLoading(true);
     try {
-      await organisationService.update(updatedOrganization);
+      let savedOk = await organisationService.update(updatedOrganization);
+      if (!savedOk) {
+        const refreshed = await refetchOrganization();
+        const freshVersion = refreshed.data?.version;
+        if (freshVersion && freshVersion !== updatedOrganization.version) {
+          savedOk = await organisationService.update({
+            ...updatedOrganization,
+            version: freshVersion,
+          });
+        }
+      }
+      if (!savedOk) {
+        throw new Error("Could not save organization details because a newer version exists. Please refresh and try again.");
+      }
 
       if (savingHospitality && hospitalitySettings) {
         const hospitalityPayload = {
@@ -876,6 +889,12 @@ const LocationsScreen = ({
         await hospitalityService.saveSettings(hospitalityPayload);
       }
 
+      const persistedOrg = {
+        ...updatedOrganization,
+        version: (updatedOrganization.version || 0) + 1,
+      };
+      setOrganization(persistedOrg);
+      queryClient.setQueryData(organisationQueryKey(organizationId), persistedOrg);
       toast({
         title: "Saved",
         description: "Organization details updated.",

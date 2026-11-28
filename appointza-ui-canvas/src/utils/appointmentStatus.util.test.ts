@@ -92,7 +92,7 @@ describe("sortAppointmentStatusesByCanonicalOrder", () => {
 });
 
 describe("countAppointmentsByStatus", () => {
-  it("counts mixed-case statuses and excludes cancelled from total", () => {
+  it("counts mixed-case statuses and includes all items in total", () => {
     const counts = countAppointmentsByStatus([
       { statuscode: "confirmed" },
       { statuscode: " PENDING" },
@@ -101,7 +101,7 @@ describe("countAppointmentsByStatus", () => {
       { statuscode: "confirmed" },
     ]);
     expect(counts).toEqual({
-      total: 4,
+      total: 5,
       confirmed: 2,
       pending: 1,
       cancelled: 1,

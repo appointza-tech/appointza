@@ -140,6 +140,10 @@ temp.notes = reader["notes"] == DBNull.Value ? "" : reader["notes"].ToString();
         }
         public async Task InsertTransaction(IDb db, OrganisationServices organisationservices)
         {
+                if (organisationservices.timetaken < 1 || organisationservices.timetaken > 1440)
+                {
+                    throw new ArgumentException("Duration must be between 1 and 1440 minutes.");
+                }
                 String query = @"
                 INSERT INTO OrganisationServices (
                     prize,weekday_price,weekend_price,is_price_different,timetaken,servicesids,Iscombo,offerprize,Servicename,code,version,show_price,createdby,createdon,modifiedby,modifiedon,attributes,isactive,issuspended,organisationid,organisationlocationid,isfactory,rating,notes
@@ -202,6 +206,10 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
         }
         public async Task<bool> UpdateTransaction(IDb db, OrganisationServices organisationservices)
         {
+            if (organisationservices.timetaken < 1 || organisationservices.timetaken > 1440)
+            {
+                throw new ArgumentException("Duration must be between 1 and 1440 minutes.");
+            }
             bool result = false;
                 String query = @"
                 UPDATE OrganisationServices

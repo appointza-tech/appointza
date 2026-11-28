@@ -67,3 +67,30 @@ export interface EmailInboxSyncResult {
   inserted: number;
   message: string;
 }
+
+export interface EmailReplyReq {
+  message_id?: number;
+  to_email?: string;
+  subject?: string;
+  body_text: string;
+}
+
+export interface EmailConnectionStatusDto {
+  connected: boolean;
+  integration_id: number;
+  connection_name: string;
+  email_provider: string;
+  email_address: string;
+  sender_name: string;
+  reply_to: string;
+  smtp_host: string;
+  smtp_port: number;
+  has_smtp_password: boolean;
+}
+
+export interface EmailVerifyConnectionResult {
+  success: boolean;
+  smtp_ok: boolean;
+  imap_ok: boolean;
+  message: string;
+}

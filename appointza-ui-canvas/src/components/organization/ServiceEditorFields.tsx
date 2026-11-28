@@ -56,8 +56,7 @@ export function ServiceEditorFields({
         </Label>
         <NumberInput
           id={`${prefix}duration`}
-          min={1}
-          max={1440}
+          emptyWhenZero={false}
           value={service.timetaken}
           onValueChange={(timetaken) => onChange({ ...service, timetaken })}
           className={serviceFormInputClass}
@@ -211,8 +210,7 @@ export function ComboEditorFields({
         </Label>
         <NumberInput
           id={`${prefix}duration`}
-          min={1}
-          max={1440}
+          emptyWhenZero={false}
           value={service.timetaken}
           onValueChange={(timetaken) => onChange({ ...service, timetaken })}
           className={serviceFormInputClass}

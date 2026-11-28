@@ -75,6 +75,36 @@ namespace appointza.Models
         public string body_text { get; set; } = "This is a test email from Appointza.";
     }
 
+    public class EmailReplyReq
+    {
+        public long message_id { get; set; }
+        public string to_email { get; set; } = "";
+        public string subject { get; set; } = "";
+        public string body_text { get; set; } = "";
+    }
+
+    public class EmailConnectionStatusDto
+    {
+        public bool connected { get; set; }
+        public long integration_id { get; set; }
+        public string connection_name { get; set; } = "";
+        public string email_provider { get; set; } = "gmail";
+        public string email_address { get; set; } = "";
+        public string sender_name { get; set; } = "";
+        public string reply_to { get; set; } = "";
+        public string smtp_host { get; set; } = "";
+        public int smtp_port { get; set; } = 587;
+        public bool has_smtp_password { get; set; }
+    }
+
+    public class EmailVerifyConnectionResult
+    {
+        public bool success { get; set; }
+        public bool smtp_ok { get; set; }
+        public bool imap_ok { get; set; }
+        public string message { get; set; } = "";
+    }
+
     public class EmailSendResult
     {
         public bool success { get; set; }
@@ -94,6 +124,7 @@ namespace appointza.Models
     public class OrgEmailSmtpCredentials
     {
         public long integration_id { get; set; }
+        public string connection_name { get; set; } = "";
         public string email_provider { get; set; } = "gmail";
         public string email_address { get; set; } = "";
         public string sender_name { get; set; } = "";

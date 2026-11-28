@@ -1,0 +1,526 @@
+import { expect, test, type Page } from "@playwright/test";
+
+function futureIso(daysAhead: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysAhead);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function todayIso(): string {
+  return futureIso(0);
+}
+
+async function seedAdminSession(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("auth_token", "e2e-admin-token");
+    localStorage.setItem("user_type", "organization");
+    localStorage.setItem(
+      "user_context",
+      JSON.stringify({
+        userid: 101,
+        usermobile: "9000000099",
+        username: "QA Owner",
+        useremail: "qa-owner@appointza.test",
+        organisationid: 35,
+        organisationlocationid: 37,
+        accesstoken: "e2e-admin-token",
+      }),
+    );
+    localStorage.setItem("selected_organisation_location_id", "37");
+  });
+}
+
+async function seedCustomerSession(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("auth_token", "e2e-user-token");
+    localStorage.setItem("user_type", "user");
+    localStorage.setItem(
+      "user_context",
+      JSON.stringify({
+        userid: 94,
+        usermobile: "8270612215",
+        username: "Appointza Guest",
+        useremail: "appointza@gmail.com",
+        organisationid: 0,
+        organisationlocationid: 0,
+        accesstoken: "e2e-user-token",
+      }),
+    );
+  });
+}
+
+async function mockCommonAdminApis(page: Page, overrides?: {
+  rooms?: unknown[];
+  boardRooms?: unknown[];
+  onStayAction?: (body: Record<string, unknown>) => { status: number; body: unknown };
+  onSaveRoom?: (body: Record<string, unknown>) => Promise<{ status: number; body: unknown }> | { status: number; body: unknown };
+  clients?: unknown[];
+}) {
+  const defaultRooms = overrides?.rooms ?? [
+    {
+      id: 9,
+      organisation_id: 35,
+      organisation_location_id: 37,
+      room_number: "101",
+      room_name: null,
+      room_type: "double",
+      floor_number: 1,
+      status: "reserved",
+      capacity: { adults_allowed: 2, children_allowed: 1, total_guests: 3, extra_beds_allowed: 0 },
+      pricing: { price_per_night: 1500, weekend_price: 0, price_per_hour: 0, extra_guest_charge: 0, tax_percentage: 12 },
+      amenities: [],
+      booking_rules: { room_code: "room-101" },
+      guest: null,
+      payment: null,
+      booking: {
+        booking_id: "BK-261205-0001",
+        check_in: "2026-12-05",
+        check_out: "2026-12-06",
+        nights: 1,
+        stays: [
+          {
+            booking_id: "BK-261205-0001",
+            booking_guid: "guid-dec5",
+            check_in: "2026-12-05",
+            check_out: "2026-12-06",
+            nights: 1,
+            persons: 2,
+            status: "reserved",
+            closed: false,
+            guest: { name: "Appointza", phone: "8270612215", email: "appointza@gmail.com" },
+            payment: { total: 2000, paid: 0, balance: 2000 },
+            package_ids: [],
+          },
+        ],
+      },
+      availability_state: "Reserved",
+      has_active_booking: true,
+      can_manage: true,
+    },
+  ];
+
+  await page.route("**/api/**", async (route) => {
+    const url = route.request().url();
+    const method = route.request().method();
+    const json = (item: unknown, status = 200) =>
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ item }) });
+
+    if (url.includes("/Organisation/Select") || url.includes("/Organisation/GetById")) {
+      return json([{ id: 35, name: "Appointza Stay", organisation_type: "both", isactive: true, attributes_json: JSON.stringify({ catalog_offerings: ["services", "rooms"] }) }]);
+    }
+    if (url.includes("/OrganisationOnboarding/")) {
+      return json({
+        organisation_id: 35,
+        is_complete: true,
+        current_step: "complete",
+        selected_offerings: ["services", "stay"],
+        configured_offerings: ["services", "stay"],
+        skipped_offerings: [],
+        profile_complete: true,
+        location_complete: true,
+      });
+    }
+    if (url.includes("/OrganisationLocation/Select")) {
+      return json([{ id: 37, organisationid: 35, name: "Main Branch", city: "Chennai", state: "TN", isactive: true }]);
+    }
+    if (url.includes("/OrganisationHospitalityContent/GetProfile")) {
+      return json({
+        organisation_id: 35,
+        organisation_type: "both",
+        property_type: "hotel",
+        booking_type: "overnight",
+        checkin_time: "14:00",
+        checkout_time: "11:00",
+        overnight_time_mode: "fixed",
+        payment_policy: "Pay at property",
+        cancellation_policy: "Free cancellation up to 24 hours before check-in.",
+      });
+    }
+    if (url.includes("/OrganisationRoom/SelectStatusEvents")) {
+      return json([]);
+    }
+    if (url.includes("/OrganisationRoom/GetStatusBoard")) {
+      const rooms = overrides?.boardRooms ?? defaultRooms;
+      return json({
+        organisation_id: 35,
+        today: todayIso(),
+        as_of: todayIso(),
+        rooms,
+        floors: [{ floor_number: 1, label: "Floor 1", rooms }],
+        status_summary: [{ value: "available", label: "Available", count: rooms.length }],
+        occupancy_by_day: { "2026-12-05": 1 },
+        available_count: 0,
+        occupied_count: rooms.length,
+      });
+    }
+    if (url.includes("/OrganisationRoom/Select")) {
+      return json(defaultRooms);
+    }
+    if (url.includes("/OrganisationRoom/Save") && method === "POST") {
+      if (overrides?.onSaveRoom) {
+        const payload = JSON.parse(route.request().postData() || "{}") as Record<string, unknown>;
+        const res = await overrides.onSaveRoom(payload);
+        return route.fulfill({ status: res.status, contentType: "application/json", body: JSON.stringify(res.body) });
+      }
+      return json(defaultRooms[0]);
+    }
+    if (url.includes("/OrganisationRoom/UpdateStayAction") && method === "POST") {
+      const payload = JSON.parse(route.request().postData() || "{}") as Record<string, unknown>;
+      if (overrides?.onStayAction) {
+        const res = overrides.onStayAction(payload);
+        return route.fulfill({ status: res.status, contentType: "application/json", body: JSON.stringify(res.body) });
+      }
+      return json(true);
+    }
+    if (url.includes("/Appoinment/SelectUniqueClients")) {
+      return json(
+        overrides?.clients ?? [
+          {
+            userid: 94,
+            username: "Appointza Guest",
+            mobile: "8270612215",
+            city: "Chennai",
+            is_room_customer: true,
+            room_id: 9,
+            room_number: "101",
+            booking_reference: "BK-261205-0001",
+            guest_email: "appointza@gmail.com",
+          },
+        ],
+      );
+    }
+    if (url.includes("/Appoinment/SearchAppointmentsByMobile")) {
+      return json([]);
+    }
+    if (url.includes("/Appoinment/SelectBookedAppoinment")) {
+      return json([]);
+    }
+    if (url.includes("/ReferenceValue/Select")) {
+      return json([]);
+    }
+    if (url.includes("/SupportTicket")) {
+      return json([]);
+    }
+    return json([]);
+  });
+}
+
+test.describe("Appointza Room & Customer QA E2E", () => {
+  test("UC1, UC2, UC7: Bookings > Rooms loads blank-name / null-guest rooms without crash and enforces check-in & cancel rules", async ({ page }) => {
+    await seedAdminSession(page);
+    const futureCheckIn = futureIso(7);
+    const futureCheckOut = futureIso(8);
+    await mockCommonAdminApis(page, {
+      boardRooms: [
+        {
+          id: 9,
+          organisation_id: 35,
+          organisation_location_id: 37,
+          room_number: "101",
+          room_name: null,
+          room_type: "double",
+          floor_number: 1,
+          status: "reserved",
+          capacity: { adults_allowed: 2, children_allowed: 1, total_guests: 3, extra_beds_allowed: 0 },
+          pricing: { price_per_night: 1500, weekend_price: 0 },
+          guest: null,
+          payment: null,
+          booking: {
+            booking_id: "BK-FUTURE-1",
+            check_in: futureCheckIn,
+            check_out: futureCheckOut,
+            nights: 1,
+            stays: [
+              {
+                booking_id: "BK-FUTURE-1",
+                booking_guid: "g-fut",
+                check_in: futureCheckIn,
+                check_out: futureCheckOut,
+                nights: 1,
+                persons: 2,
+                status: "reserved",
+                closed: false,
+                guest: { name: "Appointza", phone: "8270612215" },
+                payment: { total: 1500, paid: 0, balance: 1500 },
+                package_ids: [],
+              },
+            ],
+          },
+          availability_state: "Reserved",
+          has_active_booking: true,
+          can_manage: true,
+        },
+        {
+          id: 10,
+          organisation_id: 35,
+          organisation_location_id: 37,
+          room_number: "102",
+          room_name: "Old Checked Out Room",
+          room_type: "suite",
+          floor_number: 1,
+          status: "cleaning",
+          guest: null,
+          payment: null,
+          booking: {
+            booking_id: "BK-OLD-1",
+            check_in: todayIso(),
+            check_out: futureIso(1),
+            nights: 1,
+            stays: [
+              {
+                booking_id: "BK-OLD-1",
+                booking_guid: "g-old",
+                check_in: todayIso(),
+                check_out: futureIso(1),
+                nights: 1,
+                persons: 2,
+                status: "checked_out",
+                closed: true,
+                guest: { name: "Past Guest", phone: "9111111111" },
+                payment: { total: 2000, paid: 2000, balance: 0 },
+                package_ids: [],
+              },
+            ],
+          },
+          availability_state: "Cleaning",
+          has_active_booking: false,
+          can_manage: true,
+        },
+      ],
+    });
+
+    await page.goto("/organization/appointments?kind=rooms");
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    await expect(page.getByText("Room 101")).toBeVisible();
+    await expect(page.getByText("Room 102")).toBeVisible();
+    await expect(page.getByText("Checked out", { exact: true })).toBeVisible();
+
+    // UC2: future stay disables Check-in with date hint
+    await page.getByRole("button", { name: "View customer details" }).first().click();
+    await expect(page.getByText(/Check-in opens on/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Check-in" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+
+    // UC7: checked-out stay shows disabled cancel with clear reason
+    await page.getByRole("button", { name: "View customer details" }).nth(1).click();
+    await expect(page.getByText("Checked-out bookings cannot be cancelled.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Cancel booking/i })).toBeDisabled();
+  });
+
+  test("UC8, UC9, UC17, UC18: Room cards hide future guest today, editor shows booked + max guests, and save handles concurrency/errors", async ({ page }) => {
+    await seedAdminSession(page);
+    let saveCalls = 0;
+    const futureRoom = {
+      id: 9,
+      organisation_id: 35,
+      organisation_location_id: 37,
+      room_number: "101",
+      room_name: "Deluxe Room",
+      room_type: "double",
+      floor_number: 1,
+      status: "reserved",
+      capacity: { adults_allowed: 2, children_allowed: 1, total_guests: 3, extra_beds_allowed: 0 },
+      pricing: { price_per_night: 1500, weekend_price: 2000, price_per_hour: 0, extra_guest_charge: 0, tax_percentage: 12 },
+      amenities: [],
+      booking_rules: { room_code: "room-101" },
+      guest: { name: "Appointza", phone: "8270612215" },
+      payment: { total: 2000, paid: 0, balance: 2000 },
+      booking: {
+        booking_id: "BK-FUTURE-9",
+        check_in: futureIso(7),
+        check_out: futureIso(8),
+        nights: 1,
+        stays: [
+          {
+            booking_id: "BK-FUTURE-9",
+            booking_guid: "g-fut-9",
+            check_in: futureIso(7),
+            check_out: futureIso(8),
+            nights: 1,
+            persons: 2,
+            status: "reserved",
+            closed: false,
+            guest: { name: "Appointza", phone: "8270612215" },
+            payment: { total: 2000, paid: 0, balance: 2000 },
+            package_ids: [],
+          },
+        ],
+      },
+    };
+    await mockCommonAdminApis(page, {
+      rooms: [futureRoom],
+      boardRooms: [
+        {
+          ...futureRoom,
+          status: "available",
+          availability_state: "Available",
+          guest: null,
+          payment: null,
+        },
+      ],
+      onSaveRoom: async () => {
+        saveCalls++;
+        return { status: 400, body: { error: "Weekday price must be positive." } };
+      },
+    });
+
+    await page.goto("/organization/hospitality?section=rooms");
+    await expect(page.getByText("Room 101")).toBeVisible();
+    // UC8: Today card should NOT say "Guest: Appointza" for future booking
+    await expect(page.getByText("Guest: Appointza")).toHaveCount(0);
+    await expect(page.getByText(/Upcoming stay:/)).toBeVisible();
+
+    // UC9: Editor shows booked guests and max capacity together ("2 guests · max 3")
+    await page.getByText("Room 101").click();
+    await expect(page.getByText("2 guests · max 3")).toBeVisible();
+
+    // UC18: API error surfaces clearly inside sheet without spinning forever
+    await page.getByRole("button", { name: "Save Room" }).click();
+    await expect(page.getByRole("alert")).toContainText("Weekday price must be positive.");
+    expect(saveCalls).toBe(1);
+  });
+
+  test("UC6, UC13, UC15, UC20, UC22: Customer flows (Cancelled badge, weekend breakdown, Customers profile click, /dashboard role redirect)", async ({ page }) => {
+    // 1) UC15: Admin clicks room-guest row in Customers -> opens profile without "Customer not found"
+    await seedAdminSession(page);
+    await mockCommonAdminApis(page);
+    await page.goto("/organization/clients");
+    await expect(page.getByText("Appointza Guest")).toBeVisible();
+    await page.getByText("Appointza Guest").click();
+    await expect(page.getByText("Customer not found")).toHaveCount(0);
+    await expect(page.getByText("8270612215")).toBeVisible();
+
+    // 2) UC22: /dashboard redirects org admin to /organization/dashboard
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/organization\/dashboard/);
+
+    // 3) Switch to customer session -> check /dashboard redirect, My Room Bookings Cancelled status, and /book weekend pricing
+    const customerContext = await page.context();
+    const customerPage = await customerContext.newPage();
+    await seedCustomerSession(customerPage);
+    await customerPage.route("**/api/**", async (route) => {
+      const url = route.request().url();
+      const json = (item: unknown) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ item }) });
+
+      if (url.includes("/GuestHospitalityBooking/MyBookings")) {
+        return json([
+          {
+            booking_id: "BK-CANCEL-1",
+            booking_guid: "g-c-1",
+            organisation_id: 35,
+            organisation_location_id: 37,
+            organisation_name: "Appointza Stay",
+            location_name: "Main",
+            city: "Chennai",
+            state: "TN",
+            room_id: 9,
+            room_number: "101",
+            room_name: "Deluxe Room",
+            room_type: "double",
+            guest_name: "Appointza Guest",
+            phone: "8270612215",
+            email: "appointza@gmail.com",
+            check_in: "2026-12-05",
+            check_out: "2026-12-06",
+            nights: 1,
+            persons: 2,
+            closed: true,
+            status: "cancelled",
+            total: 2000,
+            paid: 0,
+            balance: 2000,
+            pay_at_property: true,
+            can_cancel: false,
+          },
+        ]);
+      }
+      if (url.includes("/GuestHospitalityBooking/Index")) {
+        return json({
+          organisation: {
+            id: 35,
+            name: "Appointza Stay",
+            location_id: 37,
+            location_name: "Main",
+            booking_type: "overnight",
+            check_in_time: "14:00",
+            check_out_time: "11:00",
+            overnight_time_mode: "fixed",
+            payment_policy: "Pay at property",
+            cancellation_policy: "Free cancellation up to 24 hours before check-in.",
+            packages: [],
+            guest_services: [],
+          },
+          rooms: [
+            {
+              id: "room-101",
+              room_number: "101",
+              room_name: "Deluxe Room",
+              room_type: "double",
+              floor_number: 1,
+              capacity: { total_guests: 3, extra_beds_allowed: 0 },
+              pricing: { price_per_night: 1500, weekend_price: 2000, price_per_hour: 0 },
+              available_for_dates: true,
+            },
+          ],
+          packages: [],
+        });
+      }
+      if (url.includes("/GuestHospitalityBooking/Quote")) {
+        return json({
+          booking_type: "overnight",
+          nights: 3,
+          duration: 3,
+          duration_label: "3 nights",
+          room_total: 5500,
+          weekday_nights: 1,
+          weekend_nights: 2,
+          weekday_rate: 1500,
+          weekend_rate: 2000,
+          weekday_room_total: 1500,
+          weekend_room_total: 4000,
+          total: 5500,
+          max_extra_beds: 0,
+          max_persons: 3,
+        });
+      }
+      if (url.includes("/Appoinment/SelectBookedAppoinment")) {
+        return json([
+          {
+            id: 205,
+            appoinmentdate: "2026-12-05T00:00:00",
+            fromtime: "10:00:00",
+            totime: "10:30:00",
+            statuscode: "PENDING",
+            organisationname: "Appointza Stay",
+            organizationid: 35,
+            organisationlocationid: 37,
+            createdon: "2026-11-28T10:00:00Z",
+            attributes: { servicelist: [{ id: 1, servicename: "Haircut", serviceprice: 200 }] },
+          },
+        ]);
+      }
+      return json([]);
+    });
+
+    // UC22: customer /dashboard redirects to /user/dashboard + UC20 formatted date "Sat, 5 Dec 2026" + booking ref
+    await customerPage.goto("/dashboard");
+    await expect(customerPage).toHaveURL(/\/user\/dashboard/);
+    await expect(customerPage.getByText(/Sat, 5 Dec,? 2026/).first()).toBeVisible();
+    await expect(customerPage.getByText("APT-205").first()).toBeVisible();
+
+    // UC6: Cancelled room booking shows "Cancelled", not "Completed"
+    await customerPage.goto("/user/my-room-bookings");
+    await expect(customerPage.getByText("Cancelled")).toBeVisible();
+    await expect(customerPage.getByText("Completed")).toHaveCount(0);
+
+    // UC13: /book displays weekend pricing & breakdown
+    await customerPage.goto("/book?organisationId=35&locationId=37&roomId=room-101&checkIn=2026-12-03&checkOut=2026-12-06");
+    await expect(customerPage.getByText(/Up to .*₹1,500\/night · ₹2,000\/night \(Fri–Sun\)/)).toBeVisible();
+    await expect(customerPage.getByText(/1 weekday night × ₹1,500/)).toBeVisible();
+    await expect(customerPage.getByText(/2 weekend nights \(Fri–Sun\) × ₹2,000/)).toBeVisible();
+    await expect(customerPage.getByText("₹5,500").first()).toBeVisible();
+
+    await customerPage.close();
+  });
+});

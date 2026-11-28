@@ -3,9 +3,12 @@ import type {
   EmailCampaignDto,
   EmailCampaignRecipientDto,
   EmailCampaignUpsertReq,
+  EmailConnectionStatusDto,
   EmailInboxSyncResult,
   EmailMessageDto,
+  EmailReplyReq,
   EmailSendResult,
+  EmailVerifyConnectionResult,
 } from "@/models/emailCampaign.model";
 import { AxiosHelperUtils } from "@/utils/axioshelper.utils";
 import { environment } from "@/utils/environment";
@@ -88,5 +91,31 @@ export class EmailCampaignService {
       `${this.baseurl}/inbox?limit=${limit}`,
     );
     return resp.item ?? [];
+  }
+
+  async getConnectionStatus(): Promise<EmailConnectionStatusDto> {
+    const resp = await this.http.get<ActionRes<EmailConnectionStatusDto>>(
+      `${this.baseurl}/connection-status`,
+    );
+    if (!resp.item) throw new Error("Could not load email connection status.");
+    return resp.item;
+  }
+
+  async verifyConnection(): Promise<EmailVerifyConnectionResult> {
+    const resp = await this.http.post<ActionRes<EmailVerifyConnectionResult>>(
+      `${this.baseurl}/verify-connection`,
+      {},
+    );
+    if (!resp.item) throw new Error("Email verification failed.");
+    return resp.item;
+  }
+
+  async replyToMessage(req: EmailReplyReq): Promise<EmailMessageDto> {
+    const resp = await this.http.post<ActionRes<EmailMessageDto>>(
+      `${this.baseurl}/inbox/reply`,
+      req,
+    );
+    if (!resp.item) throw new Error("Could not send reply.");
+    return resp.item;
   }
 }

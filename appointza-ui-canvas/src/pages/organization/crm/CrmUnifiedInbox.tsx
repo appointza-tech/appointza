@@ -12,6 +12,7 @@ import {
   Check,
   CheckCheck,
   CircleAlert,
+  ImagePlus,
   Loader2,
   MessageCircle,
   MoreVertical,
@@ -21,10 +22,11 @@ import {
   RefreshCw,
   Search,
   Send,
-  Smile,
   UserRound,
   WifiOff,
+  X,
 } from "lucide-react";
+import { WhatsAppMediaImage } from "@/components/crm/WhatsAppMediaImage";
 import { useAuth } from "@/contexts/AuthContext";
 import { useStaff } from "@/hooks/useStaff";
 import { useWhatsAppCrmRealtime } from "@/hooks/useWhatsAppCrmRealtime";
@@ -179,6 +181,8 @@ export default function CrmUnifiedInbox() {
   const [messagesError, setMessagesError] = useState<string | null>(null);
 
   const [composer, setComposer] = useState("");
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [selectedImagePreview, setSelectedImagePreview] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [approvedTemplates, setApprovedTemplates] = useState<WhatsAppTemplateDto[]>([]);
@@ -194,6 +198,21 @@ export default function CrmUnifiedInbox() {
   const threadEndRef = useRef<HTMLDivElement | null>(null);
   const markReadTimerRef = useRef<number | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!selectedImage) {
+      setSelectedImagePreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(selectedImage);
+    setSelectedImagePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedImage]);
+
+  useEffect(() => {
+    setSelectedImage(null);
+  }, [selectedId]);
 
   const selected = useMemo(() => {
     if (selectedId == null) return null;
@@ -661,14 +680,43 @@ export default function CrmUnifiedInbox() {
     }
   };
 
+  const clearSelectedImage = () => {
+    setSelectedImage(null);
+    if (imageInputRef.current) {
+      imageInputRef.current.value = "";
+    }
+  };
+
+  const onImagePicked = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type.toLowerCase())) {
+      setSendError("Only JPEG, PNG, and WebP images are supported.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setSendError("Image must be 5 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+    setSendError(null);
+    setSelectedImage(file);
+  };
+
   const onSend = async () => {
     if (!selectedId || sending) return;
     const text = composer.trim();
-    if (!text) return;
+    const imageFile = selectedImage;
+    if (!text && !imageFile) return;
+
     setSending(true);
     setSendError(null);
     const tempId = -Date.now();
     const nowIso = new Date().toISOString();
+    const optimisticType = imageFile ? "image" : "text";
+    const optimisticText = imageFile ? text || "[image]" : text;
+
     // Show the green bubble immediately; replace with server row when the API returns.
     setMessages((prev) =>
       upsertMessage(prev, {
@@ -678,8 +726,8 @@ export default function CrmUnifiedInbox() {
         conversation_id: selectedId,
         provider_message_id: "",
         direction: "outbound",
-        message_type: "text",
-        text_content: text,
+        message_type: optimisticType,
+        text_content: optimisticText,
         media_id: "",
         status: "queued",
         failure_reason: "",
@@ -689,8 +737,12 @@ export default function CrmUnifiedInbox() {
       }),
     );
     setComposer("");
+    if (imageFile) clearSelectedImage();
+
     try {
-      const saved = await api.sendText(selectedId, text);
+      const saved = imageFile
+        ? await api.sendImage(selectedId, imageFile, text)
+        : await api.sendText(selectedId, text);
       setMessages((prev) =>
         upsertMessage(
           prev.filter((m) => m.id !== tempId),
@@ -701,7 +753,7 @@ export default function CrmUnifiedInbox() {
         upsertConversation(prev, {
           ...(selected as WhatsAppConversationDto),
           last_message_at: saved.created_at,
-          last_message_preview: text,
+          last_message_preview: imageFile ? (text ? `Image: ${text}` : "[image]") : text,
           last_message_direction: "outbound",
           last_message_status: saved.status,
           updated_at: saved.updated_at,
@@ -712,6 +764,7 @@ export default function CrmUnifiedInbox() {
     } catch (err: unknown) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
       setComposer(text);
+      if (imageFile) setSelectedImage(imageFile);
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
         (err instanceof Error
@@ -1194,7 +1247,11 @@ export default function CrmUnifiedInbox() {
                             )}
                             aria-hidden
                           />
-                          <p className="whitespace-pre-wrap break-words pr-1">{messageBody(m)}</p>
+                          {(m.message_type || "").toLowerCase() === "image" && m.id > 0 ? (
+                            <WhatsAppMediaImage messageId={m.id} caption={m.text_content} />
+                          ) : (
+                            <p className="whitespace-pre-wrap break-words pr-1">{messageBody(m)}</p>
+                          )}
                           <div className="mt-0.5 flex items-center justify-end gap-1 pl-8">
                             <time
                               className="text-[11px] text-[#667781]"
@@ -1273,19 +1330,68 @@ export default function CrmUnifiedInbox() {
                   </div>
                 )}
 
+                {selectedImage && selectedImagePreview ? (
+                  <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[#d1d7db] bg-white px-2.5 py-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <img
+                        src={selectedImagePreview}
+                        alt={selectedImage.name}
+                        className="h-12 w-12 shrink-0 rounded object-cover"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-[#111b21]">
+                          {selectedImage.name}
+                        </p>
+                        <p className="text-[11px] text-[#667781]">
+                          Ready to send · add an optional caption below
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearSelectedImage}
+                      className="rounded-full p-1 text-[#54656f] hover:bg-stone-100"
+                      aria-label="Remove attached image"
+                    >
+                      <X className="h-4 w-4" aria-hidden />
+                    </button>
+                  </div>
+                ) : null}
+
                 <div className="flex items-end gap-2">
-                  <span className="mb-1.5 hidden rounded-full p-2 text-[#54656f] sm:inline-flex">
-                    <Smile className="h-5 w-5 opacity-50" aria-hidden />
-                  </span>
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={onImagePicked}
+                    className="hidden"
+                    aria-label="Upload image to WhatsApp"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => imageInputRef.current?.click()}
+                    disabled={sending || selected.status === "closed" || !withinServiceWindow}
+                    title={
+                      withinServiceWindow
+                        ? "Attach image (JPEG, PNG, WebP up to 5 MB)"
+                        : "Images require an active 24h customer care window"
+                    }
+                    className="mb-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#54656f] transition hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label="Attach image"
+                  >
+                    <ImagePlus className="h-5 w-5" aria-hidden />
+                  </button>
                   <textarea
                     ref={composerRef}
                     value={composer}
                     onChange={(e) => setComposer(e.target.value)}
                     onKeyDown={onComposerKeyDown}
                     placeholder={
-                      withinServiceWindow
-                        ? "Type a message"
-                        : "Customer care window closed — use a template"
+                      selectedImage
+                        ? "Add a caption (optional)…"
+                        : withinServiceWindow
+                          ? "Type a message"
+                          : "Customer care window closed — use a template"
                     }
                     disabled={sending || selected.status === "closed" || !withinServiceWindow}
                     rows={1}
@@ -1296,11 +1402,11 @@ export default function CrmUnifiedInbox() {
                     type="button"
                     className={cn(
                       "mb-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition",
-                      canSendFreeform && composer.trim()
+                      canSendFreeform && (composer.trim() || selectedImage)
                         ? "bg-[#00a884] hover:bg-[#008f72]"
                         : "cursor-not-allowed bg-[#cfd6d8]",
                     )}
-                    disabled={!canSendFreeform || !composer.trim()}
+                    disabled={!canSendFreeform || (!composer.trim() && !selectedImage)}
                     onClick={() => void onSend()}
                     aria-label="Send message"
                   >

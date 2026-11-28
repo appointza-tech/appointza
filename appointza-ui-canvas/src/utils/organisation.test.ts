@@ -137,11 +137,14 @@ describe("Organisation utilities", () => {
 
     it("resolves initial offerings, navigation routes, and labels", () => {
       expect(defaultOfferingsForOrganisationType("hospitality")).toEqual(["rooms"]);
-      expect(defaultOfferingsForOrganisationType("both")).toEqual(["services", "events", "rooms"]);
+      expect(defaultOfferingsForOrganisationType("both")).toEqual(["services", "rooms"]);
       expect(resolveInitialCatalogOfferings(null, "hospitality")).toEqual(["rooms"]);
       expect(
         resolveInitialCatalogOfferings(JSON.stringify({ catalog_offerings: ["services"] }), "both"),
-      ).toEqual(["services", "events", "rooms"]);
+      ).toEqual(["services", "rooms"]);
+      expect(
+        resolveInitialCatalogOfferings(JSON.stringify({ catalog_offerings: ["services", "rooms"] }), "both"),
+      ).toEqual(["services", "rooms"]);
 
       expect(normalizeCatalogTab("events", ["services", "events"])).toBe("events");
       expect(normalizeCatalogTab("rooms", ["services"])).toBe("services");

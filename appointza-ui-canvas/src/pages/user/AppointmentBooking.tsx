@@ -3,10 +3,19 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Calendar } from "@/components/ui/calendar";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { 
   Calendar as CalendarIcon, 
   CalendarCheck,
+  CheckCircle2,
   Clock, 
   MapPin, 
   AlertCircle, 
@@ -18,6 +27,7 @@ import {
   ChevronRight
 } from "lucide-react";
 import { format } from "date-fns";
+import { formatAppointzaDate } from "@/utils/appointzaFormatters";
 import { cn } from "@/lib/utils";
 import UserLayout from "@/components/layout/UserLayout";
 import { useAuth } from "@/contexts/AuthContext";
@@ -142,6 +152,16 @@ const AppointmentBooking = () => {
   const [hasLeaveRequests, setHasLeaveRequests] = useState(false);
   const [isLoadingLeaveRequests, setIsLoadingLeaveRequests] = useState(false);
   const [bookingWindowDays, setBookingWindowDays] = useState<number>(5); // Default to 5 days if not loaded
+  const [rescheduleServiceIdsFromApi, setRescheduleServiceIdsFromApi] = useState<number[]>([]);
+  const [confirmedBooking, setConfirmedBooking] = useState<{
+    reference: string;
+    isReschedule: boolean;
+    statusLabel: string;
+    dateLabel: string;
+    timeLabel: string;
+    servicesLabel: string;
+    total: number;
+  } | null>(null);
   const appliedServicePreselect = useRef(false);
   const appliedSlotPrefill = useRef(false);
 
@@ -151,11 +171,50 @@ const AppointmentBooking = () => {
     window.location.replace(getMainAppAuthUrl(getCurrentAppPath()));
   }, []);
 
-  const preselectedServiceId = useMemo(() => {
-    const raw = searchParams.get("serviceId") || searchParams.get("serviceid") || "";
-    const parsed = parseInt(raw, 10);
-    return parsed > 0 ? parsed : 0;
-  }, [searchParams]);
+  const preselectedServiceIds = useMemo(() => {
+    const ids = new Set<number>();
+    const rawList = searchParams.get("serviceIds") || "";
+    for (const part of rawList.split(",")) {
+      const n = parseInt(part.trim(), 10);
+      if (n > 0) ids.add(n);
+    }
+    const single = parseInt(
+      searchParams.get("serviceId") || searchParams.get("serviceid") || "",
+      10,
+    );
+    if (single > 0) ids.add(single);
+    for (const id of rescheduleServiceIdsFromApi) {
+      if (id > 0) ids.add(id);
+    }
+    return Array.from(ids);
+  }, [searchParams, rescheduleServiceIdsFromApi]);
+
+  // If rescheduling without serviceIds in URL, load original appointment services so it's pre-selected.
+  useEffect(() => {
+    if (rescheduleAppointmentId <= 0 || !user?.id) return;
+    if ((searchParams.get("serviceIds") || searchParams.get("serviceId") || "").trim()) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const req = new AppoinmentSelectReq();
+        req.userid = user.id;
+        const rows = await appointmentService.SelectBookedAppoinment(req);
+        if (cancelled || !rows) return;
+        const prior = rows.find((a) => Number(a.id) === rescheduleAppointmentId);
+        const ids = (prior?.attributes?.servicelist ?? [])
+          .map((s) => Number(s.id || 0))
+          .filter((id) => id > 0);
+        if (ids.length > 0) {
+          setRescheduleServiceIdsFromApi(ids);
+        }
+      } catch {
+        // Best-effort prefill; user can still select services manually.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [rescheduleAppointmentId, user?.id, searchParams, appointmentService]);
 
   // Convert leave requests to holiday dates
   const convertLeaveRequestsToHolidays = useCallback(() => {
@@ -265,17 +324,20 @@ const AppointmentBooking = () => {
 
   // Calculate total amount based on selected date (weekday/weekend pricing)
   const calculateTotalAmount = useCallback(() => {
-    if (organisationDetails?.isserviceamount) {
-      // Calculate total using prices based on selected date
-      return selectedServices.reduce((total, selectedService) => {
-        // Find the original service to get pricing info
-        const service = services.find(s => s.id === selectedService.id);
-        if (!service) return total;
-        return total + calculateServicePrice(service, selectedDate);
-      }, 0);
-    } else {
-      return organisationDetails?.booking_amount || 5.10;
+    if (selectedServices.length === 0) return 0;
+
+    const serviceTotal = selectedServices.reduce((total, selectedService) => {
+      const service = services.find((s) => s.id === selectedService.id);
+      if (!service) return total + (Number(selectedService.serviceprice) || 0);
+      return total + calculateServicePrice(service, selectedDate);
+    }, 0);
+
+    if (organisationDetails?.isserviceamount || serviceTotal > 0) {
+      return serviceTotal;
     }
+
+    const fallbackAmount = Number(organisationDetails?.booking_amount || 0);
+    return fallbackAmount > 0 ? fallbackAmount : 0;
   }, [organisationDetails, selectedServices, services, selectedDate, calculateServicePrice]);
 
   // Carousel navigation functions
@@ -617,16 +679,29 @@ const AppointmentBooking = () => {
   };
 
   useEffect(() => {
-    if (appliedServicePreselect.current || preselectedServiceId <= 0 || services.length === 0) {
+    if (
+      appliedServicePreselect.current ||
+      preselectedServiceIds.length === 0 ||
+      services.length === 0
+    ) {
       return;
     }
-    const match = services.find((service) => service.id === preselectedServiceId);
-    if (!match) {
+    const matches = services.filter((service) => preselectedServiceIds.includes(service.id));
+    if (matches.length === 0) {
       return;
     }
     appliedServicePreselect.current = true;
-    handleServiceSelection(match);
-  }, [preselectedServiceId, services, handleServiceSelection]);
+    const prefilled = matches.map((service) => {
+      const item = new SelectedSerivice();
+      item.id = service.id;
+      item.servicename = service.Servicename;
+      item.serviceprice = calculateServicePrice(service, selectedDate);
+      item.servicetimetaken = service.timetaken;
+      item.iscombo = service.Iscombo;
+      return item;
+    });
+    setSelectedServices(prefilled);
+  }, [preselectedServiceIds, services, calculateServicePrice, selectedDate]);
 
   // Walk-in / calendar slot click: pre-select matching time when slots load.
   useEffect(() => {
@@ -814,19 +889,29 @@ const AppointmentBooking = () => {
               parseInt(organisationLocationId || "0", 10),
               rescheduleAppointmentId,
             );
+            const ref = parseBookingReference(freeBookingResponse);
+            const bookedSummary = {
+              reference: ref || (user?.id ? "Submitted" : ""),
+              isReschedule: rescheduleAppointmentId > 0,
+              statusLabel: "Pending",
+              dateLabel: formatAppointzaDate(selectedDate) || format(selectedDate, "dd MMM yyyy"),
+              timeLabel: `${formatTime(selectedTimeSlot.fromtime)} – ${formatTime(selectedTimeSlot.totime)}`,
+              servicesLabel: selectedServices.map((s) => s.servicename).join(", "),
+              total: totalAmount,
+            };
             setSelectedServices([]);
             setSelectedTimeSlot(new AppoinmentFinal());
-            const ref = parseBookingReference(freeBookingResponse);
+            setConfirmedBooking(bookedSummary);
             toast({
               title: rescheduleAppointmentId
-                ? "Appointment rescheduled"
-                : "Appointment Booked Successfully!",
-              description: ref
-                ? `Reference ${ref}. Your appointment is confirmed.`
-                : "Your appointment has been booked successfully.",
+                ? "Appointment Rescheduled"
+                : "Appointment Request Submitted",
+              description: rescheduleAppointmentId
+                ? `Rescheduled to ${bookedSummary.dateLabel} · ${bookedSummary.timeLabel}${ref ? ` (${ref})` : ""}.`
+                : ref
+                  ? `Reference ${ref} · Status: Pending confirmation.`
+                  : "Status: Pending confirmation.",
             });
-            
-            navigate('/user/dashboard');
           } else {
             toast({
               title: "Booking Error",
@@ -843,19 +928,29 @@ const AppointmentBooking = () => {
           parseInt(organisationLocationId || "0", 10),
           rescheduleAppointmentId,
         );
+        const ref = parseBookingReference(validationResponse);
+        const bookedSummary = {
+          reference: ref || "Submitted",
+          isReschedule: rescheduleAppointmentId > 0,
+          statusLabel: "Pending",
+          dateLabel: formatAppointzaDate(selectedDate) || format(selectedDate, "dd MMM yyyy"),
+          timeLabel: `${formatTime(selectedTimeSlot.fromtime)} – ${formatTime(selectedTimeSlot.totime)}`,
+          servicesLabel: selectedServices.map((s) => s.servicename).join(", "),
+          total: totalAmount,
+        };
         setSelectedServices([]);
         setSelectedTimeSlot(new AppoinmentFinal());
-        const ref = parseBookingReference(validationResponse);
+        setConfirmedBooking(bookedSummary);
         toast({
           title: rescheduleAppointmentId
-            ? "Appointment rescheduled"
-            : "Appointment Booked Successfully!",
-          description: ref
-            ? `Reference ${ref}. Your appointment is confirmed.`
-            : "Your appointment has been booked successfully!",
+            ? "Appointment Rescheduled"
+            : "Appointment Request Submitted",
+          description: rescheduleAppointmentId
+            ? `Rescheduled to ${bookedSummary.dateLabel} · ${bookedSummary.timeLabel}${ref ? ` (${ref})` : ""}.`
+            : ref
+              ? `Reference ${ref} · Status: Pending confirmation.`
+              : "Status: Pending confirmation.",
         });
-        
-        navigate('/user/dashboard');
       } else {
         // Slot is not available or other error - show the error message
         toast({
@@ -1063,8 +1158,9 @@ const AppointmentBooking = () => {
         return;
       }
 
-      if (bookingResponse === "Successfully booked." || bookingResponse === "Successfully booked") {
+      if (isBookingSuccessResponse(bookingResponse)) {
         // Fetch the newly created appointment to get its ID
+        const directRef = parseBookingReference(bookingResponse);
         const appointmentReq = new AppoinmentSelectReq();
         appointmentReq.userid = user?.id || 0;
         appointmentReq.organisationlocationid = appointment.organisationlocationid;
@@ -1091,6 +1187,9 @@ const AppointmentBooking = () => {
           })
           .sort((a, b) => b.id - a.id)[0]; // Get the most recent one
 
+        const finalRef =
+          directRef || (bookedAppointment?.id ? `APT-${bookedAppointment.id}` : "");
+
         if (bookedAppointment && bookedAppointment.id > 0) {
           // Verify payment with appointment ID
           try {
@@ -1108,7 +1207,9 @@ const AppointmentBooking = () => {
             if (verifyResult.isvalid) {
               toast({
                 title: "Payment Successful!",
-                description: "Your appointment has been booked and payment is confirmed.",
+                description: finalRef
+                  ? `Reference ${finalRef} · Payment received (Pending confirmation).`
+                  : "Your appointment has been booked and payment is received.",
               });
             } else {
               toast({
@@ -1128,16 +1229,26 @@ const AppointmentBooking = () => {
         } else {
           toast({
             title: "Payment Successful!",
-            description: "Your appointment has been booked. Payment verification will be processed.",
+            description: finalRef
+              ? `Reference ${finalRef} · Payment verification will be processed.`
+              : "Your appointment has been booked. Payment verification will be processed.",
           });
         }
 
+        const totalPaid = calculateTotalAmount();
+        setConfirmedBooking({
+          reference: finalRef || "Submitted",
+          isReschedule: rescheduleAppointmentId > 0,
+          statusLabel: "Pending",
+          dateLabel: formatAppointzaDate(selectedDate) || format(selectedDate, "dd MMM yyyy"),
+          timeLabel: `${formatTime(selectedTimeSlot.fromtime)} – ${formatTime(selectedTimeSlot.totime)}`,
+          servicesLabel: selectedServices.map((s) => s.servicename).join(", "),
+          total: totalPaid,
+        });
         setSelectedServices([]);
         setSelectedTimeSlot(new AppoinmentFinal());
         setPendingAppointment(null);
         setShowPaymentModal(false);
-
-        navigate('/user/dashboard');
       } else {
         toast({
           title: "Booking Error",
@@ -1444,6 +1555,16 @@ const AppointmentBooking = () => {
             return null;
           }
         })()}
+
+        {rescheduleAppointmentId > 0 ? (
+          <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <span className="font-semibold">
+              Rescheduling Appointment APT-{rescheduleAppointmentId}
+            </span>{" "}
+            — Your previous services are pre-selected below. Pick a new date &amp; time slot; status will remain{" "}
+            <span className="font-medium">Pending</span> until confirmed by the provider.
+          </div>
+        ) : null}
 
         <div className="grid md:grid-cols-5 gap-6 py-6 md:gap-6 items-start">
           {/* Left: services — scroll list only on md+ */}
@@ -1757,9 +1878,11 @@ const AppointmentBooking = () => {
             </div>
 
             <div className="bg-blue-50 border border-blue-200 rounded-3xl p-5 text-center text-blue-700 font-medium">
-              {calculateTotalAmount() > 0
-                ? `Total Amount: ₹${calculateTotalAmount().toLocaleString("en-IN")}`
-                : "Appointment is free"}
+              {selectedServices.length === 0
+                ? "Select service(s) to calculate total"
+                : calculateTotalAmount() > 0
+                  ? `Total Amount: ₹${calculateTotalAmount().toLocaleString("en-IN")}`
+                  : "Appointment is free"}
             </div>
 
             <Button
@@ -1771,13 +1894,96 @@ const AppointmentBooking = () => {
               {!isAuthenticated
                 ? "Login to Book Appointment"
                 : isPaymentRequired && hasPaymentCredentials && calculateTotalAmount() > 0
-                  ? `Pay ₹${calculateTotalAmount().toLocaleString("en-IN")} & Book`
+                  ? `${rescheduleAppointmentId > 0 ? "Pay & Reschedule" : "Pay & Book"} ₹${calculateTotalAmount().toLocaleString("en-IN")}`
                   : calculateTotalAmount() > 0
-                    ? `Confirm · ₹${calculateTotalAmount().toLocaleString("en-IN")}`
-                    : "Confirm Booking"}
+                    ? `${rescheduleAppointmentId > 0 ? "Confirm Reschedule" : "Confirm"} · ₹${calculateTotalAmount().toLocaleString("en-IN")}`
+                    : rescheduleAppointmentId > 0
+                      ? "Confirm Reschedule"
+                      : "Confirm Booking"}
             </Button>
           </div>
         </div>
+
+        <Dialog
+          open={!!confirmedBooking}
+          onOpenChange={(open) => {
+            if (!open) {
+              setConfirmedBooking(null);
+              navigate("/user/appointments");
+            }
+          }}
+        >
+          <DialogContent className="max-w-md rounded-3xl">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-lg text-zinc-900">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                {confirmedBooking?.isReschedule
+                  ? "Appointment Rescheduled"
+                  : "Appointment Request Submitted"}
+              </DialogTitle>
+              <DialogDescription>
+                Keep this booking reference for your records.
+              </DialogDescription>
+            </DialogHeader>
+            {confirmedBooking ? (
+              <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-500">Booking Reference</span>
+                  <span className="font-semibold text-zinc-900">{confirmedBooking.reference}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-500">Status</span>
+                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">
+                    {confirmedBooking.statusLabel}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-zinc-500">Date &amp; Time</span>
+                  <span className="text-right font-medium text-zinc-800">
+                    {confirmedBooking.dateLabel} · {confirmedBooking.timeLabel}
+                  </span>
+                </div>
+                {confirmedBooking.servicesLabel ? (
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-zinc-500 shrink-0">Services</span>
+                    <span className="text-right font-medium text-zinc-800">
+                      {confirmedBooking.servicesLabel}
+                    </span>
+                  </div>
+                ) : null}
+                <div className="flex items-center justify-between border-t border-zinc-200 pt-2">
+                  <span className="text-zinc-500">Total</span>
+                  <span className="font-semibold text-zinc-900">
+                    {confirmedBooking.total > 0
+                      ? `₹${confirmedBooking.total.toLocaleString("en-IN")}`
+                      : "Free"}
+                  </span>
+                </div>
+              </div>
+            ) : null}
+            <DialogFooter className="gap-2 sm:gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setConfirmedBooking(null);
+                  navigate("/user/dashboard");
+                }}
+              >
+                Dashboard
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  setConfirmedBooking(null);
+                  navigate("/user/appointments");
+                }}
+              >
+                My Appointments
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {/* TODO: Future implementation - Payment integration */}
       </div>

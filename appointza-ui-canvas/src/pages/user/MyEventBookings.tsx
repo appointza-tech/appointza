@@ -339,14 +339,34 @@ const MyEventBookings: React.FC = () => {
 
   const handleCancelRoom = async () => {
     if (!roomToCancel) return;
+    const cancelling = roomToCancel;
     setIsRoomActionBusy(true);
     try {
       await roomBookingService.cancel({
-        organisation_id: roomToCancel.organisation_id,
-        room_id: roomToCancel.room_id,
-        booking_id: roomToCancel.booking_id,
-        booking_guid: roomToCancel.booking_guid,
+        organisation_id: cancelling.organisation_id,
+        room_id: cancelling.room_id,
+        booking_id: cancelling.booking_id,
+        booking_guid: cancelling.booking_guid,
       });
+      setRoomBookings((prev) =>
+        prev.map((item) => {
+          const sameGuid =
+            cancelling.booking_guid &&
+            item.booking_guid &&
+            item.booking_guid === cancelling.booking_guid;
+          const sameKey =
+            item.room_id === cancelling.room_id &&
+            item.booking_id === cancelling.booking_id &&
+            item.check_in === cancelling.check_in;
+          if (!sameGuid && !sameKey) return item;
+          return {
+            ...item,
+            status: "cancelled",
+            closed: true,
+            can_cancel: false,
+          };
+        }),
+      );
       toast({ title: "Booking cancelled" });
       setRoomToCancel(null);
       await fetchBookings();
@@ -702,14 +722,48 @@ const MyEventBookings: React.FC = () => {
                       if (item.kind === "room") {
                         const room = item.room;
                         const place = [room.city, room.state].filter(Boolean).join(", ");
-                        const stayLabel = [room.check_in, room.check_out].filter(Boolean).join(" → ");
-                        const roomStatus = (room.closed ? "completed" : room.status || "reserved").toLowerCase();
+                        const checkInFormatted = formatAppointzaDate(room.check_in) || room.check_in;
+                        const checkOutFormatted = formatAppointzaDate(room.check_out) || room.check_out;
+                        const stayLabel = [checkInFormatted, checkOutFormatted].filter(Boolean).join(" → ");
+                        const rawStatus = (room.status || "").trim().toLowerCase();
+                        const roomStatus =
+                          rawStatus === "cancelled"
+                            ? "cancelled"
+                            : rawStatus === "no_show"
+                              ? "no_show"
+                              : rawStatus === "checked_out" || room.closed
+                                ? "completed"
+                                : rawStatus || "reserved";
+                        const roomStatusLabel =
+                          roomStatus === "cancelled"
+                            ? "Cancelled"
+                            : roomStatus === "no_show"
+                              ? "No Show"
+                              : roomStatus === "completed"
+                                ? "Completed"
+                                : roomStatus === "checked_in"
+                                  ? "Checked In"
+                                  : roomStatus === "modification_requested"
+                                    ? "Modification Requested"
+                                    : roomStatus === "confirmed"
+                                      ? "Confirmed"
+                                      : roomStatus === "checkout_pending"
+                                        ? "Checkout Pending"
+                                        : "Reserved";
                         const roomStatusClass =
-                          roomStatus === "completed" || roomStatus === "occupied"
-                            ? "bg-green-100 text-green-700"
-                            : roomStatus === "checkout_pending"
-                              ? "bg-amber-100 text-amber-700"
-                              : "bg-blue-100 text-blue-700";
+                          roomStatus === "cancelled"
+                            ? "bg-red-100 text-red-700"
+                            : roomStatus === "no_show"
+                              ? "bg-zinc-100 text-zinc-700"
+                              : roomStatus === "completed"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : roomStatus === "checked_in" || roomStatus === "occupied"
+                                  ? "bg-indigo-100 text-indigo-800"
+                                  : roomStatus === "confirmed"
+                                    ? "bg-sky-100 text-sky-800"
+                                    : roomStatus === "checkout_pending" || roomStatus === "modification_requested"
+                                      ? "bg-amber-100 text-amber-800"
+                                      : "bg-blue-100 text-blue-700";
                         return (
                           <div key={item.key} className="relative overflow-hidden rounded-[1.25rem] border border-zinc-100/90 bg-white p-5 shadow-[0_2px_20px_-4px_rgba(15,23,42,0.08)] transition-[transform,box-shadow,border-color] duration-300 hover:border-orange-200/45 hover:shadow-[0_18px_44px_-16px_rgba(15,23,42,0.14)] sm:p-6">
                             <div
@@ -737,13 +791,15 @@ const MyEventBookings: React.FC = () => {
                                       ({room.nights} {room.nights === 1 ? "night" : "nights"})
                                     </span>
                                   ) : null}
-                                </div>
+  
+                              </div>
                               ) : null}
                               {place || room.location_name ? (
                                 <div className="flex items-center gap-1.5 text-gray-600">
                                   <MapPin className="h-4 w-4 shrink-0 text-gray-500" aria-hidden />
                                   <span>{room.location_name ? `${room.location_name}${place ? ` · ${place}` : ""}` : place}</span>
-                                </div>
+  
+                              </div>
                               ) : null}
                               {room.booking_id ? (
                                 <div className="text-xs text-gray-500">Booking ID: {room.booking_id}</div>
@@ -752,12 +808,14 @@ const MyEventBookings: React.FC = () => {
                                 <div>
                                   <span className="font-semibold text-gray-900">Amount:</span>{" "}
                                   ₹{room.total.toLocaleString()}
-                                </div>
+  
+                              </div>
                               ) : null}
                               <div>
                                 <span className={`inline-block rounded-full px-3 py-1 text-xs ${roomStatusClass}`}>
-                                  {room.closed ? "Completed" : room.status.replaceAll("_", " ") || "Reserved"}
+                                  {roomStatusLabel}
                                 </span>
+
                               </div>
                               {room.pay_at_property
                                 ? cardPaymentPill("pay_at_property", "Pay at property")
@@ -786,6 +844,10 @@ const MyEventBookings: React.FC = () => {
                                   >
                                     Cancel
                                   </Button>
+                                ) : !room.closed && !room.can_cancel && roomStatus !== "checked_in" ? (
+                                  <span className="self-center text-[11px] text-zinc-400">
+                                    Free cancellation ended (&lt;24h before check-in)
+                                  </span>
                                 ) : null}
                                 {!room.closed && room.status !== "checked_in" ? (
                                   <Button
@@ -803,6 +865,7 @@ const MyEventBookings: React.FC = () => {
                                     Modify dates
                                   </Button>
                                 ) : null}
+
                               </div>
                             </div>
                           </div>
@@ -850,6 +913,7 @@ const MyEventBookings: React.FC = () => {
                               <div className="flex items-center gap-1.5">
                                 <Phone className="h-4 w-4 shrink-0 text-gray-500" aria-hidden />
                                 <span className="font-semibold text-gray-900">{booking.user_mobile}</span>
+
                               </div>
                             ) : null}
                             <div className="flex items-center gap-1.5 font-semibold text-gray-900">
@@ -860,6 +924,7 @@ const MyEventBookings: React.FC = () => {
                               <div>
                                 <span className="font-semibold text-gray-900">Amount:</span>{" "}
                                 ₹{booking.total_amount.toLocaleString()}
+
                               </div>
                             ) : null}
 
@@ -932,6 +997,7 @@ const MyEventBookings: React.FC = () => {
                                     )}
                                   </Button>
                                 )}
+
                               </div>
                             );
                           })()}

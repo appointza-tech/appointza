@@ -31,6 +31,7 @@ import {
   isUpcomingAppointmentStatus,
   normalizeAppointmentStatusCode,
 } from "@/utils/appointmentStatus.util";
+import { formatAppointzaDate } from "@/utils/appointzaFormatters";
 
 /** Shared shell — soft elevation, warm hover, top accent (matches Appointza / Explore tone). */
 const appointmentCardClassName =
@@ -347,11 +348,10 @@ const UserAppointments = () => {
                         <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                           <div className="min-w-0 flex-1">
                             <p className="line-clamp-2 text-lg font-semibold leading-snug tracking-tight text-zinc-900 sm:text-xl">
-                              {new Date(appointment.appoinmentdate).toLocaleDateString("en-US", {
-                                weekday: "short",
-                                month: "short",
-                                day: "numeric",
-                              })}
+                              {formatAppointzaDate(appointment.appoinmentdate) || String(appointment.appoinmentdate)}
+                            </p>
+                            <p className="mt-1 text-xs font-medium text-zinc-500">
+                              Ref: APT-{appointment.id}
                             </p>
                             <p className="mt-1.5 flex items-center gap-2 text-sm text-zinc-500">
                               <span className="inline-flex size-7 items-center justify-center rounded-lg bg-zinc-100 text-zinc-500">
@@ -442,8 +442,13 @@ const UserAppointments = () => {
                                       variant="outline"
                                       className="w-full min-h-[48px] rounded-2xl border-zinc-200 bg-white py-3.5 text-sm font-medium text-zinc-800 shadow-sm touch-manipulation"
                                       onClick={() => {
+                                        const serviceIds = (appointment.attributes?.servicelist ?? [])
+                                          .map((s) => Number(s.id || 0))
+                                          .filter((id) => id > 0)
+                                          .join(",");
+                                        const svcQuery = serviceIds ? `&serviceIds=${encodeURIComponent(serviceIds)}` : "";
                                         navigate(
-                                          `/book-appointment/${appointment.organizationid}/${appointment.organisationlocationid}?reschedule=${appointment.id}`,
+                                          `/book-appointment/${appointment.organizationid}/${appointment.organisationlocationid}?reschedule=${appointment.id}${svcQuery}`,
                                         );
                                       }}
                                     >
@@ -547,11 +552,10 @@ const UserAppointments = () => {
                         <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                           <div className="min-w-0 flex-1">
                             <p className="line-clamp-2 text-lg font-semibold leading-snug tracking-tight text-zinc-900 sm:text-xl">
-                              {new Date(appointment.appoinmentdate).toLocaleDateString("en-US", {
-                                weekday: "short",
-                                month: "short",
-                                day: "numeric",
-                              })}
+                              {formatAppointzaDate(appointment.appoinmentdate) || String(appointment.appoinmentdate)}
+                            </p>
+                            <p className="mt-1 text-xs font-medium text-zinc-500">
+                              Ref: APT-{appointment.id}
                             </p>
                             <p className="mt-1.5 flex items-center gap-2 text-sm text-zinc-500">
                               <span className="inline-flex size-7 items-center justify-center rounded-lg bg-zinc-100 text-zinc-500">
@@ -711,12 +715,7 @@ const UserAppointments = () => {
                 <div className="rounded-2xl border border-gray-100 bg-gray-50 p-4">
                   <h4 className="font-medium text-gray-900 mb-2 text-sm">Details</h4>
                   <p className="text-sm text-gray-600">
-                    {new Date(selectedAppointment.appoinmentdate).toLocaleDateString(undefined, {
-                      weekday: "short",
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                    })}
+                    {formatAppointzaDate(selectedAppointment.appoinmentdate) || String(selectedAppointment.appoinmentdate)}
                   </p>
                   <p className="text-sm text-gray-600 flex items-center gap-1.5 mt-1">
                     <Clock className="h-3.5 w-3.5 text-orange-500" />
