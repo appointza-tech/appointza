@@ -118,7 +118,7 @@ namespace appointza.Services
                     organisation_id = req.organisation_id,
                     organisation_location_id = req.organisation_location_id,
                 });
-                var matched = allRooms.FirstOrDefault(r => RoomCodeMatches(r, req.room_id))
+                var matched = allRooms.FirstOrDefault(r => RoomIdentifierMatches(r, req.room_id))
                     ?? throw new ArgumentException("Selected room was not found for this location.");
                 if (!IsStructurallyBookable(matched))
                     throw new ArgumentException("This room is currently unavailable for bookings.");
@@ -175,7 +175,7 @@ namespace appointza.Services
                     organisation_id = req.organisation_id,
                     organisation_location_id = req.organisation_location_id,
                 });
-                var target = allRooms.FirstOrDefault(r => RoomCodeMatches(r, req.room_id));
+                var target = allRooms.FirstOrDefault(r => RoomIdentifierMatches(r, req.room_id));
                 if (target == null)
                     throw new ArgumentException(
                         "Selected room is not available for these dates. Choose different dates or another room.");
@@ -591,11 +591,11 @@ namespace appointza.Services
             {
                 stayStatus = stayClosed
                     ? "checked_out"
-                    : string.IsNullOrWhiteSpace(room.status) ? "reserved" : room.status.Trim().ToLowerInvariant();
+                    : !string.IsNullOrWhiteSpace(stay.checked_in_at) ? "checked_in" : "reserved";
             }
 
             if (!stayClosed
-                && stayStatus is not ("cancelled" or "checked_out" or "no_show" or "checked_in")
+                && stayStatus is not ("cancelled" or "checked_out" or "no_show" or "checked_in" or "occupied")
                 && RoomStayHistory.TryParseDate(stay.check_out, out var outDate)
                 && outDate < orgToday)
             {
@@ -689,7 +689,7 @@ namespace appointza.Services
                 organisation_location_id = locationId,
             });
 
-            var room = allRooms.FirstOrDefault(r => RoomCodeMatches(r, roomId));
+            var room = allRooms.FirstOrDefault(r => RoomIdentifierMatches(r, roomId));
             if (room == null || !IsStructurallyBookable(room))
                 return null;
 
@@ -899,7 +899,7 @@ namespace appointza.Services
             return string.IsNullOrWhiteSpace(slug) ? $"room-{room.id}" : $"room-{slug}";
         }
 
-        static bool RoomCodeMatches(OrganisationRoom room, string roomId)
+        public static bool RoomIdentifierMatches(OrganisationRoom room, string roomId)
         {
             var target = (roomId ?? "").Trim();
             if (string.IsNullOrEmpty(target))

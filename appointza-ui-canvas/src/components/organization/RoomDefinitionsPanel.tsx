@@ -19,6 +19,7 @@ import {
 } from "@/utils/roomBooking.util";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
+import { todayAppointzaIso } from "@/utils/appointzaFormatters";
 import { RegisterCreateSkipButton } from "@/components/onboarding/RegisterCreateSkipButton";
 import {
   BUSINESS_CREATE_PATH,
@@ -222,12 +223,12 @@ export function RoomDefinitionsPanel({
         if (wasCreate) return [...list, savedRoom];
         return list.map((r) => (r.id === savedRoom.id ? savedRoom : r));
       });
+      toast({ title: "Saved", description: "Room saved successfully." });
       closingEditorRef.current = true;
       setSaving(false);
       setEditorOpen(false);
       openedFromUrlRef.current = null;
       syncEditorUrl();
-      toast({ title: "Saved", description: "Room saved successfully." });
       void queryClient.invalidateQueries({ queryKey: roomKey });
 
       if (wasCreate && isRegisterCreateFlow()) {
@@ -346,8 +347,7 @@ export function RoomDefinitionsPanel({
           </div>
         : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {filteredRooms.map((room) => {
-              const now = new Date();
-              const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+              const todayKey = todayAppointzaIso();
               const activeToday = getActiveStayOnDate(room, todayKey);
               const upcomingStay = !activeToday ? getNextUpcomingStay(room, todayKey) : null;
               return (

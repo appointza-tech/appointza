@@ -38,7 +38,13 @@ import {
 } from "@/utils/roomBooking.util";
 import { hospitalityService } from "@/services/hospitality.service";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
+import {
+  formatAppointzaDate,
+  formatAppointzaDateTime,
+  formatRoomStayStatus,
+  parseAppointzaDateTime,
+  todayAppointzaIso,
+} from "@/utils/appointzaFormatters";
 import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 
@@ -62,32 +68,9 @@ function formatInr(amount: number) {
   return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
-function parseUtcTimestamp(value?: string | null): Date | null {
-  if (!value) return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  // Naive ISO timestamps from older DB rows (no trailing Z or +/-hh:mm offset) are stored in UTC.
-  const hasZone = /([Zz]|[+-]\d{2}:?\d{2})$/.test(trimmed);
-  const normalized = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(trimmed) && !hasZone
-    ? `${trimmed.replace(" ", "T")}Z`
-    : trimmed;
-  const d = new Date(normalized);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
 function formatEventTime(value?: string) {
   if (!value) return "—";
-  const d = parseUtcTimestamp(value);
-  if (!d) return value;
-  return d.toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: true,
-  });
+  return formatAppointzaDateTime(value) || value;
 }
 
 export default function RoomBookingDetailsDialog({
@@ -124,21 +107,23 @@ export default function RoomBookingDetailsDialog({
 
   const targetBookingId = (focusedBookingId || selectedBookingId || room?.booking?.booking_id || "").trim();
   const staysList = room?.booking?.stays ?? [];
-  const activeStay =
-    (targetBookingId
-      ? staysList.find((s) => (s.booking_id || "").trim().toLowerCase() === targetBookingId.toLowerCase())
-      : undefined) ?? resolveRoomStay(room);
+  const activeStay = targetBookingId
+    ? staysList.find((s) => (s.booking_id || "").trim().toLowerCase() === targetBookingId.toLowerCase())
+    : resolveRoomStay(room);
+  const roomHeaderMatchesTarget =
+    !targetBookingId ||
+    (room?.booking?.booking_id || "").trim().toLowerCase() === targetBookingId.toLowerCase();
   const effectiveBookingId = activeStay?.booking_id?.trim() || targetBookingId || resolveRoomBookingId(room);
   const effectiveGuest =
     activeStay?.guest
       ? activeStay.guest
-      : room?.guest?.name?.trim() || room?.guest?.phone?.trim()
+      : roomHeaderMatchesTarget && (room?.guest?.name?.trim() || room?.guest?.phone?.trim())
         ? room.guest
-        : room?.guest ?? null;
-  const effectivePayment = activeStay?.payment ?? room?.payment ?? null;
-  const effectiveCheckIn = activeStay?.check_in || room?.booking?.check_in || "";
-  const effectiveCheckOut = activeStay?.check_out || room?.booking?.check_out || "";
-  const effectiveNights = activeStay?.nights || room?.booking?.nights || 0;
+        : roomHeaderMatchesTarget ? room?.guest ?? null : null;
+  const effectivePayment = activeStay?.payment ?? (roomHeaderMatchesTarget ? room?.payment : null) ?? null;
+  const effectiveCheckIn = activeStay?.check_in || (roomHeaderMatchesTarget ? room?.booking?.check_in : "") || "";
+  const effectiveCheckOut = activeStay?.check_out || (roomHeaderMatchesTarget ? room?.booking?.check_out : "") || "";
+  const effectiveNights = activeStay?.nights || (roomHeaderMatchesTarget ? room?.booking?.nights : 0) || 0;
   const displayRoom: OrganisationRoom | null = room
     ? {
         ...room,
@@ -194,9 +179,8 @@ export default function RoomBookingDetailsDialog({
 
   if (!room || !displayRoom) return null;
 
-  const stayStatus = (activeStay?.status || room.status || "").trim().toLowerCase();
-  const dNow = new Date();
-  const todayIso = `${dNow.getFullYear()}-${String(dNow.getMonth() + 1).padStart(2, "0")}-${String(dNow.getDate()).padStart(2, "0")}`;
+  const stayStatus = (activeStay?.status || (roomHeaderMatchesTarget ? room.status : "") || "").trim().toLowerCase();
+  const todayIso = todayAppointzaIso();
   const isEarlyCheckIn = Boolean(effectiveCheckIn && todayIso < effectiveCheckIn.slice(0, 10));
   const checkInDateDisplay = effectiveCheckIn
     ? new Date(`${effectiveCheckIn.slice(0, 10)}T12:00:00`).toLocaleDateString("en-IN", {
@@ -208,18 +192,23 @@ export default function RoomBookingDetailsDialog({
   const earlyCheckInTooltip = checkInDateDisplay
     ? `Check-in opens on ${checkInDateDisplay}`
     : undefined;
-  const allowCheckIn = canCheckInStay(
+  const targetStayResolved = Boolean(activeStay || roomHeaderMatchesTarget);
+  const allowCheckIn = targetStayResolved && canCheckInStay(
     activeStay ?? { check_in: effectiveCheckIn, check_out: effectiveCheckOut, closed: false, status: stayStatus },
     todayIso,
   );
-  const allowConfirm = !activeStay?.closed && stayStatus !== "confirmed" && stayStatus !== "checked_in";
-  const allowCheckOut = stayStatus === "checked_in" || (room.status || "").toLowerCase() === "occupied" || (room.status || "").toLowerCase() === "checkout_pending";
-  const allowNoShow = !activeStay?.closed && stayStatus !== "checked_in";
+  const allowConfirm = targetStayResolved && !activeStay?.closed && stayStatus !== "confirmed" && stayStatus !== "checked_in";
+  const allowCheckOut =
+    stayStatus === "checked_in" ||
+    (!activeStay &&
+      roomHeaderMatchesTarget &&
+      ["occupied", "checkout_pending"].includes((room.status || "").toLowerCase()));
+  const allowNoShow = targetStayResolved && !activeStay?.closed && stayStatus !== "checked_in";
   const isCheckedOutStay = stayStatus === "checked_out" || (Boolean(activeStay?.closed) && stayStatus !== "cancelled" && stayStatus !== "no_show");
   const isCheckedInStay = stayStatus === "checked_in";
-  const allowCancel = canCancelStay(activeStay ?? { closed: false, status: stayStatus });
+  const allowCancel = targetStayResolved && canCancelStay(activeStay ?? { closed: false, status: stayStatus });
   const requiresCancelReason = isCheckedInStay && !cancelReason.trim();
-  const allowEdit = !activeStay?.closed && stayStatus !== "checked_out" && stayStatus !== "cancelled" && stayStatus !== "no_show";
+  const allowEdit = targetStayResolved && !activeStay?.closed && stayStatus !== "checked_out" && stayStatus !== "cancelled" && stayStatus !== "no_show";
 
   const paid = roomIsPaid(displayRoom);
   const total = effectivePayment?.total ?? 0;
@@ -228,7 +217,9 @@ export default function RoomBookingDetailsDialog({
   const canManage = Boolean(onStatusChange || onCheckout || onMarkClean);
 
   const chronological = [...events].sort(
-    (a, b) => (parseUtcTimestamp(a.occurred_at)?.getTime() ?? 0) - (parseUtcTimestamp(b.occurred_at)?.getTime() ?? 0),
+    (a, b) =>
+      (parseAppointzaDateTime(a.occurred_at)?.getTime() ?? 0) -
+      (parseAppointzaDateTime(b.occurred_at)?.getTime() ?? 0),
   );
 
   const latestByFunnelType = new Map<string, OrganisationRoomStatusEvent>();
@@ -255,14 +246,8 @@ export default function RoomBookingDetailsDialog({
 
   // Fallback synthetic funnel hits from stay audit timestamps if historical events are sparse
   if (activeStay) {
-    const stayAny = activeStay as unknown as {
-      checked_in_at?: string;
-      checked_in_by?: string;
-      checked_out_at?: string;
-      checked_out_by?: string;
-    };
-    if (!latestByFunnelType.has("checkin") && (stayAny.checked_in_at || stayStatus === "checked_in" || stayStatus === "checked_out")) {
-      if (stayAny.checked_in_at) {
+    if (!latestByFunnelType.has("checkin") && (activeStay.checked_in_at || stayStatus === "checked_in" || stayStatus === "checked_out")) {
+      if (activeStay.checked_in_at) {
         latestByFunnelType.set("checkin", {
           id: -1,
           organisation_id: room.organisation_id,
@@ -272,15 +257,15 @@ export default function RoomBookingDetailsDialog({
           from_status: "reserved",
           to_status: "occupied",
           event_type: "checkin",
-          changed_by_name: stayAny.checked_in_by || "System",
+          changed_by_name: activeStay.checked_in_by || "System",
           source: "stay_record",
           notes: "",
-          occurred_at: stayAny.checked_in_at,
-          created_at: stayAny.checked_in_at,
+          occurred_at: activeStay.checked_in_at,
+          created_at: activeStay.checked_in_at,
         });
       }
     }
-    if (!latestByFunnelType.has("checkout") && (stayAny.checked_out_at || stayStatus === "checked_out")) {
+    if (!latestByFunnelType.has("checkout") && (activeStay.checked_out_at || stayStatus === "checked_out")) {
       latestByFunnelType.set("checkout", {
         id: -2,
         organisation_id: room.organisation_id,
@@ -290,11 +275,11 @@ export default function RoomBookingDetailsDialog({
         from_status: "occupied",
         to_status: "cleaning",
         event_type: "checkout",
-        changed_by_name: stayAny.checked_out_by || "System",
+        changed_by_name: activeStay.checked_out_by || "System",
         source: "stay_record",
         notes: "",
-        occurred_at: stayAny.checked_out_at || "",
-        created_at: stayAny.checked_out_at || "",
+        occurred_at: activeStay.checked_out_at || "",
+        created_at: activeStay.checked_out_at || "",
       });
     }
   }

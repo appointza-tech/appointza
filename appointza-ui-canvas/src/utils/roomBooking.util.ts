@@ -88,6 +88,15 @@ export function expandClientRoomStays(
   });
 }
 
+export function getLatestNonCancelledRoomStay(roomStays: OrganisationRoom[]): OrganisationRoom | null {
+  const latestFirst = [...roomStays].sort((a, b) =>
+    (b.booking?.check_in || "").localeCompare(a.booking?.check_in || ""),
+  );
+  return latestFirst.find((stay) => (stay.status || "").trim().toLowerCase() !== "cancelled")
+    ?? latestFirst[0]
+    ?? null;
+}
+
 export function getRoomBookingStartDate(room: OrganisationRoom): Date | null {
   const checkIn = room.booking?.check_in?.trim();
   if (!checkIn) return null;

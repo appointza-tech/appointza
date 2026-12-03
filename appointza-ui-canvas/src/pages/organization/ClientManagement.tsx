@@ -51,6 +51,7 @@ import {
   roomBookingLabel,
   roomBookingReference,
   expandClientRoomStays,
+  getLatestNonCancelledRoomStay,
   roomPaymentSummary,
   roomStatusDisplay,
 } from "@/utils/roomBooking.util";
@@ -105,14 +106,6 @@ function clientInitials(name: string | undefined): string {
   if (parts.length === 0) return "?";
   if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
   return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toUpperCase();
-}
-
-function pickLatestNonCancelledRoomStay(roomStays: OrganisationRoom[]): OrganisationRoom | null {
-  if (!roomStays.length) return null;
-  const nonCancelled = roomStays.filter(
-    (s) => (s.status || "").trim().toLowerCase() !== "cancelled",
-  );
-  return nonCancelled[0] ?? roomStays[0] ?? null;
 }
 
 const ClientManagement = () => {
@@ -354,19 +347,14 @@ const ClientManagement = () => {
   const loadClientData = async (userId: number, organizationId: number) => {
     setIsLoadingClientData(true);
     try {
-      // Load appointments by userid
       const appointmentReq = new AppoinmentSelectReq();
       appointmentReq.userid = userId;
       appointmentReq.organisationid = organizationId;
-      const appointments = await appointmentService.SelectBookedAppoinment(appointmentReq);
-      
-      // Load appointment records by userid
+
       const recordReq = new AppointmentRecordSelectReq();
       recordReq.userid = userId;
       recordReq.organisationid = organizationId;
-      const records = await appointmentRecordService.select(recordReq);
 
-      // Load event bookings ONLY for events belonging to this organization
       const organisationlocationid = globalLocationId
         ? Number(globalLocationId)
         : (user?.locationid || 0);
@@ -379,14 +367,6 @@ const ClientManagement = () => {
         is_public: false,
         include_past: true,
       };
-      const orgEvents = (await eventService.select(orgEventsReq)) || [];
-
-      const nextEventsMap: Record<number, Event> = {};
-      orgEvents.forEach((e) => {
-        nextEventsMap[e.id] = e;
-      });
-      setEventsMap(nextEventsMap);
-
       const bookingReq: EventBookingSelectReq = {
         id: 0,
         event_id: 0,
@@ -397,7 +377,20 @@ const ClientManagement = () => {
         check_in_status: "",
         confirmation_status: "",
       };
-      const normalizedEventBookings = (await eventBookingService.select(bookingReq)) || [];
+      const [appointments, records, orgEvents, eventBookings] = await Promise.all([
+        appointmentService.SelectBookedAppoinment(appointmentReq),
+        appointmentRecordService.select(recordReq),
+        eventService.select(orgEventsReq),
+        eventBookingService.select(bookingReq),
+      ]);
+
+      const nextEventsMap: Record<number, Event> = {};
+      (orgEvents || []).forEach((e) => {
+        nextEventsMap[e.id] = e;
+      });
+      setEventsMap(nextEventsMap);
+
+      const normalizedEventBookings = eventBookings || [];
       setClientEventBookings(normalizedEventBookings);
 
       setClientAppointments(appointments || []);
@@ -509,7 +502,7 @@ const ClientManagement = () => {
         await loyaltyPromise;
 
         let nextStats = stats;
-        const preferredStay = pickLatestNonCancelledRoomStay(roomStays);
+        const preferredStay = getLatestNonCancelledRoomStay(roomStays);
         if (stats.totalAppointments === 0 && preferredStay) {
           const preferredDate = getRoomBookingStartDate(preferredStay);
           if (preferredDate) {
@@ -539,7 +532,7 @@ const ClientManagement = () => {
           description: `${displayName || digits} loaded with recent history.`,
         });
       } else if (fallbackRoomStays.length > 0) {
-        const latestStay = pickLatestNonCancelledRoomStay(fallbackRoomStays) ?? fallbackRoomStays[0];
+        const latestStay = getLatestNonCancelledRoomStay(fallbackRoomStays) ?? fallbackRoomStays[0];
         const guestName = latestStay.guest?.name?.trim() || "Room guest";
         const guestEmail = latestStay.guest?.email?.trim() || "";
         const latestDate = getRoomBookingStartDate(latestStay);
@@ -917,9 +910,11 @@ const ClientManagement = () => {
             <div className={cn("flex-1 py-3", pagePad)}>
               {(() => {
                 const loadingEl = (
-                  <div className="flex items-center justify-center gap-2 rounded-lg border border-[#e6eaf0] bg-white py-10 text-[13px] text-[#5b6572]">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#2a5af5]" />
-                    Loading…
+                  <div className="space-y-3 rounded-lg border border-[#e6eaf0] bg-white p-4" aria-busy="true" aria-label="Loading customer details">
+                    <div className="h-5 w-1/3 animate-pulse rounded bg-stone-100" />
+                    <div className="h-16 animate-pulse rounded-md bg-stone-100" />
+                    <div className="h-16 animate-pulse rounded-md bg-stone-100" />
+                    <div className="h-16 animate-pulse rounded-md bg-stone-100" />
                   </div>
                 );
 
@@ -1034,7 +1029,7 @@ const ClientManagement = () => {
                           const checkOut = getRoomBookingEndDate(room);
                           return (
                             <li
-                              key={room.id}
+                              key={`${room.id}:${room.booking?.booking_id || room.booking?.check_in || ""}`}
                               className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4"
                             >
                               <div className="min-w-0">
@@ -1258,7 +1253,7 @@ const ClientManagement = () => {
                                 if (userId > 0) {
                                   void loadLoyaltyForClient(userId, displayName, digits);
                                 }
-                                const preferredStay = pickLatestNonCancelledRoomStay(roomStays);
+                                const preferredStay = getLatestNonCancelledRoomStay(roomStays);
                                 const preferredDate = preferredStay ? getRoomBookingStartDate(preferredStay) : null;
                                 setClientRoomStays(roomStays);
                                 setCrmTab(stats.totalAppointments === 0 ? "rooms" : "today");

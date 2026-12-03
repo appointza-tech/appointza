@@ -19,6 +19,7 @@ import {
   GuestHospitalityBookingService,
   type HospitalityBookingQuote,
 } from "@/services/guestHospitalityBooking.service";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import { formatRoomPricingRateSummary } from "@/utils/roomBooking.util";
 
 type AdminNewStayDialogProps = {
@@ -70,6 +71,8 @@ export function AdminNewStayDialog({
   const [paymentMethod, setPaymentMethod] = useState("Cash");
   const [notes, setNotes] = useState("");
   const [quote, setQuote] = useState<HospitalityBookingQuote | null>(null);
+  const [quoteKey, setQuoteKey] = useState("");
+  const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -90,21 +93,45 @@ export function AdminNewStayDialog({
     setPaymentMethod("Cash");
     setNotes("");
     setQuote(null);
+    setQuoteKey("");
+    setQuoteLoading(false);
     setQuoteError("");
   }, [open, defaultDateIso, bookableRooms]);
+
+  const digits = guestPhone.replace(/\D/g, "");
+  const currentQuoteKey = `${organisationId}:${organisationLocationId}:${roomId}:${checkIn}:${checkOut}:${persons}`;
+  const quoteIsCurrent = Boolean(quote && quoteKey === currentQuoteKey);
+  const canCreate =
+    roomId > 0 &&
+    Boolean(guestName.trim()) &&
+    digits.length >= 10 &&
+    Boolean(checkIn && checkOut && checkOut > checkIn) &&
+    quoteIsCurrent &&
+    !quoteLoading &&
+    !quoteError &&
+    !submitting;
 
   useEffect(() => {
     if (!open || !organisationId || !organisationLocationId || roomId <= 0 || !checkIn || !checkOut) {
       setQuote(null);
+      setQuoteKey("");
+      setQuoteLoading(false);
       setQuoteError("");
       return;
     }
     if (checkOut <= checkIn) {
       setQuote(null);
+      setQuoteKey("");
+      setQuoteLoading(false);
       setQuoteError("Check-out must be after check-in.");
       return;
     }
     let cancelled = false;
+    const requestKey = `${organisationId}:${organisationLocationId}:${roomId}:${checkIn}:${checkOut}:${persons}`;
+    setQuote(null);
+    setQuoteKey("");
+    setQuoteLoading(true);
+    setQuoteError("");
     (async () => {
       try {
         const res = await bookingQuoteService.quote({
@@ -118,13 +145,17 @@ export function AdminNewStayDialog({
         });
         if (!cancelled) {
           setQuote(res);
+          setQuoteKey(requestKey);
           setQuoteError("");
         }
       } catch (err) {
         if (!cancelled) {
           setQuote(null);
+          setQuoteKey("");
           setQuoteError(err instanceof Error ? err.message : "Could not calculate stay total.");
         }
+      } finally {
+        if (!cancelled) setQuoteLoading(false);
       }
     })();
     return () => {
@@ -135,6 +166,7 @@ export function AdminNewStayDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    if (!quoteIsCurrent || quoteLoading || !quote || quoteError) return;
     if (roomId <= 0) {
       toast({ title: "Select a room", variant: "destructive" });
       return;
@@ -143,7 +175,6 @@ export function AdminNewStayDialog({
       toast({ title: "Guest name is required", variant: "destructive" });
       return;
     }
-    const digits = guestPhone.replace(/\D/g, "");
     if (digits.length < 10) {
       toast({ title: "Enter a valid 10-digit phone number", variant: "destructive" });
       return;
@@ -317,12 +348,14 @@ export function AdminNewStayDialog({
           </div>
 
           {quoteError ? (
-            <p className="text-xs text-red-600">{quoteError}</p>
-          ) : quote ? (
+            <p role="alert" className="text-xs text-red-600">{quoteError}</p>
+          ) : quoteLoading ? (
+            <p role="status" className="text-xs text-stone-500">Calculating stay total…</p>
+          ) : quoteIsCurrent && quote ? (
             <div className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-700">
               <div className="flex justify-between font-medium text-stone-900">
                 <span>Estimated total ({quote.duration_label})</span>
-                <span>₹{(quote.total ?? 0).toLocaleString("en-IN")}</span>
+                <span>{formatAppointzaInr(quote.total)}</span>
               </div>
               {(quote.weekend_nights ?? 0) > 0 ? (
                 <p className="mt-0.5 text-stone-500">
@@ -337,7 +370,7 @@ export function AdminNewStayDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting || Boolean(quoteError) || bookableRooms.length === 0}>
+            <Button type="submit" disabled={!canCreate || bookableRooms.length === 0}>
               {submitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />

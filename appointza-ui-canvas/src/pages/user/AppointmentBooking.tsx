@@ -27,7 +27,7 @@ import {
   ChevronRight
 } from "lucide-react";
 import { format } from "date-fns";
-import { formatAppointzaDate } from "@/utils/appointzaFormatters";
+import { formatAppointzaDate, formatAppointzaInr } from "@/utils/appointzaFormatters";
 import { cn } from "@/lib/utils";
 import UserLayout from "@/components/layout/UserLayout";
 import { useAuth } from "@/contexts/AuthContext";
@@ -1698,10 +1698,10 @@ const AppointmentBooking = () => {
                                   isSelected ? "text-green-600" : "text-gray-900"
                                 )}
                               >
-                                ₹{displayPrice}
+                                {formatAppointzaInr(displayPrice)}
                               </span>
                               <span className="text-sm text-gray-500 line-through tabular-nums">
-                                ₹{calculatedPrice}
+                                {formatAppointzaInr(calculatedPrice)}
                               </span>
                             </div>
                           ) : (
@@ -1711,7 +1711,7 @@ const AppointmentBooking = () => {
                                 isSelected ? "text-green-600" : "text-gray-900"
                               )}
                             >
-                              ₹{displayPrice}
+                              {formatAppointzaInr(displayPrice)}
                               {service.is_price_different ? (
                                 <span className="text-xs font-normal text-gray-500">
                                   {" "}
@@ -1918,7 +1918,7 @@ const AppointmentBooking = () => {
               {selectedServices.length === 0
                 ? "Select service(s) to calculate total"
                 : calculateTotalAmount() > 0
-                  ? `Total Amount: ₹${calculateTotalAmount().toLocaleString("en-IN")}`
+                  ? `Total Amount: ${formatAppointzaInr(calculateTotalAmount())}`
                   : "Appointment is free"}
             </div>
 
@@ -1931,9 +1931,9 @@ const AppointmentBooking = () => {
               {!isAuthenticated
                 ? "Login to Book Appointment"
                 : isPaymentRequired && hasPaymentCredentials && calculateTotalAmount() > 0
-                  ? `${rescheduleAppointmentId > 0 ? "Pay & Reschedule" : "Pay & Book"} ₹${calculateTotalAmount().toLocaleString("en-IN")}`
+                  ? `${rescheduleAppointmentId > 0 ? "Pay & Reschedule" : "Pay & Book"} ${formatAppointzaInr(calculateTotalAmount())}`
                   : calculateTotalAmount() > 0
-                    ? `${rescheduleAppointmentId > 0 ? "Confirm Reschedule" : "Confirm"} · ₹${calculateTotalAmount().toLocaleString("en-IN")}`
+                    ? `${rescheduleAppointmentId > 0 ? "Confirm Reschedule" : "Confirm"} · ${formatAppointzaInr(calculateTotalAmount())}`
                     : rescheduleAppointmentId > 0
                       ? "Confirm Reschedule"
                       : "Confirm Booking"}
@@ -1974,7 +1974,7 @@ const AppointmentBooking = () => {
                 {selectedServices.map((svc) => (
                   <div key={svc.id} className="flex items-center justify-between text-zinc-800">
                     <span>{svc.servicename}</span>
-                    <span className="font-medium">₹{Number(svc.serviceprice || 0).toLocaleString("en-IN")}</span>
+                    <span className="font-medium">{formatAppointzaInr(svc.serviceprice)}</span>
                   </div>
                 ))}
               </div>
@@ -1982,7 +1982,7 @@ const AppointmentBooking = () => {
                 <span>Total</span>
                 <span>
                   {calculateTotalAmount() > 0
-                    ? `₹${calculateTotalAmount().toLocaleString("en-IN")}`
+                    ? formatAppointzaInr(calculateTotalAmount())
                     : "Free"}
                 </span>
               </div>
@@ -2073,7 +2073,7 @@ const AppointmentBooking = () => {
                   <span className="text-zinc-500">Total</span>
                   <span className="font-semibold text-zinc-900">
                     {confirmedBooking.total > 0
-                      ? `₹${confirmedBooking.total.toLocaleString("en-IN")}`
+                      ? formatAppointzaInr(confirmedBooking.total)
                       : "Free"}
                   </span>
                 </div>

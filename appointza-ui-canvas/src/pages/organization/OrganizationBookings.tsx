@@ -661,15 +661,31 @@ const OrganizationBookings = () => {
       });
       return;
     }
+    const bookingId =
+      room.booking?.booking_id ||
+      selectedRoomBookingId ||
+      room.booking?.stays?.filter((stay) => stay.status === "checked_in").slice(-1)[0]?.booking_id ||
+      "";
+    if (!bookingId) {
+      toast({
+        title: "Stay not found",
+        description: "Select the checked-in stay before checking out.",
+        variant: "destructive",
+      });
+      return;
+    }
     void runRoomAction(
       room,
       () =>
-        hospitalityService.checkoutRoom({
-          id: room.id,
+        hospitalityService.updateStayAction({
           organisation_id: organizationId,
+          room_id: room.id,
+          booking_id: bookingId,
+          action: "check_out",
         }),
-      `Room ${room.room_number} is available now.`,
-      { status: "available", availability_state: "Available", guest: null },
+      `Room ${room.room_number} checked out. Mark it clean before the next stay.`,
+      { status: "cleaning", availability_state: "Cleaning" },
+      bookingId,
     );
   };
 

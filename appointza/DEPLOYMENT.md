@@ -47,16 +47,31 @@ Edit `appsettings.json` with production settings:
 - Database connection string
 - AWS credentials (if using S3)
 - JWT secret
-- Razorpay keys (production keys)
+- Razorpay key ID (the key secret must be supplied through an environment variable)
 - Firebase configuration
 - Redis connection string
+
+Set `appointza-urls.json` next to `appointza.exe` so the app listens on port 5000
+and browser API requests use the public HTTPS origin:
+
+```json
+{
+  "backendListen": "http://0.0.0.0:5000",
+  "frontendApiBaseUrl": "https://appointza.com"
+}
+```
 
 ### 3. Set Environment Variables (Optional)
 You can override settings using environment variables:
 ```bash
 export ASPNETCORE_ENVIRONMENT=Production
 export ConnectionStrings__DefaultConnection="your-connection-string"
+export ApplicationSettings__razorpay__key_secret="your-rotated-razorpay-secret"
 ```
+
+Never put the Razorpay key secret in `public/config.js` or any browser bundle.
+If it has been exposed, revoke it in Razorpay and replace it with a newly
+generated secret in the server's environment.
 
 ### 4. Run the Application
 
@@ -142,11 +157,14 @@ product URLs. Use one location per SPA:
 root /var/www/appointza/wwwroot;
 
 location /api/ {
-    proxy_pass http://localhost:5000;
+    proxy_pass http://127.0.0.1:5000;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
 }
 
 location /uploads/ {
@@ -167,6 +185,7 @@ location /appointza/ {
     try_files $uri $uri/ /appointza/index.html;
 }
 
+# Keep the /api/ proxy above any catch-all location / fallback.
 # Optional: root → Appointza
 location = / {
     return 302 /appointza/;

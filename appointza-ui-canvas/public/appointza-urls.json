@@ -1,4 +1,4 @@
 ﻿{
-  "backendListen": "http://0.0.0.0:5051",
-  "frontendApiBaseUrl": "http://localhost:5051"
+  "backendListen": "http://0.0.0.0:5000",
+  "frontendApiBaseUrl": "https://appointza.com"
 }

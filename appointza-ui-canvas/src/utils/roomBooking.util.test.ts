@@ -4,6 +4,7 @@ import {
   canCancelStay,
   canCheckInStay,
   expandClientRoomStays,
+  getLatestNonCancelledRoomStay,
   formatRoomPricingRateSummary,
   getActiveStayOnDate,
   getNextUpcomingStay,
@@ -240,5 +241,24 @@ describe("expandClientRoomStays", () => {
       pricing: { price_per_night: 1500, weekend_price: 0, price_per_hour: 0, extra_guest_charge: 0, tax_percentage: 0 },
     } as OrganisationRoom;
     expect(validateOrganisationRoomDraft(validDraft, existing).isValid).toBe(true);
+  });
+});
+
+describe("getLatestNonCancelledRoomStay", () => {
+  it("chooses the most recent non-cancelled stay even when the latest booking was cancelled", () => {
+    const stays = [
+      {
+        id: 1,
+        status: "cancelled",
+        booking: { booking_id: "BK-CANCELLED", check_in: "2026-12-10", check_out: "2026-12-11" },
+      },
+      {
+        id: 2,
+        status: "checked_out",
+        booking: { booking_id: "BK-COMPLETED", check_in: "2026-11-28", check_out: "2026-11-29" },
+      },
+    ] as OrganisationRoom[];
+
+    expect(getLatestNonCancelledRoomStay(stays)?.booking?.booking_id).toBe("BK-COMPLETED");
   });
 });

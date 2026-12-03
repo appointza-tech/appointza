@@ -21,7 +21,38 @@ import {
   stashRegisterPlanCode,
 } from "@/utils/businessOnboarding.util";
 
+type SignupMethod = "email" | "google";
+
+declare global {
+  interface Window {
+    gtag?: (
+      command: "event",
+      eventName: string,
+      parameters: {
+        method: SignupMethod;
+        event_callback?: () => void;
+        event_timeout?: number;
+      },
+    ) => void;
+  }
+}
+
 const BLUE = "#528ff0";
+
+const fireBusinessSignUp = (method: SignupMethod, onDone: () => void) => {
+  const gtag = window.gtag;
+  if (typeof gtag !== "function") {
+    onDone();
+    return;
+  }
+
+  gtag("event", "sign_up", { method });
+  gtag("event", "ads_conversion_Sign_up_1", {
+    method,
+    event_callback: onDone,
+    event_timeout: 2000,
+  });
+};
 
 const fieldClass =
   "h-12 min-h-12 rounded-md border-[#dbe4f0] bg-white text-[15px] shadow-none placeholder:text-[#98a2b3] focus-visible:border-[#528ff0] focus-visible:ring-[#528ff0]/20";
@@ -106,6 +137,7 @@ const Register = () => {
 
   const registerAccount = async () => {
     const isBusiness = mode === "organization";
+    const signupMethod: SignupMethod = googleVerified ? "google" : "email";
     if (!validate(isBusiness)) return;
     setLoading(true);
     try {
@@ -130,15 +162,22 @@ const Register = () => {
         description: "Please sign in to continue.",
       });
 
-      // Never auto-continue into the app — both user and organisation must login first.
-      navigate("/login", {
-        replace: true,
-        state: {
-          justRegistered: true,
-          mobile: req.usermobile,
-          isBusiness,
-        },
-      });
+      const redirectToLogin = () =>
+        navigate("/login", {
+          replace: true,
+          state: {
+            justRegistered: true,
+            mobile: req.usermobile,
+            isBusiness,
+          },
+        });
+
+      if (isBusiness) {
+        fireBusinessSignUp(signupMethod, redirectToLogin);
+      } else {
+        // Never auto-continue into the app — both user and organisation must login first.
+        redirectToLogin();
+      }
     } catch (error: any) {
       const data = error?.response?.data;
       const message =

@@ -162,6 +162,8 @@ export class RoomStayRecord {
   booking_guid: string = "";
   check_in: string = "";
   check_out: string = "";
+  check_in_time: string = "";
+  check_out_time: string = "";
   nights: number = 0;
   persons: number = 0;
   guest?: RoomGuestData | null;
@@ -172,6 +174,14 @@ export class RoomStayRecord {
   modify_request_note: string = "";
   requested_check_in: string = "";
   requested_check_out: string = "";
+  checked_in_at: string = "";
+  checked_in_by: string = "";
+  checked_out_at: string = "";
+  checked_out_by: string = "";
+  cancelled_at: string = "";
+  cancelled_by: string = "";
+  payment_method: string = "";
+  notes: string = "";
   closed: boolean = false;
 }
 

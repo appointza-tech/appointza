@@ -9,6 +9,7 @@ import {
 describe("appointzaFormatters", () => {
   it("formats IST dates as weekday day mon year", () => {
     const formatted = formatAppointzaDate("2026-11-19T12:00:00+05:30");
+    expect(formatted).toBe("Thu, 19 Nov 2026");
     expect(formatted).toMatch(/Nov,? 2026/);
     expect(formatted).toMatch(/19/);
   });
@@ -22,6 +23,12 @@ describe("appointzaFormatters", () => {
     const formatted = formatAppointzaDateTime("2026-11-19T15:00:00+05:30");
     expect(formatted).toContain("·");
     expect(formatted).toMatch(/Nov,? 2026/);
+  });
+
+  it("interprets legacy UTC timestamps as UTC and formats them in IST", () => {
+    expect(formatAppointzaDateTime("2026-11-28T17:53:00")).toBe(
+      "Sat, 28 Nov 2026 · 11:23 PM",
+    );
   });
 
   it("always prefixes rupees for numeric and string amounts", () => {

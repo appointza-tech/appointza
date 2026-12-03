@@ -8,6 +8,22 @@ namespace appointza.Tests;
 public class RoomStayHistoryCheckoutTests
 {
     [Fact]
+    public void RoomIdentifierMatches_accepts_numeric_id_room_code_and_room_number()
+    {
+        var room = new OrganisationRoom
+        {
+            id = 9,
+            room_number = "101",
+            booking_rules = new RoomBookingRulesData { room_code = "room-101" },
+        };
+
+        Assert.True(GuestHospitalityBookingService.RoomIdentifierMatches(room, "9"));
+        Assert.True(GuestHospitalityBookingService.RoomIdentifierMatches(room, "room-101"));
+        Assert.True(GuestHospitalityBookingService.RoomIdentifierMatches(room, "101"));
+        Assert.False(GuestHospitalityBookingService.RoomIdentifierMatches(room, "10"));
+    }
+
+    [Fact]
     public void CompleteCheckout_closes_stay_and_board_shows_available()
     {
         var room = new OrganisationRoom
@@ -41,7 +57,82 @@ public class RoomStayHistoryCheckoutTests
         Assert.Equal("available", room.status);
         Assert.False(RoomStayHistory.HasActiveBooking(room));
         Assert.Equal("Available", RoomStayHistory.GetAvailabilityState(room, asOf));
-        Assert.DoesNotContain(RoomStayHistory.Collect(room), s => !s.closed);
+        var completedStay = Assert.Single(RoomStayHistory.Collect(room));
+        Assert.True(completedStay.closed);
+        Assert.False(string.IsNullOrWhiteSpace(completedStay.checked_out_at));
+        Assert.Equal("System", completedStay.checked_out_by);
+    }
+
+    [Fact]
+    public void Collect_and_overlay_preserve_stay_audit_timestamps_and_actors()
+    {
+        var room = new OrganisationRoom
+        {
+            status = "cleaning",
+            booking = new RoomBookingData
+            {
+                stays =
+                [
+                    new RoomStayRecord
+                    {
+                        booking_id = "BK-AUDIT",
+                        check_in = "2026-11-18",
+                        check_out = "2026-11-19",
+                        status = "checked_out",
+                        closed = true,
+                        checked_in_at = "2026-11-18T08:30:00Z",
+                        checked_in_by = "Owner",
+                        checked_out_at = "2026-11-19T17:53:00Z",
+                        checked_out_by = "Manager",
+                    },
+                ],
+            },
+        };
+
+        RoomStayHistory.OverlayBoardDay(room, new DateOnly(2026, 11, 19));
+        var stay = Assert.Single(RoomStayHistory.Collect(room));
+
+        Assert.Equal("2026-11-18T08:30:00Z", stay.checked_in_at);
+        Assert.Equal("Owner", stay.checked_in_by);
+        Assert.Equal("2026-11-19T17:53:00Z", stay.checked_out_at);
+        Assert.Equal("Manager", stay.checked_out_by);
+    }
+
+    [Fact]
+    public void OverlayBoardDay_selects_the_latest_completed_stay_not_the_first_history_row()
+    {
+        var room = new OrganisationRoom
+        {
+            status = "cleaning",
+            booking = new RoomBookingData
+            {
+                stays =
+                [
+                    new RoomStayRecord
+                    {
+                        booking_id = "BK-OLD",
+                        check_in = "2026-11-28",
+                        check_out = "2026-11-29",
+                        status = "checked_out",
+                        closed = true,
+                        checked_out_at = "2026-11-29T05:00:00Z",
+                    },
+                    new RoomStayRecord
+                    {
+                        booking_id = "BK-NEW",
+                        check_in = "2026-11-28",
+                        check_out = "2026-11-29",
+                        status = "checked_out",
+                        closed = true,
+                        checked_out_at = "2026-11-29T06:00:00Z",
+                    },
+                ],
+            },
+        };
+
+        RoomStayHistory.OverlayBoardDay(room, new DateOnly(2026, 11, 29));
+
+        Assert.Equal("BK-NEW", room.booking.booking_id);
     }
 
     [Fact]

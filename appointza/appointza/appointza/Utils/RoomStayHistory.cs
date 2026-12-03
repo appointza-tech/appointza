@@ -53,11 +53,11 @@ namespace appointza.Utils
             room.booking ??= new RoomBookingData();
             room.booking.stays = stays;
             // Prefer an active occupying stay first, then the most recent checkout morning or completed stay on that date.
-            var activeCovering = stays.LastOrDefault(s => CoversNight(s, asOf))
-                ?? stays.LastOrDefault(s => IsOccupyingStay(s) && IsCheckoutMorning(s, asOf));
+            var activeCovering = PickLatestStay(stays.Where(s => CoversNight(s, asOf)))
+                ?? PickLatestStay(stays.Where(s => IsOccupyingStay(s) && IsCheckoutMorning(s, asOf)));
             var covering = activeCovering
-                ?? stays.LastOrDefault(s => IsCheckoutMorning(s, asOf))
-                ?? stays.LastOrDefault(s => IsRecordedStayOnDay(s, asOf));
+                ?? PickLatestStay(stays.Where(s => IsCheckoutMorning(s, asOf)))
+                ?? PickLatestStay(stays.Where(s => IsRecordedStayOnDay(s, asOf)));
             if (covering == null)
             {
                 // Do not keep a sticky guest from another date on the board.
@@ -88,6 +88,17 @@ namespace appointza.Utils
                 return "Cleaning";
 
             var stays = Collect(room);
+            return GetAvailabilityState(room, day, stays);
+        }
+
+        static string GetAvailabilityState(OrganisationRoom room, DateOnly day, IReadOnlyCollection<RoomStayRecord> stays)
+        {
+            var status = (room.status ?? "").Trim().ToLowerInvariant();
+            if (status is "maintenance" or "blocked")
+                return "Unavailable";
+            if (status == "cleaning")
+                return "Cleaning";
+
             foreach (var stay in stays)
             {
                 if (stay.closed)
@@ -108,7 +119,7 @@ namespace appointza.Utils
             if (stays.Count > 0)
                 return "Available";
 
-            var today = DateOnly.FromDateTime(DateTime.Now);
+            var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5).AddMinutes(30));
             if (day != today)
                 return "Available";
 
@@ -126,9 +137,10 @@ namespace appointza.Utils
             Collect(room).Any(IsOccupyingStay);
 
         /// <summary>Ends open stays and marks the room available (ops checkout).</summary>
-        public static void CompleteCheckout(OrganisationRoom room, DateOnly asOf)
+        public static void CompleteCheckout(OrganisationRoom room, DateOnly asOf, string checkedOutBy = "System")
         {
             var stays = Collect(room);
+            var checkedOutAt = DateTime.UtcNow.ToString("O");
             // Close the stay for today; if none match the window, close every open stay
             // so the board cannot keep showing Occupied after Checkout → Available.
             var matched = false;
@@ -140,6 +152,8 @@ namespace appointza.Utils
                 {
                     stay.closed = true;
                     stay.status = "checked_out";
+                    stay.checked_out_at = checkedOutAt;
+                    stay.checked_out_by = checkedOutBy;
                     matched = true;
                 }
             }
@@ -151,6 +165,11 @@ namespace appointza.Utils
                     if (string.IsNullOrWhiteSpace(stay.status)
                         || stay.status is "reserved" or "confirmed" or "checked_in" or "modification_requested")
                         stay.status = "checked_out";
+                    if (stay.status == "checked_out")
+                    {
+                        stay.checked_out_at = checkedOutAt;
+                        stay.checked_out_by = checkedOutBy;
+                    }
                 }
             }
             else
@@ -158,7 +177,11 @@ namespace appointza.Utils
                 foreach (var stay in stays.Where(s => s.closed
                              && (string.IsNullOrWhiteSpace(s.status)
                                  || s.status is "reserved" or "confirmed" or "checked_in" or "modification_requested")))
+                {
                     stay.status = "checked_out";
+                    stay.checked_out_at = checkedOutAt;
+                    stay.checked_out_by = checkedOutBy;
+                }
             }
 
             room.status = "available";
@@ -169,12 +192,15 @@ namespace appointza.Utils
         public static Dictionary<string, int> OccupancyByDay(IEnumerable<OrganisationRoom> rooms, DateOnly monthStart)
         {
             var result = new Dictionary<string, int>();
+            var roomSnapshots = rooms
+                .Select(room => new { Room = room, Stays = Collect(room) })
+                .ToList();
             var monthEnd = monthStart.AddMonths(1).AddDays(-1);
             for (var day = monthStart; day <= monthEnd; day = day.AddDays(1))
             {
-                var busy = rooms.Count(r =>
-                    GetAvailabilityState(r, day) != "Available"
-                    || Collect(r).Any(s => IsRecordedStayOnDay(s, day)));
+                var busy = roomSnapshots.Count(snapshot =>
+                    GetAvailabilityState(snapshot.Room, day, snapshot.Stays) != "Available"
+                    || snapshot.Stays.Any(s => IsRecordedStayOnDay(s, day)));
                 if (busy > 0)
                     result[day.ToString("yyyy-MM-dd")] = busy;
             }
@@ -325,6 +351,14 @@ namespace appointza.Utils
 
             return stays.FirstOrDefault(s => IsCheckoutMorning(s, day))!;
         }
+
+        static RoomStayRecord? PickLatestStay(IEnumerable<RoomStayRecord> stays) =>
+            stays
+                .OrderBy(s => s.check_in)
+                .ThenBy(s => s.check_in_time)
+                .ThenBy(s => s.checked_in_at)
+                .ThenBy(s => s.checked_out_at)
+                .LastOrDefault();
 
         /// <summary>Returns true if updating stayDates on editedStay overlaps any other open stay on the room.</summary>
         public static bool OverlapsOtherStays(

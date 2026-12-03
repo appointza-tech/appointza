@@ -246,7 +246,7 @@ namespace appointza.Services
             });
 
             // Hotel board is day-based: show occupancy for "today" (or req.date), not a sticky DB flag.
-            var asOf = DateOnly.FromDateTime(DateTime.Now);
+            var asOf = ResolveOrgToday();
             if (!string.IsNullOrWhiteSpace(req.date) && DateOnly.TryParse(req.date, out var parsed))
                 asOf = parsed;
 
@@ -307,7 +307,7 @@ namespace appointza.Services
             return new OrganisationRoomStatusBoardRes
             {
                 organisation_id = req.organisation_id,
-                today = DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd"),
+                today = ResolveOrgToday().ToString("yyyy-MM-dd"),
                 as_of = asOf.ToString("yyyy-MM-dd"),
                 selected_id = req.room_id,
                 selected_room = selectedRoom,
@@ -429,8 +429,6 @@ namespace appointza.Services
                 ?? throw new InvalidOperationException("Room not found.");
 
             var previousStatus = (room.status ?? "").Trim().ToLowerInvariant();
-            if (status == "available")
-                RoomStayHistory.CompleteCheckout(room, DateOnly.FromDateTime(DateTime.Now));
             room.status = status;
             if (status is not "checkout_pending" and not "cleaning")
                 room.cleaning_assignment = null;
@@ -649,14 +647,31 @@ namespace appointza.Services
             return stays.LastOrDefault(RoomStayHistory.IsOccupyingStay) ?? stays.LastOrDefault();
         }
 
-        public async Task<bool> Checkout(OrganisationRoomIdReq req) =>
-            await UpdateStatus(new OrganisationRoomStatusUpdateReq
+        public async Task<bool> Checkout(OrganisationRoomIdReq req)
+        {
+            using IDb db = await dbprovider.GetDb();
+            await db.Connect();
+            var room = await GetByIdTransaction(db, req.id, req.organisation_id)
+                ?? throw new InvalidOperationException("Room not found.");
+            var stays = RoomStayHistory.Collect(room);
+            var target = string.IsNullOrWhiteSpace(req.booking_id)
+                ? stays.LastOrDefault(s => !s.closed && string.Equals(s.status, "checked_in", StringComparison.OrdinalIgnoreCase))
+                    ?? (room.status is "occupied" or "checkout_pending"
+                        ? stays.LastOrDefault(RoomStayHistory.IsOccupyingStay)
+                        : null)
+                : stays.FirstOrDefault(s => string.Equals(s.booking_id, req.booking_id.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (target == null)
+                throw new InvalidOperationException("No checked-in stay was found for this room.");
+
+            return await UpdateStayAction(new OrganisationRoomStayActionReq
             {
-                id = req.id,
                 organisation_id = req.organisation_id,
-                status = "available",
-                source = "checkout",
+                room_id = req.id,
+                booking_id = target.booking_id,
+                booking_guid = target.booking_guid,
+                action = "check_out",
             });
+        }
 
         public async Task<bool> MarkClean(OrganisationRoomIdReq req) =>
             await UpdateStatus(new OrganisationRoomStatusUpdateReq
@@ -666,6 +681,101 @@ namespace appointza.Services
                 status = "available",
                 source = "mark_clean",
             });
+
+        public async Task<int> MarkPastStaysNoShow()
+        {
+            using IDb db = await dbprovider.GetDb();
+            await db.Connect();
+            await HospitalitySchemaBootstrap.EnsureSchemaTransaction(db);
+
+            const string update = """
+                WITH candidates AS (
+                    SELECT
+                        r.id AS room_id,
+                        r.organisation_id,
+                        r.organisation_location_id,
+                        stay->>'booking_id' AS booking_id,
+                        COALESCE(stay->>'status', 'reserved') AS from_status
+                    FROM organisation_rooms r
+                    CROSS JOIN LATERAL jsonb_array_elements(
+                        CASE
+                            WHEN jsonb_typeof(COALESCE(r.booking::jsonb->'stays', '[]'::jsonb)) = 'array'
+                                THEN r.booking::jsonb->'stays'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS stay
+                    WHERE r.isactive = TRUE
+                      AND COALESCE((stay->>'closed')::boolean, FALSE) = FALSE
+                      AND LOWER(COALESCE(stay->>'status', 'reserved'))
+                          IN ('', 'reserved', 'confirmed', 'modification_requested')
+                      AND COALESCE(stay->>'checked_in_at', '') = ''
+                      AND COALESCE(stay->>'check_out', '') ~ '^\d{4}-\d{2}-\d{2}'
+                      AND LEFT(stay->>'check_out', 10)::date < @today::date
+                ),
+                updated AS (
+                    UPDATE organisation_rooms r
+                    SET booking = jsonb_set(
+                            r.booking::jsonb,
+                            '{stays}',
+                            (
+                                SELECT COALESCE(jsonb_agg(
+                                    CASE
+                                        WHEN COALESCE((stay->>'closed')::boolean, FALSE) = FALSE
+                                             AND LOWER(COALESCE(stay->>'status', 'reserved'))
+                                                 IN ('', 'reserved', 'confirmed', 'modification_requested')
+                                             AND COALESCE(stay->>'checked_in_at', '') = ''
+                                             AND COALESCE(stay->>'check_out', '') ~ '^\d{4}-\d{2}-\d{2}'
+                                             AND LEFT(stay->>'check_out', 10)::date < @today::date
+                                        THEN stay || jsonb_build_object('status', 'no_show', 'closed', TRUE)
+                                        ELSE stay
+                                    END
+                                    ORDER BY stay_order
+                                ), '[]'::jsonb)
+                                FROM jsonb_array_elements(r.booking::jsonb->'stays')
+                                    WITH ORDINALITY AS items(stay, stay_order)
+                            )
+                        ),
+                        updated_at = NOW() AT TIME ZONE 'UTC'
+                    WHERE r.isactive = TRUE
+                      AND EXISTS (SELECT 1 FROM candidates c WHERE c.room_id = r.id)
+                    RETURNING r.id
+                )
+                INSERT INTO organisation_room_status_events (
+                    organisation_id, organisation_location_id, organisation_room_id, booking_id,
+                    from_status, to_status, event_type, changed_by_user_id, changed_by_name,
+                    source, notes, occurred_at, created_at
+                )
+                SELECT
+                    c.organisation_id,
+                    c.organisation_location_id,
+                    c.room_id,
+                    c.booking_id,
+                    c.from_status,
+                    'no_show',
+                    'no_show',
+                    NULL,
+                    'System',
+                    'scheduled',
+                    'Marked no-show after check-out date',
+                    NOW() AT TIME ZONE 'UTC',
+                    NOW() AT TIME ZONE 'UTC'
+                FROM candidates c
+                INNER JOIN updated u ON u.id = c.room_id
+                WHERE COALESCE(c.booking_id, '') <> ''
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM organisation_room_status_events e
+                      WHERE e.organisation_room_id = c.room_id
+                        AND e.booking_id = c.booking_id
+                        AND LOWER(e.event_type) = 'no_show'
+                  )
+                """;
+
+            var command = db.GetCommand(update);
+            db.AddParameter(command, "today", DbTypes.Types.String).Value =
+                ResolveOrgToday().ToString("yyyy-MM-dd");
+            return await db.ExecuteNonQuery(command);
+        }
 
         public Task LogStayCreatedEventTransaction(
             IDb db,

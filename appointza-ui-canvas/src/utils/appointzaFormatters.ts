@@ -2,15 +2,30 @@
 
 const IST = "Asia/Kolkata";
 
-function asDate(value: Date | string | number | null | undefined): Date | null {
+export function parseAppointzaDateTime(value: Date | string | number | null | undefined): Date | null {
   if (value == null || value === "") return null;
-  const date = value instanceof Date ? value : new Date(value);
+  const normalized =
+    typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value.trim()) &&
+    !/([Zz]|[+-]\d{2}:?\d{2})$/.test(value.trim())
+      ? `${value.trim().replace(" ", "T")}Z`
+      : value;
+  const date = value instanceof Date ? value : new Date(normalized);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function todayAppointzaIso(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: IST,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
 }
 
 /** e.g. "Thu, 19 Nov 2026" */
 export function formatAppointzaDate(value: Date | string | number | null | undefined): string {
-  const date = asDate(value);
+  const date = parseAppointzaDateTime(value);
   if (!date) return "";
   return new Intl.DateTimeFormat("en-IN", {
     timeZone: IST,
@@ -18,7 +33,7 @@ export function formatAppointzaDate(value: Date | string | number | null | undef
     day: "numeric",
     month: "short",
     year: "numeric",
-  }).format(date);
+  }).format(date).replace(/,\s*(\d{4})$/, " $1");
 }
 
 /** e.g. "3:00 PM" — accepts Date, ISO, or "15:00:00" / "15:00" time strings. */
@@ -36,24 +51,24 @@ export function formatAppointzaTime(value: Date | string | number | null | undef
           hour: "numeric",
           minute: "2-digit",
           hour12: true,
-        }).format(d);
+        }).format(d).replace(/\b(am|pm)\b/i, (period) => period.toUpperCase());
       }
     }
   }
 
-  const date = asDate(value);
+  const date = parseAppointzaDateTime(value);
   if (!date) return String(value);
   return new Intl.DateTimeFormat("en-IN", {
     timeZone: IST,
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
-  }).format(date);
+  }).format(date).replace(/\b(am|pm)\b/i, (period) => period.toUpperCase());
 }
 
 /** e.g. "Thu, 19 Nov 2026 · 3:00 PM" */
 export function formatAppointzaDateTime(value: Date | string | number | null | undefined): string {
-  const date = asDate(value);
+  const date = parseAppointzaDateTime(value);
   if (!date) return "";
   return `${formatAppointzaDate(date)} · ${formatAppointzaTime(date)}`;
 }

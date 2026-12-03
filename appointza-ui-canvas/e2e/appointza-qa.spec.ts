@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+const mojibakeRupee = "\u00e2\u201a\u00b9";
+const mojibakeMiddleDot = "\u00c2\u00b7";
+
 function futureIso(daysAhead: number): string {
   const d = new Date();
   d.setDate(d.getDate() + daysAhead);
@@ -365,7 +368,7 @@ test.describe("Appointza Room & Customer QA E2E", () => {
     });
 
     await page.goto("/organization/hospitality?section=rooms");
-    await expect(page.getByText("Room 101")).toBeVisible();
+    await expect(page.getByText("Room 101")).toBeVisible({ timeout: 15_000 });
     // UC8: Today card should NOT say "Guest: Appointza" for future booking
     await expect(page.getByText("Guest: Appointza")).toHaveCount(0);
     await expect(page.getByText(/Upcoming stay:/)).toBeVisible();
@@ -529,6 +532,67 @@ test.describe("Appointza Room & Customer QA E2E", () => {
     await customerPage.close();
   });
 
+  test("UC5 and UC13: Customer profile stay rows open the exact booking and skip a newer cancelled stay", async ({ page }) => {
+    await seedAdminSession(page);
+    const profileRoom = {
+      id: 9,
+      organisation_id: 35,
+      organisation_location_id: 37,
+      room_number: "101",
+      room_name: "Deluxe",
+      room_type: "double",
+      floor_number: 1,
+      status: "available",
+      capacity: { adults_allowed: 2, children_allowed: 0, total_guests: 2, extra_beds_allowed: 0 },
+      pricing: { price_per_night: 1500, weekend_price: 0 },
+      guest: null,
+      payment: null,
+      booking: {
+        booking_id: "",
+        check_in: "",
+        check_out: "",
+        nights: 0,
+        stays: [
+          {
+            booking_id: "BK-COMPLETED",
+            check_in: "2026-11-28",
+            check_out: "2026-11-29",
+            nights: 1,
+            status: "checked_out",
+            closed: true,
+            guest: { name: "Appointza Guest", phone: "8270612215" },
+            checked_out_at: "2026-11-29T05:53:00Z",
+          },
+          {
+            booking_id: "BK-CANCELLED",
+            check_in: "2026-12-10",
+            check_out: "2026-12-11",
+            nights: 1,
+            status: "cancelled",
+            closed: true,
+            guest: { name: "Appointza Guest", phone: "8270612215" },
+          },
+        ],
+      },
+    };
+    await mockCommonAdminApis(page, { rooms: [profileRoom], boardRooms: [profileRoom] });
+
+    await page.goto("/organization/clients");
+    await page.getByText("Appointza Guest").click();
+    const latestStay = page.getByText("Latest stay").locator("..").locator("..");
+    await expect(latestStay).toContainText("Sat, 28 Nov 2026");
+    await expect(latestStay).toContainText("Completed");
+
+    const detailsButtons = page.getByRole("button", { name: "Details", exact: true });
+    await expect(detailsButtons).toHaveCount(2);
+    await detailsButtons.nth(0).click();
+    await expect(page.getByRole("dialog").getByText("Ref BK-CANCELLED", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await detailsButtons.nth(1).click();
+    await expect(page.getByRole("dialog").getByText("Ref BK-COMPLETED", { exact: true })).toBeVisible();
+  });
+
   test("Admin dashboard date presets, room validation, cleaning counts & new stay modal work cleanly", async ({ browser }) => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
@@ -536,10 +600,13 @@ test.describe("Appointza Room & Customer QA E2E", () => {
 
     let dashboardCallCount = 0;
     let createStayCalls = 0;
+    let otpOrSmsCalls = 0;
+    const quotedRoomIds: string[] = [];
     await page.route("**/*", async (route) => {
       const req = route.request();
       const url = req.url();
       if (!url.includes("/api/")) return route.continue();
+      if (/otp|sms/i.test(url)) otpOrSmsCalls++;
       const json = (item: unknown) =>
         route.fulfill({
           status: 200,
@@ -637,6 +704,15 @@ test.describe("Appointza Room & Customer QA E2E", () => {
         ]);
       }
       if (url.includes("/GuestHospitalityBooking/Quote")) {
+        const quoteUrl = new URL(url);
+        quotedRoomIds.push(quoteUrl.searchParams.get("roomId") || "");
+        if (quoteUrl.searchParams.get("checkIn") === "2026-12-05") {
+          return route.fulfill({
+            status: 400,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "Room is already booked for overlapping dates." }),
+          });
+        }
         return json({
           booking_type: "overnight",
           nights: 1,
@@ -667,22 +743,38 @@ test.describe("Appointza Room & Customer QA E2E", () => {
     await expect(page.getByText("occupied / reserved")).toHaveCount(0);
     await page.getByRole("button", { name: "New stay" }).click();
     await expect(page.getByText("New room stay")).toBeVisible();
-    await page.getByPlaceholder("10-digit mobile").fill("9876543210");
-    await page.getByPlaceholder("Full name").fill("Walkin Guest");
-    await page.getByRole("button", { name: "Create stay" }).click();
+    const createStayButton = page.getByRole("button", { name: "Create stay" });
+    await expect(createStayButton).toBeDisabled();
+    await page.locator('input[type="date"]').nth(0).fill("2026-12-05");
+    await page.locator('input[type="date"]').nth(1).fill("2026-12-06");
+    await expect(page.getByRole("alert")).toContainText("Room is already booked");
+    await expect(createStayButton).toBeDisabled();
+    // The following night is back-to-back with the booked stay and remains available.
+    await page.locator('input[type="date"]').nth(0).fill("2026-12-06");
+    await page.locator('input[type="date"]').nth(1).fill("2026-12-07");
+    await expect(page.getByText(/Estimated total/)).toBeVisible();
+    await page.getByPlaceholder("10-digit mobile").fill("8270612215");
+    await page.getByPlaceholder("Full name").fill("Appointza");
+    await expect(createStayButton).toBeEnabled();
+    await createStayButton.click();
     await expect.poll(() => createStayCalls).toBe(1);
+    expect(quotedRoomIds).toContain("9");
+    expect(otpOrSmsCalls).toBe(0);
 
     await page.close();
   });
 
   test("UC4-UC16: Checkout locks bookingId, IST steps, clean ₹/· booking, customer counts, no-show, validation & staff privacy", async ({ browser }) => {
+    test.setTimeout(60_000);
     // 1) UC4, UC5, UC7, UC12: Room details stays locked on BK-261128-8543 after checkout, shows IST steps + clean multi-stay spacing
     const adminCtx = await browser.newContext();
     const adminPage = await adminCtx.newPage();
     await seedAdminSession(adminPage);
 
     let checkedOut = false;
+    let checkoutRequestBookingId = "";
     let savedRoomCount = 0;
+    let savedRoomPrice = 1500;
     const stayEvents = [
       {
         id: 1,
@@ -706,17 +798,35 @@ test.describe("Appointza Room & Customer QA E2E", () => {
       if (url.includes("/OrganisationLocation/Select")) {
         return json([{ id: 37, organisationid: 35, name: "Main Branch", isactive: true }]);
       }
+      if (url.includes("/OrganisationOnboarding/")) {
+        return json({
+          organisation_id: 35,
+          is_complete: true,
+          current_step: "complete",
+          selected_offerings: ["services", "rooms"],
+          configured_offerings: ["services", "rooms"],
+          skipped_offerings: [],
+        });
+      }
       if (url.includes("/OrganisationHospitalityContent/GetProfile")) {
         return json({ organisation_id: 35, organisation_type: "both" });
       }
       if (url.includes("/OrganisationRoom/SelectStatusEvents")) {
-        const body = JSON.parse(route.request().postData() || "{}") as { booking_id?: string };
+        const request = JSON.parse(route.request().postData() || "{}") as {
+          item?: { booking_id?: string };
+          booking_id?: string;
+        };
+        const body = request.item || request;
         if (body.booking_id === "BK-261128-2901") {
           return json([{ id: 90, booking_id: "BK-261128-2901", to_status: "checkout_pending", event_type: "checkout", changed_by_name: "System", occurred_at: "2026-11-28T06:00:00" }]);
         }
         return json(stayEvents);
       }
       if (url.includes("/OrganisationRoom/UpdateStayAction")) {
+        const request = JSON.parse(route.request().postData() || "{}") as {
+          item?: { booking_id?: string };
+        };
+        checkoutRequestBookingId = request.item?.booking_id || "";
         checkedOut = true;
         stayEvents.push({
           id: 2,
@@ -739,6 +849,10 @@ test.describe("Appointza Room & Customer QA E2E", () => {
             status: "checked_out",
             closed: true,
             guest: { name: "Older Guest", phone: "9000000001" },
+            checked_in_at: "2026-11-28T05:30:00Z",
+            checked_in_by: "Owner",
+            checked_out_at: "2026-11-28T06:00:00",
+            checked_out_by: "System",
           },
           {
             booking_id: "BK-261128-8543",
@@ -748,6 +862,10 @@ test.describe("Appointza Room & Customer QA E2E", () => {
             status: checkedOut ? "checked_out" : "checked_in",
             closed: checkedOut,
             guest: { name: "Latest Guest", phone: "9000000002" },
+            checked_in_at: "2026-11-28T11:30:00Z",
+            checked_in_by: "Owner",
+            checked_out_at: checkedOut ? "2026-11-28T17:53:00Z" : "",
+            checked_out_by: checkedOut ? "Owner" : "",
           },
         ];
         return json({
@@ -780,7 +898,11 @@ test.describe("Appointza Room & Customer QA E2E", () => {
       }
       if (url.includes("/OrganisationRoom/Save")) {
         savedRoomCount++;
-        const payload = JSON.parse(route.request().postData() || "{}");
+        const request = JSON.parse(route.request().postData() || "{}") as {
+          item?: { pricing?: { price_per_night?: number } };
+        };
+        const payload = request.item || {};
+        savedRoomPrice = Number(payload.pricing?.price_per_night || 0);
         return json({ ...payload, id: 9 });
       }
       if (url.includes("/OrganisationRoom/Select")) {
@@ -793,7 +915,7 @@ test.describe("Appointza Room & Customer QA E2E", () => {
             room_name: "Deluxe",
             floor_number: 1,
             status: "available",
-            pricing: { price_per_night: 1500, weekend_price: 0 },
+            pricing: { price_per_night: savedRoomPrice, weekend_price: 0 },
             capacity: { adults_allowed: 2, children_allowed: 0, total_guests: 2, extra_beds_allowed: 0 },
           },
         ]);
@@ -828,20 +950,29 @@ test.describe("Appointza Room & Customer QA E2E", () => {
 
     await adminPage.goto("/organization/appointments?kind=rooms");
     await adminPage.getByRole("button", { name: "View customer details" }).click();
-    await expect(adminPage.getByText("Ref BK-261128-8543")).toBeVisible();
-    await adminPage.getByRole("button", { name: "Check out guest" }).click();
+    const detailsPanel = adminPage.getByRole("dialog");
+    await expect(detailsPanel.getByText("Ref BK-261128-8543")).toBeVisible();
+    await detailsPanel.getByRole("button", { name: "Check-out", exact: true }).click();
     // Must stay pinned to 8543, NOT flip to 2901, and display IST (11:23 pm) not UTC (05:53 pm)
-    await expect(adminPage.getByText("Ref BK-261128-8543")).toBeVisible();
-    await expect(adminPage.getByText(/11:23/).first()).toBeVisible();
+    await expect.poll(() => checkoutRequestBookingId).toBe("BK-261128-8543");
+    await expect(detailsPanel.getByText("Ref BK-261128-8543")).toBeVisible();
+    const stayFunnel = detailsPanel.getByRole("heading", { name: "Stay funnel" }).locator("..").locator("ol");
+    await expect(stayFunnel).toContainText("5:00 PM");
+    await expect(stayFunnel).toContainText("11:23 PM");
     // Click older stay 2901 -> loads backfilled checkout step with IST time
     await adminPage.getByRole("button", { name: /BK-261128-2901/ }).click();
-    await expect(adminPage.getByText("Ref BK-261128-2901")).toBeVisible();
-    await expect(adminPage.getByText(/11:30/).first()).toBeVisible();
+    await expect(detailsPanel.getByText("Ref BK-261128-2901")).toBeVisible();
+    await expect(detailsPanel.getByText(/11:30/).first()).toBeVisible();
 
     // UC11 & UC14: Invalid price disables Save Room; valid price saves cleanly & closes sheet
     await adminPage.goto("/organization/hospitality?section=rooms");
     await adminPage.getByRole("button", { name: /Edit room/i }).click();
-    const weekdayInput = adminPage.locator('input[type="number"]').nth(4);
+    const adultsInput = adminPage.getByText("Adults Allowed *", { exact: true }).locator("..").locator("input");
+    await adultsInput.fill("0");
+    await expect(adminPage.getByText(/at least 1 adult/i)).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: "Save Room" })).toBeDisabled();
+    await adultsInput.fill("2");
+    const weekdayInput = adminPage.getByText("Weekday Price (₹ / night) *", { exact: true }).locator("..").locator("input");
     await weekdayInput.fill("-50");
     await expect(adminPage.getByText(/at least ₹1/i)).toBeVisible();
     await expect(adminPage.getByRole("button", { name: "Save Room" })).toBeDisabled();
@@ -849,7 +980,21 @@ test.describe("Appointza Room & Customer QA E2E", () => {
     await expect(adminPage.getByRole("button", { name: "Save Room" })).toBeEnabled();
     await adminPage.getByRole("button", { name: "Save Room" }).click();
     await expect.poll(() => savedRoomCount).toBe(1);
-    await expect(adminPage.getByText("Room saved successfully.")).toBeVisible();
+    await expect(adminPage.getByText("Room saved successfully.", { exact: true })).toBeVisible({ timeout: 1000 });
+    await expect(adminPage.getByRole("button", { name: "Save Room" })).toHaveCount(0);
+    await expect(adminPage.getByText("₹1,600/night")).toBeVisible();
+
+    for (const [index, price] of [1700, 1800].entries()) {
+      const expectedSaveCount = index + 2;
+      await adminPage.getByRole("button", { name: /Edit room/i }).click();
+      await weekdayInput.fill(String(price));
+      await adminPage.getByRole("button", { name: "Save Room" }).click();
+      await expect.poll(() => savedRoomCount).toBe(expectedSaveCount);
+      await expect(adminPage.getByText("Room saved successfully.", { exact: true })).toBeVisible({ timeout: 1000 });
+      await expect(adminPage.getByRole("button", { name: "Save Room" })).toHaveCount(0);
+      await expect(adminPage.getByText(`₹${price.toLocaleString("en-IN")}/night`)).toBeVisible();
+    }
+    expect(savedRoomCount).toBe(3);
 
     // UC16: Staff lookup masks external user & reveals member without OTP
     await adminPage.goto("/organization/staff");
@@ -865,12 +1010,13 @@ test.describe("Appointza Room & Customer QA E2E", () => {
     await seedCustomerSession(userPage);
     await userPage.route("**/api/**", async (route) => {
       const url = route.request().url();
+      const lowerUrl = url.toLowerCase();
       const json = (item: unknown) =>
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ item, error: "" }) });
       if (url.includes("/Organisation/Select")) return json([{ id: 35, name: "Salon One", isactive: true }]);
       if (url.includes("/OrganisationLocation/Select")) return json([{ id: 37, name: "Main", isactive: true }]);
-      if (url.includes("/OrganisationServices/Select")) return json([{ id: 1, Servicename: "Quick Trim", prize: 1, offerprize: 1, timetaken: 15, isactive: true }]);
-      if (url.includes("/OrganisationServiceTiming/Select")) return json([{ id: 1, fromtime: "10:00:00", totime: "10:30:00", isBooked: false }]);
+      if (lowerUrl.includes("/organisationservices/select")) return json([{ id: 1, Servicename: "Quick Trim", prize: 1, offerprize: 1, timetaken: 15, isactive: true }]);
+      if (lowerUrl.includes("/organisationservicetiming/select")) return json([{ id: 1, fromtime: "10:00:00", totime: "10:30:00", isBooked: false }]);
       if (url.includes("/Appoinment/SelectBookedAppoinment")) {
         return json([
           { id: 1, statuscode: "COMPLETED", appoinmentdate: "2026-11-10T00:00:00", createdon: "2026-11-10T00:00:00", fromtime: "10:00:00", totime: "10:30:00", organisationname: "S1" },
@@ -896,7 +1042,8 @@ test.describe("Appointza Room & Customer QA E2E", () => {
 
     await userPage.goto("/book-appointment/35/37");
     await expect(userPage.getByText("₹1").first()).toBeVisible();
-    await expect(userPage.getByText("â‚¹")).toHaveCount(0);
+    await expect(userPage.getByText(mojibakeRupee)).toHaveCount(0);
+    await expect(userPage.getByText(mojibakeMiddleDot)).toHaveCount(0);
 
     await adminCtx.close();
     await userCtx.close();

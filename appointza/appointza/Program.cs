@@ -84,8 +84,20 @@ builder.Services.AddScoped<RequestState>();
 builder.Services.AddScoped<IDbProvider, PostgreSQLProvider>();
 builder.Services.AddScoped<ICampuszaDbProvider, CampuszaDbProvider>();
 builder.Services.AddCustomServices();
+builder.Services.AddHostedService<appointza.Services.HospitalityNoShowWorker>();
 
 var app = builder.Build();
+
+app.Use(async (context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        if (context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true)
+            context.Response.ContentType = "text/html; charset=utf-8";
+        return Task.CompletedTask;
+    });
+    await next();
+});
 
 // SWAGGER / STATIC FILES
 app.UseSwagger();

@@ -380,6 +380,7 @@ namespace appointza.Models.Hospitality
     {
         public long id { get; set; }
         public long organisation_id { get; set; }
+        public string booking_id { get; set; } = "";
     }
 
     public class OrganisationRoomStatusEvent

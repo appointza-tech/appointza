@@ -1,6 +1,7 @@
 import type { BookedAppoinmentRes } from "@/models/appoinment.model";
 import type { GuestHospitalityBookingMineItem } from "@/services/guestHospitalityBooking.service";
 import { toAppointmentStatusBucket } from "@/utils/appointmentStatus.util";
+import { todayAppointzaIso } from "@/utils/appointzaFormatters";
 
 export type CustomerBookingBucket = "ACTIVE" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
 
@@ -13,12 +14,7 @@ export type CustomerDashboardCounts = {
 };
 
 export function todayIstIso(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return todayAppointzaIso(now);
 }
 
 export function resolveNormalizedRoomStayState(
