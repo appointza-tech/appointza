@@ -116,7 +116,26 @@ const OrganizationDashboard = () => {
 
   const [isLoading, setIsLoading] = useState(true);
   const [dashboardStats, setDashboardStats] = useState<OrganisationDashboardStats>(EMPTY_DASHBOARD_STATS);
-  const [selectedLocationId, setSelectedLocationId] = useState<number>(0);
+  // BUG-68: seed from persisted / global / staff location so stats can start in parallel with locations.
+  const [selectedLocationId, setSelectedLocationId] = useState<number>(() => {
+    const pick = (id: number) => (id > 0 ? id : 0);
+    const fromGlobal = pick(Number(globalLocationId) || 0);
+    if (fromGlobal) return fromGlobal;
+    if (typeof window !== "undefined") {
+      const fromStorage = pick(Number(localStorage.getItem("organizationlocationid") || 0));
+      if (fromStorage) return fromStorage;
+      try {
+        const userContextStr = localStorage.getItem("user_context");
+        if (userContextStr) {
+          const fromContext = pick(Number(JSON.parse(userContextStr).organisationlocationid) || 0);
+          if (fromContext) return fromContext;
+        }
+      } catch {
+        // ignore malformed user_context
+      }
+    }
+    return pick(Number(user?.locationid) || 0);
+  });
   const [statsDateFrom, setStatsDateFrom] = useState("");
   const [statsDateTo, setStatsDateTo] = useState("");
   
@@ -153,7 +172,7 @@ const OrganizationDashboard = () => {
   globalLocationIdRef.current = globalLocationId;
   const locationInitDoneRef = useRef(false);
   const lastFetchedQueryRef = useRef("");
-  const prevLocationIdRef = useRef<number>(0);
+  const prevLocationIdRef = useRef<number>(selectedLocationId > 0 ? selectedLocationId : 0);
   const isInitialLoadRef = useRef<boolean>(true);
 
   const resolveInitialLocationId = useCallback((locationList: OrganisationLocation[]): number => {
@@ -176,8 +195,11 @@ const OrganizationDashboard = () => {
       // ignore malformed user_context
     }
 
+    const fromStaff = pick(Number(user?.locationid) || 0);
+    if (fromStaff) return fromStaff;
+
     return locationList[0]?.id ?? 0;
-  }, []);
+  }, [user?.locationid]);
 
   // Resolve initial location once when shared locations cache loads
   useEffect(() => {

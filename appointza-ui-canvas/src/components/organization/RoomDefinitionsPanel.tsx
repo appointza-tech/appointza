@@ -233,17 +233,37 @@ export function RoomDefinitionsPanel({
       const wasCreate = !(payload.id > 0);
       const savedRoom = normalizeOrganisationRoom(await hospitalityService.saveRoom(payload));
       const roomKey = organisationRoomsQueryKey(organisationId, locationId);
+      const pagedKey = [...roomKey, "paged"] as const;
       queryClient.setQueryData<OrganisationRoom[]>(roomKey, (prev) => {
         const list = prev ?? [];
         if (wasCreate) return [...list, savedRoom];
         return list.map((r) => (r.id === savedRoom.id ? savedRoom : r));
       });
+      queryClient.setQueryData<{ pages: OrganisationRoom[][]; pageParams: number[] }>(pagedKey, (prev) => {
+        if (!prev?.pages?.length) {
+          return wasCreate ? { pages: [[savedRoom]], pageParams: [0] } : prev;
+        }
+        if (wasCreate) {
+          const pages = prev.pages.map((page) => [...page]);
+          const last = pages.length - 1;
+          pages[last] = [...pages[last], savedRoom];
+          return { ...prev, pages };
+        }
+        return {
+          ...prev,
+          pages: prev.pages.map((page) =>
+            page.map((r) => (r.id === savedRoom.id ? savedRoom : r)),
+          ),
+        };
+      });
+      // BUG-68: close editor + clear saving immediately; do not wait on refetch.
       closingEditorRef.current = true;
       openedFromUrlRef.current = null;
       setEditorOpen(false);
       syncEditorUrl();
       toast({ title: "Saved", description: "Room saved successfully." });
-      await queryClient.invalidateQueries({ queryKey: roomKey });
+      setSaving(false);
+      void queryClient.invalidateQueries({ queryKey: roomKey });
 
       if (wasCreate && isRegisterCreateFlow()) {
         const returnTo = readRegisterCreateReturn() || BUSINESS_CREATE_PATH;
@@ -258,7 +278,6 @@ export function RoomDefinitionsPanel({
         description: message,
         variant: "destructive",
       });
-    } finally {
       setSaving(false);
     }
   };

@@ -700,12 +700,12 @@ WITH appointment_counts AS (
         -- Pending = needs action on today or a future date (matches what staff look for on the calendar)
         SUM(CASE
             WHEN UPPER(COALESCE(statuscode, '')) NOT IN ('CONFIRMED', 'COMPLETED', 'CANCELLED', 'IN_PROGRESS', 'NO_SHOW')
-             AND DATE(appoinmentdate) >= CURRENT_DATE
+             AND appoinmentdate >= CURRENT_DATE
             THEN 1 ELSE 0 END) AS pending_count
     FROM appoinment
     WHERE organisationlocationid = @orglocid
-      AND (@date_from::date IS NULL OR DATE(appoinmentdate) >= @date_from::date)
-      AND (@date_to::date IS NULL OR DATE(appoinmentdate) <= @date_to::date)
+      AND (@date_from::date IS NULL OR appoinmentdate >= @date_from::date)
+      AND (@date_to::date IS NULL OR appoinmentdate < (@date_to::date + INTERVAL '1 day'))
 ),
 -- Appointment collected revenue = paid appointments (`ispaid = true` or `COMPLETED` with payment recorded).
 -- Appointment booked value = listed service prices on all non-cancelled/non-no-show appointments.
@@ -737,8 +737,8 @@ appointment_financials AS (
     ) item
     WHERE a.organisationlocationid = @orglocid
       AND UPPER(COALESCE(a.statuscode, '')) NOT IN ('CANCELLED', 'NO_SHOW')
-      AND (@date_from::date IS NULL OR DATE(a.appoinmentdate) >= @date_from::date)
-      AND (@date_to::date IS NULL OR DATE(a.appoinmentdate) <= @date_to::date)
+      AND (@date_from::date IS NULL OR a.appoinmentdate >= @date_from::date)
+      AND (@date_to::date IS NULL OR a.appoinmentdate < (@date_to::date + INTERVAL '1 day'))
 ),
 -- Room financials:
 -- collected_revenue = actual paid amount only; booked_value = total stay amount; outstanding_due = unpaid balance.
@@ -796,7 +796,8 @@ trend AS (
             INTERVAL '1 day'
         ) AS d
     LEFT JOIN appoinment a
-        ON DATE(a.appoinmentdate) = d::date
+        ON a.appoinmentdate >= d::date
+        AND a.appoinmentdate < (d::date + INTERVAL '1 day')
         AND a.organisationlocationid = @orglocid
         AND UPPER(COALESCE(a.statuscode, '')) <> 'CANCELLED'
     GROUP BY d::date
@@ -834,10 +835,11 @@ revenue_weeks AS (
       AND (COALESCE(a.ispaid, FALSE) = TRUE OR UPPER(COALESCE(a.statuscode, '')) IN ('COMPLETED', 'COMPLETE', 'DONE'))
       AND (
             (@date_from::date IS NOT NULL AND @date_to::date IS NOT NULL
-                AND DATE(a.appoinmentdate) >= @date_from::date
-                AND DATE(a.appoinmentdate) <= @date_to::date)
+                AND a.appoinmentdate >= @date_from::date
+                AND a.appoinmentdate < (@date_to::date + INTERVAL '1 day'))
             OR (@date_from::date IS NULL AND @date_to::date IS NULL
-                AND DATE_TRUNC('month', a.appoinmentdate) = DATE_TRUNC('month', CURRENT_DATE))
+                AND a.appoinmentdate >= DATE_TRUNC('month', CURRENT_DATE)
+                AND a.appoinmentdate < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'))
           )
     GROUP BY week_num
 )

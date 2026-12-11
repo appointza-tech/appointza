@@ -132,6 +132,7 @@ var app = builder.Build();
 CorsOriginChecker.Current = app.Services.GetRequiredService<CorsOriginChecker>();
 
 app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseMiddleware<ApiRequestTimingMiddleware>();
 
 app.Use(async (context, next) =>
 {

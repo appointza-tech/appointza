@@ -140,6 +140,9 @@ namespace appointza.Services
         {
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
+            // BUG-68: EnsureSchema on Save (Select already does). First insert after restart
+            // must not fail when a bootstrap column/table is still missing.
+            await HospitalitySchemaBootstrap.EnsureSchemaTransaction(db);
             return room.id > 0
                 ? await UpdateTransaction(db, room)
                 : await InsertTransaction(db, room);
