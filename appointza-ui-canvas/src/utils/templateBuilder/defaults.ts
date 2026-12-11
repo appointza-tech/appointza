@@ -97,11 +97,8 @@ export function getDefaultBlockData(blockType: string): Record<string, unknown> 
     testimonials: {
       variant: 1,
       title: "What customers say",
-      items: [
-        { name: "Customer A", quote: "Amazing experience and easy booking." },
-        { name: "Customer B", quote: "Professional team and great service." },
-        { name: "Customer C", quote: "I’ll definitely come back again." },
-      ],
+      // Empty by default — public sites hide this until real reviews exist (BUG-25).
+      items: [] as Array<{ name: string; quote: string }>,
     },
     blog: {
       variant: 1,
@@ -216,9 +213,13 @@ export function getDefaultBlockData(blockType: string): Record<string, unknown> 
     section: {
       variant: 1,
       title: "About us",
-      content:
-        "Tell customers about your business. This text is saved in the template; Appointza live blocks below pull real services, hours and location data at runtime.",
+      content: "",
       eyebrow: "About us",
+    },
+    about: {
+      variant: 1,
+      title: "About us",
+      content: "",
     },
     "cta-booking": {
       variant: 1,

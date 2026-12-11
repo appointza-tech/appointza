@@ -12,6 +12,8 @@ import { Capacitor } from '@capacitor/core';
 import { isOrganisationSubdomainHost } from "@/utils/orgPublicSiteUrl.util";
 import { mustUseMainAppForAuth, redirectToLogin } from "@/utils/authNavigation.util";
 import { isPublicBookingPagePath } from "@/utils/publicBookingRoute.util";
+import { Toaster } from "@/components/ui/toaster";
+import { Toaster as Sonner } from "@/components/ui/sonner";
 // Super-admin shell stays mounted (Angular-style): eager layout/guard so only the right-side page chunks suspend.
 import SuperAdminRoute from "./components/superadmin/SuperAdminRoute";
 import SuperAdminLayout from "./components/superadmin/SuperAdminLayout";
@@ -268,6 +270,7 @@ const AppRoutes = () => {
           <Route path="reference" element={<SuperAdminReferenceData />} />
           <Route path="reports" element={<SuperAdminReports />} />
           <Route path="reports/:id" element={<SuperAdminReportBuilder />} />
+          <Route path="appointments" element={<Navigate to="/super-admin" replace />} />
         </Route>
         <Route path="/register" element={<Suspense fallback={<RouteChunkFallback />}><EnsureAuthOnMainHost><Register /></EnsureAuthOnMainHost></Suspense>} />
         {/* Business onboarding: web → org shell + Setup sidebar; native → standalone forms */}
@@ -298,6 +301,8 @@ const AppRoutes = () => {
         </Route>
         <Route path="/otp" element={<Suspense fallback={<RouteChunkFallback />}><EnsureAuthOnMainHost><OtpVerification /></EnsureAuthOnMainHost></Suspense>} />
         <Route path="/plans" element={<PricingPlans />} />
+        <Route path="/pricing" element={<Navigate to="/plans" replace />} />
+        <Route path="/about" element={<Navigate to="/" replace />} />
         <Route path="/demo" element={<DemoRequest />} />
         <Route path="/use-cases" element={<UseCases />} />
         <Route path="/features" element={<Features />} />
@@ -306,6 +311,10 @@ const AppRoutes = () => {
         <Route path="/blog" element={<Blog />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/privacy" element={<Privacy />} />
+
+        {/* Top-level legacy shortcuts */}
+        <Route path="/bookings" element={<DashboardRedirect />} />
+        <Route path="/customers" element={<Navigate to="/organization/clients" replace />} />
         
         {/* Public routes - accessible without login */}
         <Route path="/explore-services" element={<ExploreServices />} />
@@ -338,6 +347,7 @@ const AppRoutes = () => {
           <Route path="events" element={<UserEvents />} />
           <Route path="my-event-bookings" element={<MyEventBookings />} />
           <Route path="my-room-bookings" element={<MyEventBookings />} />
+          <Route path="rooms" element={<Navigate to="/user/my-room-bookings" replace />} />
         </Route>
         <Route path="/user/events/:eventId/book" element={<EventBookingPage />} />
         <Route path="/book" element={<RoomBookingPage />} />
@@ -419,6 +429,7 @@ const AppRoutes = () => {
           <Route path="hospitality" element={<HospitalityContentPage />} />
           <Route path="assets" element={<OrganizationAssets />} />
           <Route path="organisation" element={<OrganisationLegacyRedirect />} />
+          <Route path="rooms" element={<Navigate to="/organization/hospitality" replace />} />
           <Route path="rooms/definitions" element={<RoomDefinitionsPage />} />
           <Route path="rooms/status" element={<RoomStatusPage />} />
           <Route path="*" element={<NotFound />} />
@@ -492,6 +503,9 @@ function AppShell() {
   return (
     <NativeBootstrap>
       <AuthProvider>
+        {/* Root toasters so success toasts fire even before FullAppChrome mounts (BUG-21). */}
+        <Toaster />
+        <Sonner />
         {publicSurface ? (
           routes
         ) : (

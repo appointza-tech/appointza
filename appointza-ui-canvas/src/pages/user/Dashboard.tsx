@@ -59,6 +59,7 @@ const UserDashboard = () => {
   // State
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [appointments, setAppointments] = useState<BookedAppoinmentRes[]>([]);
   const [roomBookings, setRoomBookings] = useState<GuestHospitalityBookingMineItem[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -97,9 +98,8 @@ const UserDashboard = () => {
     }
 
     setIsLoading(true);
+    setLoadError(false);
     try {
-      console.log('🔍 Loading user appointments for user ID:', user.id);
-      
       const req = new AppoinmentSelectReq();
       req.userid = user.id;
 
@@ -121,10 +121,10 @@ const UserDashboard = () => {
       setAppointments([]);
       setRoomBookings([]);
       calculateDashboardStats([]);
-      
+      setLoadError(true);
       toast({
-        title: "Warning",
-        description: "Could not load bookings. Showing empty dashboard.",
+        title: "Could not load dashboard",
+        description: "Something went wrong loading your bookings. Try again.",
         variant: "destructive"
       });
     } finally {
@@ -283,8 +283,8 @@ const UserDashboard = () => {
   useEffect(() => {
     const timeout = setTimeout(() => {
       if (isLoading) {
-        console.log('⏰ Dashboard loading timeout - setting loading to false');
         setIsLoading(false);
+        setLoadError(true);
         toast({
           title: "Timeout",
           description: "Loading took too long. Please try refreshing.",
@@ -303,6 +303,39 @@ const UserDashboard = () => {
           <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4" />
           <p className="text-gray-600">Loading dashboard...</p>
         </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Dashboard</h1>
+            <p className="text-sm sm:text-base text-gray-600 mt-1">Welcome back, {user?.username || user?.email}</p>
+          </div>
+        </div>
+        <Card className="border-red-200 bg-red-50/60 shadow-sm">
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+            <AlertCircle className="h-10 w-10 text-red-500" />
+            <div>
+              <p className="text-base font-semibold text-red-900">Could not load your dashboard</p>
+              <p className="mt-1 text-sm text-red-700">
+                Bookings and stats are unavailable right now. Retry to refresh.
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={() => void handleRefresh()}
+              disabled={isRefreshing}
+              className="mt-2"
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }

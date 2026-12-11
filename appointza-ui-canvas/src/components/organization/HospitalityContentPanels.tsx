@@ -119,8 +119,8 @@ function useContentEditor<T>(items: T[], setItems: (items: T[]) => void) {
     setEditorOpen(true);
   };
 
-  const closeEditor = () => {
-    if (saving) return;
+  const closeEditor = (force = false) => {
+    if (saving && !force) return;
     setEditorOpen(false);
     setEditorIndex(null);
     setDraft(null);
@@ -137,7 +137,8 @@ function useContentEditor<T>(items: T[], setItems: (items: T[]) => void) {
       else next[editorIndex] = draft;
       setItems(next);
       await onPersist(next);
-      closeEditor();
+      // Force-close after success — do not block on the saving flag (BUG-21).
+      closeEditor(true);
     } finally {
       setSaving(false);
     }
@@ -156,7 +157,7 @@ function useContentEditor<T>(items: T[], setItems: (items: T[]) => void) {
       const next = items.filter((_, index) => index !== editorIndex);
       setItems(next);
       await pendingDeletePersist(next);
-      closeEditor();
+      closeEditor(true);
     } finally {
       setSaving(false);
     }

@@ -106,12 +106,14 @@ function generateAppointzaBlockHtml(block: TemplateBuilderBlock): string {
             </div>
           </div>
         </div>
+        {{#hasphone}}
         <div class="appointza-location-item">
           <div class="appointza-location-content">
             <p class="appointza-location-label">Phone</p>
             <p class="appointza-location-value">{{locationdetail.mobile}}</p>
           </div>
         </div>
+        {{/hasphone}}
       </div>
       <div class="appointza-location-col">
         {{#googlemaps}}
@@ -435,13 +437,30 @@ function generateStaticBlockHtml(block: TemplateBuilderBlock): string {
   </div>
 </header>`;
     }
-    case "about":
+    case "about": {
+      const aboutContent = String((d as any).content ?? "").trim();
+      const aboutTitle = String((d as any).title ?? "About us").trim() || "About us";
+      const isPlaceholder =
+        !aboutContent ||
+        /tell customers about your business/i.test(aboutContent);
+      if (isPlaceholder) {
+        // Public sites only show this when real org notes exist (BUG-25).
+        return `
+{{#hasabout}}
+<section id="about" class="az-section az-v${v}">
+  <p class="az-eyebrow">About us</p>
+  <h2>${esc(aboutTitle)}</h2>
+  <p class="az-muted">{{organisationdetail.notes}}</p>
+</section>
+{{/hasabout}}`;
+      }
       return `
 <section id="about" class="az-section az-v${v}">
   <p class="az-eyebrow">About us</p>
-  <h2>${esc((d as any).title ?? "About us")}</h2>
-  <p class="az-muted">${esc((d as any).content ?? "")}</p>
+  <h2>${esc(aboutTitle)}</h2>
+  <p class="az-muted">${esc(aboutContent)}</p>
 </section>`;
+    }
     case "features": {
       const items = Array.isArray((d as any).items) ? ((d as any).items as any[]) : [];
       return `
@@ -476,7 +495,16 @@ function generateStaticBlockHtml(block: TemplateBuilderBlock): string {
 </section>`;
     }
     case "testimonials": {
-      const items = Array.isArray((d as any).items) ? ((d as any).items as any[]) : [];
+      const rawItems = Array.isArray((d as any).items) ? ((d as any).items as any[]) : [];
+      const items = rawItems.filter((t) => {
+        const name = String(t?.name ?? "").trim();
+        const quote = String(t?.quote ?? "").trim();
+        if (!name && !quote) return false;
+        // Drop seeded fake reviews from older defaults.
+        if (/^Customer [A-C]$/i.test(name)) return false;
+        return true;
+      });
+      if (items.length === 0) return "";
       return `
 <section id="testimonials" class="az-section az-section-muted az-v${v}">
   <div class="az-quote az-quote-1">"</div>
@@ -852,16 +880,16 @@ function generateStaticBlockHtml(block: TemplateBuilderBlock): string {
   <div class="az-footer-grid">
     <div><strong>{{organisationdetail.name}}</strong><p>${esc(d.tagline)}</p></div>
     <div><a href="#services">Services</a><a href="#booking">Book</a><a href="#contact">Contact</a></div>
-    <div>{{locationdetail.city}}, {{locationdetail.state}}<br/>{{locationdetail.mobile}}</div>
+    <div>{{locationdetail.city}}, {{locationdetail.state}}{{#hasphone}}<br/>{{locationdetail.mobile}}{{/hasphone}}</div>
   </div>
   <p class="az-copy">© {{organisationdetail.name}}</p>
 </footer>`;
     case "float-whatsapp":
       if (d.enabled === false) return "";
-      return `<a href="https://wa.me/{{locationdetail.mobile}}" class="az-float az-float-wa" target="_blank" rel="noopener" aria-label="WhatsApp">WA</a>`;
+      return `{{#hasphone}}<a href="https://wa.me/{{locationdetail.mobile}}" class="az-float az-float-wa" target="_blank" rel="noopener" aria-label="WhatsApp">WA</a>{{/hasphone}}`;
     case "float-call":
       if (d.enabled === false) return "";
-      return `<a href="tel:{{locationdetail.mobile}}" class="az-float az-float-call" aria-label="Call">📞</a>`;
+      return `{{#hasphone}}<a href="tel:{{locationdetail.mobile}}" class="az-float az-float-call" aria-label="Call">📞</a>{{/hasphone}}`;
     default:
       return `
 <section id="${esc(block.type)}" class="az-section az-section-muted az-v${v}">

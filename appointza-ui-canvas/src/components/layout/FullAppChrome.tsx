@@ -1,7 +1,5 @@
 import { Suspense, lazy, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LocationProvider } from "@/contexts/LocationContext";
 import { GlobalIdProvider } from "@/contexts/GlobalIdContext";
@@ -51,8 +49,6 @@ export default function FullAppChrome({ children }: { children: ReactNode }) {
         <TooltipProvider>
           <FirebasePushGate />
           <OrgAssistantGate />
-          <Toaster />
-          <Sonner />
           {children}
         </TooltipProvider>
       </GlobalIdProvider>

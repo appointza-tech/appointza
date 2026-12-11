@@ -25,6 +25,7 @@ import { REFERENCETYPE } from "@/models/users.model";
 import { DayOfWeekUtil } from "@/utils/dayofweek.util";
 import { cn } from "@/lib/utils";
 import UserLayout from "@/components/layout/UserLayout";
+import { PublicBrowseShell } from "@/components/layout/PublicBrowseShell";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useSafeArea } from "@/hooks/useSafeArea";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -771,8 +772,8 @@ const ExploreServices = () => {
     }
   };
 
-  return (
-    <UserLayout>
+  const exploreBody = (
+    <>
       <div className="space-y-6">
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={handleExploreTabChange} className="space-y-6">
@@ -1611,7 +1612,22 @@ const ExploreServices = () => {
           )}
         </DialogContent>
       </Dialog>
-    </UserLayout>
+    </>
+  );
+
+  if (isAuthenticated) {
+    return <UserLayout>{exploreBody}</UserLayout>;
+  }
+
+  return (
+    <PublicBrowseShell
+      title="Explore · Appointza"
+      metaDescription="Browse services, places, and events on Appointza."
+      heading="Explore"
+      description="Find services, places, and events near you — no login required."
+    >
+      {exploreBody}
+    </PublicBrowseShell>
   );
 };
 

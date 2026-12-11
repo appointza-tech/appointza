@@ -223,13 +223,12 @@ export function RoomDefinitionsPanel({
         if (wasCreate) return [...list, savedRoom];
         return list.map((r) => (r.id === savedRoom.id ? savedRoom : r));
       });
-      toast({ title: "Saved", description: "Room saved successfully." });
       closingEditorRef.current = true;
-      setSaving(false);
-      setEditorOpen(false);
       openedFromUrlRef.current = null;
+      setEditorOpen(false);
       syncEditorUrl();
-      void queryClient.invalidateQueries({ queryKey: roomKey });
+      toast({ title: "Saved", description: "Room saved successfully." });
+      await queryClient.invalidateQueries({ queryKey: roomKey });
 
       if (wasCreate && isRegisterCreateFlow()) {
         const returnTo = readRegisterCreateReturn() || BUSINESS_CREATE_PATH;

@@ -802,13 +802,20 @@ const OrganizationDashboard = () => {
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 xl:grid-cols-7">
               <DashboardStatCard
-                label="Total appointments"
+                label="Active appointments"
                 variant="coral"
                 sparkValues={appointmentSpark}
               >
                 {dashboardStats.totalappointments ?? 0}
+              </DashboardStatCard>
+              <DashboardStatCard
+                label="Cancelled"
+                variant="coral"
+                sparkValues={appointmentSpark}
+              >
+                {dashboardStats.cancelledcount ?? 0}
               </DashboardStatCard>
               <DashboardStatCard
                 label="Revenue collected"

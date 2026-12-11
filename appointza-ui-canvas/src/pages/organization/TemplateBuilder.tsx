@@ -217,10 +217,14 @@ function TemplateBuilderInner() {
     if (!previewSiteData) {
       return `<!DOCTYPE html><html><body style="font-family:sans-serif;padding:2rem;color:#57534e"><p>Loading preview data…</p></body></html>`;
     }
-    return renderSiteTemplateHtml(sourceHtml, {
-      ...previewSiteData,
-      events: previewEvents,
-    } as SiteDetailsItem);
+    return renderSiteTemplateHtml(
+      sourceHtml,
+      {
+        ...previewSiteData,
+        events: previewEvents,
+      } as SiteDetailsItem,
+      { isEditorPreview: true },
+    );
   }, [previewEvents, previewSiteData, showPreview, sourceHtml]);
 
   useEffect(() => {
@@ -734,10 +738,14 @@ function TemplateBuilderInner() {
     if (!htmlForTab.trim()) return;
     const rendered =
       previewSiteData ?
-        renderSiteTemplateHtml(htmlForTab, {
-          ...previewSiteData,
-          events: previewEvents,
-        } as SiteDetailsItem)
+        renderSiteTemplateHtml(
+          htmlForTab,
+          {
+            ...previewSiteData,
+            events: previewEvents,
+          } as SiteDetailsItem,
+          { isEditorPreview: true },
+        )
       : htmlForTab;
     const blob = new Blob([rendered], { type: "text/html" });
     const url = URL.createObjectURL(blob);

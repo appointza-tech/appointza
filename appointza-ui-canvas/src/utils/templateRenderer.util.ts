@@ -182,7 +182,17 @@ export const resolveSiteOrganisationId = (siteData: SiteDetailsItem): number => 
   return fromLocation > 0 ? fromLocation : 0;
 };
 
-export const renderSiteTemplateHtml = (templateHtml: string, siteData: SiteDetailsItem): string => {
+const PLACEHOLDER_ABOUT_SNIPPETS = [
+  "Tell customers about your business",
+  "This text is saved in the template",
+];
+
+export const renderSiteTemplateHtml = (
+  templateHtml: string,
+  siteData: SiteDetailsItem,
+  options?: { isEditorPreview?: boolean },
+): string => {
+  const isEditorPreview = options?.isEditorPreview === true;
   let html = templateHtml || "";
   const organisationId = resolveSiteOrganisationId(siteData);
   const frontendBaseUrl = window.location.origin;
@@ -233,11 +243,23 @@ export const renderSiteTemplateHtml = (templateHtml: string, siteData: SiteDetai
   html = replaceToken(html, "locationdetail.latitude", siteData.locationdetail?.latitude);
   html = replaceToken(html, "locationdetail.longitude", siteData.locationdetail?.longitude);
   html = replaceToken(html, "locationdetail.googlelocation", siteData.locationdetail?.googlelocation);
-  html = replaceToken(
-    html,
-    "locationdetail.mobile",
-    (siteData.locationdetail as unknown as { whatsapp_mobile?: string })?.whatsapp_mobile
-  );
+  const locationPhone = String(
+    (siteData.locationdetail as unknown as { whatsapp_mobile?: string; mobile?: string })
+      ?.whatsapp_mobile ||
+      (siteData.locationdetail as unknown as { mobile?: string })?.mobile ||
+      "",
+  ).trim();
+  html = replaceToken(html, "locationdetail.mobile", locationPhone);
+  html = applyConditionalSection(html, "{{#hasphone}}", "{{/hasphone}}", !!locationPhone);
+
+  const orgNotes = String(siteData.organisationdetail?.notes || "").trim();
+  const hasRealAbout =
+    isEditorPreview ||
+    (!!orgNotes &&
+      !PLACEHOLDER_ABOUT_SNIPPETS.some((snippet) =>
+        orgNotes.toLowerCase().includes(snippet.toLowerCase()),
+      ));
+  html = applyConditionalSection(html, "{{#hasabout}}", "{{/hasabout}}", hasRealAbout);
 
   // Resolve conditional blocks BEFORE stripping any markers so they render correctly.
   const hasGoogleMapsLink = !!siteData.locationdetail?.googlelocation;
@@ -622,10 +644,12 @@ export const renderSiteTemplateHtml = (templateHtml: string, siteData: SiteDetai
   html = html.replace(/\{\{\/[^}]+\}\}/g, "");
   html = html.replace(/\{\{[^}]+\}\}/g, "");
 
-  // Strip AI/JSX leftovers that sometimes leak into Contact/Hours (e.g. `$136" />`, stray `" "`).
-  html = html.replace(/\$\d+"\s*\/>/g, "");
+  // Strip AI/JSX leftovers that sometimes leak into Contact/Hours (e.g. `$135" />`, `$136" />`, stray `" "`).
+  html = html.replace(/\$\d+\s*"?\s*\/>/g, "");
+  html = html.replace(/\$\d+"/g, "");
   html = html.replace(/\s+"\s*"\s*/g, " ");
   html = html.replace(/<(?:MapPin|Clock|Phone|Mail|Calendar|Users)[^>]*\/?>/gi, "");
+  html = html.replace(/\b(?:className|jsx)=\{[^}]*\}/gi, "");
 
   // Legacy templates may store absolute appointment/event URLs — keep those relative to current host.
   // Hospitality /book? stay links keep absolute main-app origin (guest checkout from subdomain).

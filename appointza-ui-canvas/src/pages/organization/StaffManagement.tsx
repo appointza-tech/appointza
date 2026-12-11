@@ -287,11 +287,6 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
       const response = await staffService.update(staffToUpdate);
       
       if (response) {
-        toast({
-          title: "Staff Updated Successfully",
-          description: `${editingStaff.name}'s privileges have been updated.`,
-        });
-        
         setShowEditDialog(false);
         setEditingStaff(null);
         setPrivileges({
@@ -308,7 +303,10 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
           editandviewPaymentSettings: false,
           editandviewBusinessvalues: false,
         });
-        
+        toast({
+          title: "Staff Updated Successfully",
+          description: `${editingStaff.name}'s privileges have been updated.`,
+        });
         await refetchStaff();
       } else {
         throw new Error('Update failed');

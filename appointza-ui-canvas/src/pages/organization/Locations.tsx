@@ -594,13 +594,13 @@ const LocationsScreen = ({
       const response = await locationService.save(locationToSave);
       
       if (response) {
+        setShowAddDialog(false);
+        setShowEditDialog(false);
+        resetForm();
         toast({
           title: "Success",
           description: "Location saved successfully",
         });
-        setShowAddDialog(false);
-        setShowEditDialog(false);
-        resetForm();
         await refreshLocations();
       } else {
         throw new Error('Empty response from server');

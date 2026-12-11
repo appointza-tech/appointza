@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import {
+  CheckCircle2,
   Inbox,
+  KeyRound,
   Loader2,
   Mail,
   Plus,
@@ -22,11 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  EmailAppConnectCard,
-  EmailMessageReaderDialog,
-} from "@/components/crm/EmailMarketingExtras";
-import { useAuth } from "@/contexts/AuthContext";
+import { EmailMessageReaderDialog } from "@/components/crm/EmailMarketingExtras";
 import { useToast } from "@/hooks/use-toast";
 import type {
   EmailCampaignDto,
@@ -62,15 +60,12 @@ function statusClass(status: string) {
 
 export default function CrmEmailCampaigns() {
   const { toast } = useToast();
-  const { user } = useAuth();
-  const orgId = Number(user?.organisationid || 0);
   const api = useMemo(() => new EmailCampaignService(), []);
 
   const [campaigns, setCampaigns] = useState<EmailCampaignDto[]>([]);
   const [inbox, setInbox] = useState<EmailMessageDto[]>([]);
   const [outboundLog, setOutboundLog] = useState<EmailMessageDto[]>([]);
   const [connectionStatus, setConnectionStatus] = useState<EmailConnectionStatusDto | null>(null);
-  const [connectExpanded, setConnectExpanded] = useState(false);
   const [selectedEmail, setSelectedEmail] = useState<EmailMessageDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -96,9 +91,6 @@ export default function CrmEmailCampaigns() {
       setOutboundLog(outbound);
       if (conn) {
         setConnectionStatus(conn);
-        if (!conn.connected) {
-          setConnectExpanded(true);
-        }
       }
     } catch (err) {
       toast({
@@ -215,13 +207,7 @@ export default function CrmEmailCampaigns() {
               Email Campaigns
             </h1>
             <p className="mt-1 text-sm text-stone-500">
-              Send through your connected Gmail/SMTP account and sync inbound mail via IMAP.{" "}
-              <Link
-                to="/organization/profile?tab=email"
-                className="font-medium text-blue-600 hover:underline"
-              >
-                Email settings
-              </Link>
+              Send through your connected Gmail/SMTP account and sync inbound mail via IMAP.
             </p>
           </div>
           <Button
@@ -237,13 +223,40 @@ export default function CrmEmailCampaigns() {
           </Button>
         </div>
 
-        <EmailAppConnectCard
-          orgId={orgId}
-          status={connectionStatus}
-          expanded={connectExpanded}
-          onToggleExpand={() => setConnectExpanded((v) => !v)}
-          onSaved={load}
-        />
+        <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-appointza-primary/10 text-appointza-primary">
+                <KeyRound className="h-4 w-4" aria-hidden />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold text-appointza-navy">Email connection</h2>
+                  {connectionStatus?.connected ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3" aria-hidden />
+                      Connected · {connectionStatus.connection_name || "Appointza"}
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                      Not connected
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-stone-500">
+                  {connectionStatus?.connected
+                    ? `Sending as ${connectionStatus.email_address || "configured mailbox"}`
+                    : "Connect Gmail/SMTP once under Settings → Email, then return here to send campaigns."}
+                </p>
+              </div>
+            </div>
+            <Button type="button" size="sm" variant="outline" asChild>
+              <Link to="/organization/profile?tab=email">
+                {connectionStatus?.connected ? "Manage connection" : "Connect in Settings"}
+              </Link>
+            </Button>
+          </div>
+        </div>
 
         <section className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-5">
           <div className="mb-4 flex items-center gap-2">

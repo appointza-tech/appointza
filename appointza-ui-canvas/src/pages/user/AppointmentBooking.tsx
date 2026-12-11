@@ -85,6 +85,26 @@ function parseBookingReference(response: string | null | undefined): string {
   return text.slice(marker.length).trim();
 }
 
+/** Map booking API status (or default Pending) to customer-facing label. */
+function bookingStatusLabelFromResponse(
+  response: string | null | undefined,
+  fallbackStatus = "PENDING",
+): string {
+  const text = String(response ?? "");
+  const statusMatch = text.match(/(?:status|statuscode)[=:]\s*([A-Za-z_]+)/i);
+  const raw = (statusMatch?.[1] || fallbackStatus).toUpperCase();
+  if (raw === "PENDING" || raw === "AWAITING" || raw === "AWAITING_CONFIRMATION") {
+    return "Awaiting confirmation";
+  }
+  if (raw === "CONFIRMED") return "Confirmed";
+  if (raw === "COMPLETED") return "Completed";
+  if (raw === "CANCELLED") return "Cancelled";
+  return raw
+    .split("_")
+    .map((part) => part.charAt(0) + part.slice(1).toLowerCase())
+    .join(" ");
+}
+
 async function cancelPriorAppointmentIfRescheduling(
   appointmentService: AppoinmentService,
   organisationId: number,
@@ -923,10 +943,11 @@ const AppointmentBooking = () => {
           rescheduleAppointmentId,
         );
         const ref = parseBookingReference(validationResponse);
+        const statusLabel = bookingStatusLabelFromResponse(validationResponse, "PENDING");
         const bookedSummary = {
           reference: ref || "Submitted",
           isReschedule: rescheduleAppointmentId > 0,
-          statusLabel: "Pending",
+          statusLabel,
           dateLabel: formatAppointzaDate(selectedDate) || format(selectedDate, "dd MMM yyyy"),
           timeLabel: `${formatTime(selectedTimeSlot.fromtime)} – ${formatTime(selectedTimeSlot.totime)}`,
           servicesLabel: selectedServices.map((s) => s.servicename).join(", "),
@@ -937,14 +958,12 @@ const AppointmentBooking = () => {
         setShowBookingReview(false);
         setConfirmedBooking(bookedSummary);
         toast({
-          title: rescheduleAppointmentId
-            ? "Appointment Rescheduled"
-            : "Appointment Request Submitted",
+          title: rescheduleAppointmentId ? "Reschedule" : "Appointment Request Submitted",
           description: rescheduleAppointmentId
-            ? `Rescheduled to ${bookedSummary.dateLabel} · ${bookedSummary.timeLabel}${ref ? ` (${ref})` : ""}.`
+            ? `New time ${bookedSummary.dateLabel} · ${bookedSummary.timeLabel}${ref ? ` (${ref})` : ""}. Status: ${statusLabel}.`
             : ref
-              ? `Reference ${ref} · Status: Pending confirmation.`
-              : "Status: Pending confirmation.",
+              ? `Reference ${ref} · Status: ${statusLabel}.`
+              : `Status: ${statusLabel}.`,
         });
       } else {
         // Slot is not available or other error - show the error message
@@ -1202,11 +1221,15 @@ const AppointmentBooking = () => {
             const verifyResult = await paymentService.verifyPayment(verifyReq);
             
             if (verifyResult.isvalid) {
+              const statusLabel = bookingStatusLabelFromResponse(
+                bookedAppointment.statuscode || bookingResponse,
+                "PENDING",
+              );
               toast({
-                title: "Payment Successful!",
+                title: rescheduleAppointmentId > 0 ? "Reschedule" : "Payment Successful!",
                 description: finalRef
-                  ? `Reference ${finalRef} · Payment received (Pending confirmation).`
-                  : "Your appointment has been booked and payment is received.",
+                  ? `Reference ${finalRef} · Payment received · Status: ${statusLabel}.`
+                  : `Payment received · Status: ${statusLabel}.`,
               });
             } else {
               toast({
@@ -1232,11 +1255,15 @@ const AppointmentBooking = () => {
           });
         }
 
+        const paidStatusLabel = bookingStatusLabelFromResponse(
+          bookedAppointment?.statuscode || bookingResponse,
+          "PENDING",
+        );
         const totalPaid = calculateTotalAmount();
         setConfirmedBooking({
           reference: finalRef || "Submitted",
           isReschedule: rescheduleAppointmentId > 0,
-          statusLabel: "Pending",
+          statusLabel: paidStatusLabel,
           dateLabel: formatAppointzaDate(selectedDate) || format(selectedDate, "dd MMM yyyy"),
           timeLabel: `${formatTime(selectedTimeSlot.fromtime)} – ${formatTime(selectedTimeSlot.totime)}`,
           servicesLabel: selectedServices.map((s) => s.servicename).join(", "),
@@ -1438,8 +1465,15 @@ const AppointmentBooking = () => {
             </div>
             <div className="min-w-0">
               <h1 className="text-2xl font-bold truncate">
-                {organisationDetails?.name || "Loading..."}
+                {rescheduleAppointmentId > 0
+                  ? "Reschedule"
+                  : organisationDetails?.name || "Loading..."}
               </h1>
+              {rescheduleAppointmentId > 0 && organisationDetails?.name ? (
+                <p className="text-sm font-medium text-gray-700 truncate">
+                  {organisationDetails.name}
+                </p>
+              ) : null}
               <p className="text-sm text-gray-500 flex items-start gap-1.5 mt-0.5">
                 <MapPin className="h-4 w-4 shrink-0 mt-0.5" />
                 <span className="min-w-0">
@@ -1555,11 +1589,10 @@ const AppointmentBooking = () => {
 
         {rescheduleAppointmentId > 0 ? (
           <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            <span className="font-semibold">
-              Rescheduling Appointment APT-{rescheduleAppointmentId}
-            </span>{" "}
-            — Your previous services are pre-selected below. Pick a new date &amp; time slot; status will remain{" "}
-            <span className="font-medium">Pending</span> until confirmed by the provider.
+            <span className="font-semibold">Reschedule · APT-{rescheduleAppointmentId}</span>{" "}
+            — Your previous services are pre-selected below. Pick a new date &amp; time slot. New
+            bookings stay <span className="font-medium">awaiting confirmation</span> until the
+            provider confirms.
           </div>
         ) : null}
 
@@ -2014,7 +2047,7 @@ const AppointmentBooking = () => {
               <DialogTitle className="flex items-center gap-2 text-lg text-zinc-900">
                 <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
                 {confirmedBooking?.isReschedule
-                  ? "Appointment Rescheduled"
+                  ? "Reschedule submitted"
                   : "Appointment Request Submitted"}
               </DialogTitle>
               <DialogDescription>

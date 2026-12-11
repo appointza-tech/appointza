@@ -196,7 +196,7 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
       if (!previewSiteData) {
         return templateContent;
       }
-      return renderSiteTemplateHtml(templateContent, previewSiteData);
+      return renderSiteTemplateHtml(templateContent, previewSiteData, { isEditorPreview: true });
     },
     [previewSiteData],
   );
