@@ -69,6 +69,7 @@ export default function CrmEmailCampaigns() {
   const [selectedEmail, setSelectedEmail] = useState<EmailMessageDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [retryingId, setRetryingId] = useState<number | null>(null);
 
   const [name, setName] = useState("");
   const [subject, setSubject] = useState("");
@@ -174,6 +175,30 @@ export default function CrmEmailCampaigns() {
         variant: "destructive",
       });
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const retryOutbound = async (row: EmailMessageDto) => {
+    if (!row.id) return;
+    setRetryingId(row.id);
+    setBusy(true);
+    try {
+      const result = await api.retryOutbound(row.id);
+      toast({
+        title: result.success ? "Email resent" : "Retry finished with errors",
+        description: result.message,
+        variant: result.success ? "default" : "destructive",
+      });
+      await load();
+    } catch (err) {
+      toast({
+        title: "Retry failed",
+        description: apiError(err, "Check your email connection, then try again."),
+        variant: "destructive",
+      });
+    } finally {
+      setRetryingId(null);
       setBusy(false);
     }
   };
@@ -302,7 +327,13 @@ export default function CrmEmailCampaigns() {
                     CRM leads with email
                   </SelectItem>
                   <SelectItem value="customers_with_email">
-                    Customers with email
+                    Customers who booked (with email)
+                  </SelectItem>
+                  <SelectItem value="customers_stayed_30d">
+                    Segment: visited / stayed last 30 days
+                  </SelectItem>
+                  <SelectItem value="customers_no_visit_60d">
+                    Segment: no visit in 60 days
                   </SelectItem>
                   <SelectItem value="manual">Manual email list</SelectItem>
                 </SelectContent>
@@ -322,8 +353,12 @@ export default function CrmEmailCampaigns() {
               <div className="flex items-end">
                 <p className="text-[12px] text-stone-500">
                   {audienceMode === "customers_with_email"
-                    ? "Sends to booked customers (users) with an email on file for this organisation (max 500). Not fully merged with CRM leads yet."
-                    : "Sends to active leads/contacts that have an email on file (max 500)."}
+                    ? "Booked customers (appointments, events, stays) with email. Unsubscribed users are excluded when marketing_opt_in is set (max 500)."
+                    : audienceMode === "customers_stayed_30d"
+                      ? "Customers with a booking in the last 30 days who have email and have not unsubscribed (max 500)."
+                      : audienceMode === "customers_no_visit_60d"
+                        ? "Past customers with email who have not booked in 60 days (re-engagement). Unsubscribed excluded (max 500)."
+                        : "Active CRM leads/contacts that have an email on file (max 500)."}
                 </p>
               </div>
             )}
@@ -434,7 +469,7 @@ export default function CrmEmailCampaigns() {
               </span>
             </div>
             <p className="text-[11px] text-stone-500">
-              Recent outbound sends · Retry not available yet
+              Recent outbound sends · Retry re-sends and logs a new attempt
             </p>
           </div>
           {outboundLog.length === 0 ? (
@@ -460,14 +495,31 @@ export default function CrmEmailCampaigns() {
                         : ""}
                     </p>
                   </div>
-                  <span
-                    className={cn(
-                      "rounded-md px-2 py-0.5 text-[11px] font-medium capitalize",
-                      statusClass(m.status || "sent"),
-                    )}
-                  >
-                    {(m.status || "sent").replaceAll("_", " ")}
-                  </span>
+                  <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center">
+                    <span
+                      className={cn(
+                        "rounded-md px-2 py-0.5 text-[11px] font-medium capitalize",
+                        statusClass(m.status || "sent"),
+                      )}
+                    >
+                      {(m.status || "sent").replaceAll("_", " ")}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2 text-[11px]"
+                      disabled={busy || retryingId === m.id || !m.to_address}
+                      onClick={() => void retryOutbound(m)}
+                    >
+                      {retryingId === m.id ? (
+                        <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="mr-1 h-3 w-3" />
+                      )}
+                      Retry
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>

@@ -308,45 +308,12 @@ namespace appointza.Services
                 return count;
             }
 
-            // BUG-58: booked customers with email (users linked via appointments/events).
-            if (mode == "customers_with_email")
+            // BUG-58: booked customers with email + simple segments; exclude unsubscribed when column exists.
+            if (mode is "customers_with_email"
+                or "customers_stayed_30d"
+                or "customers_no_visit_60d")
             {
-                string customerSql = @"
-                    SELECT DISTINCT u.id,
-                           COALESCE(u.name, '') AS name,
-                           COALESCE(u.email, '') AS email
-                    FROM users u
-                    WHERE u.email IS NOT NULL AND btrim(u.email) <> ''
-                      AND (
-                        EXISTS (
-                            SELECT 1 FROM appoinment a
-                            WHERE a.userid = u.id
-                              AND a.organisationid = @organisation_id
-                              AND a.isactive = TRUE
-                        )
-                        OR EXISTS (
-                            SELECT 1
-                            FROM event_bookings eb
-                            INNER JOIN events e ON e.id = eb.event_id
-                            WHERE eb.user_id = u.id
-                              AND e.organisation_id = @organisation_id
-                              AND eb.isactive = TRUE
-                              AND e.isactive = TRUE
-                        )
-                      )
-                    ORDER BY u.id DESC
-                    LIMIT 500;";
-                using var customerCmd = db.GetCommand(customerSql);
-                db.AddParameter(customerCmd, "organisation_id", DbTypes.Types.Long).Value = orgId;
-                using var customerReader = await db.Execute(customerCmd);
-                var customerSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                while (await customerReader.ReadAsync())
-                {
-                    var email = (customerReader["email"]?.ToString() ?? "").Trim();
-                    var name = customerReader["name"]?.ToString() ?? "";
-                    if (!LooksLikeEmail(email) || !customerSeen.Add(email)) continue;
-                    if (await InsertRecipient(db, orgId, campaignId, null, name, email)) count++;
-                }
+                count = await MaterializeCustomerAudience(db, orgId, campaignId, mode);
                 return count;
             }
 
@@ -514,6 +481,176 @@ namespace appointza.Services
                 updated_at = reader["updated_at"] == DBNull.Value ? DateTime.UtcNow : Convert.ToDateTime(reader["updated_at"]),
                 sent_at = reader["sent_at"] == DBNull.Value ? null : Convert.ToDateTime(reader["sent_at"]),
             };
+        }
+
+        /// <summary>
+        /// BUG-58: audiences from booked customers (appointments, events, room stays in JSON),
+        /// with optional segments. Excludes marketing_opt_in = false when the column exists.
+        /// </summary>
+        private async Task<int> MaterializeCustomerAudience(IDb db, long orgId, long campaignId, string mode)
+        {
+            var hasOptIn = await ColumnExists(db, "users", "marketing_opt_in");
+            var optInClause = hasOptIn
+                ? " AND COALESCE(u.marketing_opt_in, TRUE) = TRUE "
+                : "";
+
+            // Room stays live in organisation_rooms.booking JSON — match guest email / user_id when present.
+            string segmentFilter = mode switch
+            {
+                "customers_stayed_30d" => @"
+                      AND (
+                        EXISTS (
+                            SELECT 1 FROM appoinment a
+                            WHERE a.userid = u.id AND a.organisationid = @organisation_id AND a.isactive = TRUE
+                              AND COALESCE(a.appoinmentdate, a.createdon) >= (CURRENT_DATE - INTERVAL '30 days')
+                        )
+                        OR EXISTS (
+                            SELECT 1 FROM event_bookings eb
+                            INNER JOIN events e ON e.id = eb.event_id
+                            WHERE eb.user_id = u.id AND e.organisation_id = @organisation_id
+                              AND eb.isactive = TRUE AND e.isactive = TRUE
+                              AND COALESCE(eb.created_at, e.created_at) >= (CURRENT_DATE - INTERVAL '30 days')
+                        )
+                      )",
+                "customers_no_visit_60d" => @"
+                      AND NOT EXISTS (
+                            SELECT 1 FROM appoinment a
+                            WHERE a.userid = u.id AND a.organisationid = @organisation_id AND a.isactive = TRUE
+                              AND COALESCE(a.appoinmentdate, a.createdon) >= (CURRENT_DATE - INTERVAL '60 days')
+                      )
+                      AND NOT EXISTS (
+                            SELECT 1 FROM event_bookings eb
+                            INNER JOIN events e ON e.id = eb.event_id
+                            WHERE eb.user_id = u.id AND e.organisation_id = @organisation_id
+                              AND eb.isactive = TRUE AND e.isactive = TRUE
+                              AND COALESCE(eb.created_at, e.created_at) >= (CURRENT_DATE - INTERVAL '60 days')
+                      )",
+                _ => "",
+            };
+
+            string customerSql = $@"
+                SELECT DISTINCT u.id,
+                       COALESCE(u.name, '') AS name,
+                       COALESCE(u.email, '') AS email
+                FROM users u
+                WHERE u.email IS NOT NULL AND btrim(u.email) <> ''
+                  {optInClause}
+                  AND (
+                    EXISTS (
+                        SELECT 1 FROM appoinment a
+                        WHERE a.userid = u.id
+                          AND a.organisationid = @organisation_id
+                          AND a.isactive = TRUE
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM event_bookings eb
+                        INNER JOIN events e ON e.id = eb.event_id
+                        WHERE eb.user_id = u.id
+                          AND e.organisation_id = @organisation_id
+                          AND eb.isactive = TRUE
+                          AND e.isactive = TRUE
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM organisation_rooms r
+                        CROSS JOIN LATERAL jsonb_array_elements(
+                            CASE
+                                WHEN jsonb_typeof(COALESCE(r.booking::jsonb->'stays', '[]'::jsonb)) = 'array'
+                                    THEN r.booking::jsonb->'stays'
+                                ELSE '[]'::jsonb
+                            END
+                        ) AS stay
+                        WHERE r.organisation_id = @organisation_id
+                          AND r.isactive = TRUE
+                          AND (
+                            (stay->>'user_id') ~ '^[0-9]+$' AND (stay->>'user_id')::bigint = u.id
+                            OR LOWER(COALESCE(stay->'guest'->>'email', '')) = LOWER(u.email)
+                          )
+                    )
+                  )
+                  {segmentFilter}
+                ORDER BY u.id DESC
+                LIMIT 500;";
+
+            int count = 0;
+            try
+            {
+                using var customerCmd = db.GetCommand(customerSql);
+                db.AddParameter(customerCmd, "organisation_id", DbTypes.Types.Long).Value = orgId;
+                using var customerReader = await db.Execute(customerCmd);
+                var customerSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                while (await customerReader.ReadAsync())
+                {
+                    var email = (customerReader["email"]?.ToString() ?? "").Trim();
+                    var name = customerReader["name"]?.ToString() ?? "";
+                    if (!LooksLikeEmail(email) || !customerSeen.Add(email)) continue;
+                    if (await InsertRecipient(db, orgId, campaignId, null, name, email)) count++;
+                }
+            }
+            catch (Exception ex)
+            {
+                // Room JSON / opt-in columns may be missing on older DBs — fall back to appointments+events only.
+                _logger.LogWarning(ex, "Customer audience query failed for mode {Mode}; using appointment/event fallback", mode);
+                count = await MaterializeCustomerAudienceFallback(db, orgId, campaignId, hasOptIn);
+            }
+
+            return count;
+        }
+
+        private async Task<int> MaterializeCustomerAudienceFallback(IDb db, long orgId, long campaignId, bool hasOptIn)
+        {
+            var optInClause = hasOptIn ? " AND COALESCE(u.marketing_opt_in, TRUE) = TRUE " : "";
+            string sql = $@"
+                SELECT DISTINCT u.id, COALESCE(u.name, '') AS name, COALESCE(u.email, '') AS email
+                FROM users u
+                WHERE u.email IS NOT NULL AND btrim(u.email) <> ''
+                  {optInClause}
+                  AND (
+                    EXISTS (SELECT 1 FROM appoinment a WHERE a.userid = u.id AND a.organisationid = @organisation_id AND a.isactive = TRUE)
+                    OR EXISTS (
+                        SELECT 1 FROM event_bookings eb
+                        INNER JOIN events e ON e.id = eb.event_id
+                        WHERE eb.user_id = u.id AND e.organisation_id = @organisation_id
+                          AND eb.isactive = TRUE AND e.isactive = TRUE)
+                  )
+                ORDER BY u.id DESC
+                LIMIT 500;";
+            int count = 0;
+            using var cmd = db.GetCommand(sql);
+            db.AddParameter(cmd, "organisation_id", DbTypes.Types.Long).Value = orgId;
+            using var reader = await db.Execute(cmd);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (await reader.ReadAsync())
+            {
+                var email = (reader["email"]?.ToString() ?? "").Trim();
+                var name = reader["name"]?.ToString() ?? "";
+                if (!LooksLikeEmail(email) || !seen.Add(email)) continue;
+                if (await InsertRecipient(db, orgId, campaignId, null, name, email)) count++;
+            }
+            return count;
+        }
+
+        private async Task<bool> ColumnExists(IDb db, string table, string column)
+        {
+            try
+            {
+                using var cmd = db.GetCommand(@"
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = @table
+                      AND column_name = @column
+                    LIMIT 1;");
+                db.AddParameter(cmd, "table", DbTypes.Types.String).Value = table;
+                db.AddParameter(cmd, "column", DbTypes.Types.String).Value = column;
+                using var reader = await db.Execute(cmd);
+                return await reader.ReadAsync();
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static bool LooksLikeEmail(string value) =>
