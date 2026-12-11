@@ -37,12 +37,21 @@ namespace appointza.Authentication.Controllers
             ActionRes<UsersContext> result = new ActionRes<UsersContext>();
             try
             {
+                if (req?.item == null)
+                {
+                    return BadRequest(ApiErrorResponse.Client("Validation failed", "Registration data is required.", HttpContext));
+                }
                 result.item = await authService.Register(req.item);
+            }
+            catch (AppException ex)
+            {
+                logger.LogWarning(ex, "Registration rejected: {Code}", ex.code);
+                return BadRequest(ApiErrorResponse.Client(ex.Message, HttpContext));
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error during registration");
-                return BadRequest(new { error = ex.Message, message = "Registration failed" });
+                return BadRequest(ApiErrorResponse.Safe("Registration failed", HttpContext));
             }
             return Ok(result);
         }
@@ -55,19 +64,19 @@ namespace appointza.Authentication.Controllers
             {
                 if (req?.item == null)
                 {
-                    return BadRequest(new { error = "Mobile number is required.", message = "Failed to get OTP" });
+                    return BadRequest(ApiErrorResponse.Client("Mobile number is required.", HttpContext));
                 }
                 result.item = await authService.GetOtp(req.item);
             }
             catch (AppException ex)
             {
                 logger.LogWarning(ex, "GetOtp rejected: {Code}", ex.code);
-                return BadRequest(new { error = ex.Message, key = ex.key, message = ex.Message });
+                return BadRequest(new { title = ex.Message, message = ex.Message, key = ex.key, traceId = ApiErrorResponse.TraceId(HttpContext) });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error getting OTP");
-                return BadRequest(new { error = ex.Message, message = "Failed to get OTP" });
+                return BadRequest(ApiErrorResponse.Safe("Failed to get OTP", HttpContext));
             }
             return Ok(result);
         }
@@ -78,12 +87,21 @@ namespace appointza.Authentication.Controllers
             ActionRes<UsersContext> result = new ActionRes<UsersContext>();
             try
             {
+                if (req?.item == null)
+                {
+                    return BadRequest(ApiErrorResponse.Client("Validation failed", "Login data is required.", HttpContext));
+                }
                 result.item = await authService.Login(req.item);
+            }
+            catch (AppException ex)
+            {
+                logger.LogWarning(ex, "Login rejected: {Code}", ex.code);
+                return BadRequest(ApiErrorResponse.Client(ex.Message, HttpContext));
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error during login");
-                return BadRequest(new { error = ex.Message, message = "Login failed" });
+                return StatusCode(500, ApiErrorResponse.Safe("Login failed", HttpContext));
             }
             return Ok(result);
         }
@@ -95,23 +113,29 @@ namespace appointza.Authentication.Controllers
             ActionRes<CampuszaAuthRes> result = new ActionRes<CampuszaAuthRes>();
             try
             {
+                if (req?.item == null)
+                {
+                    return BadRequest(ApiErrorResponse.Client("Validation failed", "Login data is required.", HttpContext));
+                }
                 result.item = await campuszaAuthService.Login(req.item);
             }
             catch (AppException ex)
             {
                 logger.LogWarning(ex, "Campusza login rejected");
-                return BadRequest(new { error = ex.Message, message = ex.Message, key = ex.code.ToString() });
+                return BadRequest(new { title = ex.Message, message = ex.Message, key = ex.code.ToString(), traceId = ApiErrorResponse.TraceId(HttpContext) });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error during Campusza login");
-                var message = ex.Message ?? "Login failed";
-                if (message.Contains("passwordhash", StringComparison.OrdinalIgnoreCase)
-                    || message.Contains("user_product_profile", StringComparison.OrdinalIgnoreCase))
+                var raw = ex.Message ?? "";
+                if (raw.Contains("passwordhash", StringComparison.OrdinalIgnoreCase)
+                    || raw.Contains("user_product_profile", StringComparison.OrdinalIgnoreCase))
                 {
-                    message = "Platform database is not migrated yet. Run add_platform_campusza_users.sql on the APPOINTZA database, then retry.";
+                    return BadRequest(ApiErrorResponse.Client(
+                        "Platform database is not migrated yet. Run add_platform_campusza_users.sql on the APPOINTZA database, then retry.",
+                        HttpContext));
                 }
-                return BadRequest(new { error = message, message });
+                return BadRequest(ApiErrorResponse.Safe("Login failed", HttpContext));
             }
             return Ok(result);
         }
@@ -123,17 +147,21 @@ namespace appointza.Authentication.Controllers
             ActionRes<CampuszaAuthRes> result = new ActionRes<CampuszaAuthRes>();
             try
             {
+                if (req?.item == null)
+                {
+                    return BadRequest(ApiErrorResponse.Client("Validation failed", "Profile data is required.", HttpContext));
+                }
                 result.item = await campuszaAuthService.UpdateProfile(req.item);
             }
             catch (AppException ex)
             {
                 logger.LogWarning(ex, "Campusza profile update rejected");
-                return BadRequest(new { error = ex.Message, message = ex.Message, key = ex.code.ToString() });
+                return BadRequest(new { title = ex.Message, message = ex.Message, key = ex.code.ToString(), traceId = ApiErrorResponse.TraceId(HttpContext) });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error during Campusza profile update");
-                return BadRequest(new { error = ex.Message, message = "Profile update failed" });
+                return BadRequest(ApiErrorResponse.Safe("Profile update failed", HttpContext));
             }
             return Ok(result);
         }
@@ -144,12 +172,21 @@ namespace appointza.Authentication.Controllers
             ActionRes<UsersContext> result = new ActionRes<UsersContext>();
             try
             {
+                if (req?.item == null)
+                {
+                    return BadRequest(ApiErrorResponse.Client("Validation failed", "Refresh token is required.", HttpContext));
+                }
                 result.item = await authService.RefreshToken(req.item);
+            }
+            catch (AppException ex)
+            {
+                logger.LogWarning(ex, "Token refresh rejected");
+                return BadRequest(ApiErrorResponse.Client(ex.Message, HttpContext));
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error refreshing token");
-                return BadRequest(new { error = ex.Message, message = "Token refresh failed" });
+                return BadRequest(ApiErrorResponse.Safe("Token refresh failed", HttpContext));
             }
             return Ok(result);
         }
@@ -194,10 +231,15 @@ namespace appointza.Authentication.Controllers
                     .IsSuperAdminUser(userContext.userid);
                 result.item = userContext;
             }
+            catch (AppException ex)
+            {
+                logger.LogWarning(ex, "Token validation rejected");
+                return BadRequest(ApiErrorResponse.Client(ex.Message, HttpContext));
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error validating token");
-                return BadRequest(new { error = ex.Message, message = "Token validation failed" });
+                return BadRequest(ApiErrorResponse.Safe("Token validation failed", HttpContext));
             }
             return Ok(result);
         }
@@ -223,12 +265,12 @@ namespace appointza.Authentication.Controllers
             catch (AppException ex)
             {
                 logger.LogWarning(ex, "CompleteBusinessOnboarding rejected");
-                return BadRequest(new { error = ex.Message, message = ex.Message });
+                return BadRequest(ApiErrorResponse.Client(ex.Message, HttpContext));
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "CompleteBusinessOnboarding failed");
-                return BadRequest(new { error = ex.Message, message = "Could not create business profile" });
+                return BadRequest(ApiErrorResponse.Safe("Could not create business profile", HttpContext));
             }
         }
 
@@ -238,29 +280,23 @@ namespace appointza.Authentication.Controllers
             ActionRes<UsersContext> result = new ActionRes<UsersContext>();
             try
             {
-                if (req == null)
+                if (req == null || req.item == null)
                 {
-                    logger.LogError("GoogleLogin request is null");
-                    return BadRequest(new { error = "Request is null", message = "Invalid request format" });
+                    logger.LogError("GoogleLogin request or item is null");
+                    return BadRequest(ApiErrorResponse.Client("Validation failed", "Invalid request format", HttpContext));
                 }
-                
-                if (req.item == null)
-                {
-                    logger.LogError("GoogleLogin request.item is null");
-                    return BadRequest(new { error = "Request item is null", message = "Invalid request format" });
-                }
-                
+
                 result.item = await authService.GoogleLogin(req.item);
             }
             catch (AppException ex)
             {
                 logger.LogWarning(ex, "GoogleLogin rejected: {Code}", ex.code);
-                return BadRequest(new { error = ex.Message, key = ex.key, message = ex.Message });
+                return BadRequest(new { title = ex.Message, message = ex.Message, key = ex.key, traceId = ApiErrorResponse.TraceId(HttpContext) });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error during Google login");
-                return BadRequest(new { error = ex.Message, message = "Google login failed" });
+                return BadRequest(ApiErrorResponse.Safe("Google login failed", HttpContext));
             }
             return Ok(result);
         }
@@ -294,4 +330,3 @@ namespace appointza.Authentication.Controllers
 
     }
 }
-

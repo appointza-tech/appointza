@@ -105,9 +105,10 @@ namespace appointza.Services
 
                 return HealthCheckResult.Healthy("WhatsApp CRM queues reachable", data);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return HealthCheckResult.Unhealthy("WhatsApp CRM health check failed", ex);
+                // Optional dependency: degrade instead of failing /health readiness.
+                return HealthCheckResult.Degraded("WhatsApp CRM health check failed");
             }
         }
     }

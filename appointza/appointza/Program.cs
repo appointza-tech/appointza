@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using appointza;
 using appointza.Authentication.Middlewares;
 using appointza.integrations.Authentication.Middlewares;
@@ -35,7 +37,8 @@ builder.Services.Configure<ApplicationEnvironment>(
 
 var appSettings = builder.Configuration
     .GetSection("ApplicationSettings")
-    .Get<ApplicationEnvironment>();
+    .Get<ApplicationEnvironment>()
+    ?? throw new InvalidOperationException("ApplicationSettings configuration section is missing.");
 
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
@@ -55,22 +58,45 @@ builder.Services.AddControllers()
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c => c.CustomSchemaIds(type => type.FullName!.Replace("+", ".")));
 
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<CorsOriginChecker>();
 builder.Services.AddCors(options =>
 {
-    options.AddDefaultPolicy(policy =>
-        policy.SetIsOriginAllowed(origin => true) // This supports any origin dynamically, fixing strict-origin-when-cross-origin issues on subdomains
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials());
+    options.AddPolicy("app", policy =>
+        policy.SetIsOriginAllowed(origin => CorsOriginChecker.Current?.IsAllowed(origin) == true)
+              .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+              .WithHeaders(
+                  "Authorization",
+                  "Content-Type",
+                  "Idempotency-Key",
+                  "X-Organization-Id",
+                  "X-Requested-With",
+                  "Accept")
+              .AllowCredentials()
+              .SetPreflightMaxAge(TimeSpan.FromHours(1)));
 });
 
-builder.Services.AddHealthChecks()
-    .AddNpgSql(appSettings.postgresqlconnection, name: "postgresql")
-    .AddNpgSql(appSettings.campusza_postgresqlconnection, name: "campusza-postgresql")
-    .AddRedis(appSettings.redis?.connection_string ?? "localhost:6379", name: "redis")
-    .AddCheck<appointza.Services.WhatsAppCrmHealthCheck>("whatsapp-crm");
+var healthChecks = builder.Services.AddHealthChecks()
+    .AddNpgSql(appSettings.postgresqlconnection, name: "postgresql", tags: new[] { "ready" });
 
-builder.Services.AddMemoryCache();
+if (!string.IsNullOrWhiteSpace(appSettings.campusza_postgresqlconnection))
+{
+    healthChecks.AddNpgSql(
+        appSettings.campusza_postgresqlconnection,
+        name: "campusza-postgresql",
+        tags: new[] { "optional" });
+}
+
+var redisCs = appSettings.redis?.connection_string;
+if (!string.IsNullOrWhiteSpace(redisCs))
+{
+    healthChecks.AddRedis(redisCs, name: "redis", tags: new[] { "optional" });
+}
+
+healthChecks.AddCheck<appointza.Services.WhatsAppCrmHealthCheck>(
+    "whatsapp-crm",
+    tags: new[] { "optional" });
+
 builder.Services.AddStackExchangeRedisCache(options =>
 {
     options.Configuration = appSettings.redis?.connection_string ?? "localhost:6379";
@@ -88,20 +114,36 @@ builder.Services.AddHostedService<appointza.Services.HospitalityNoShowWorker>();
 
 var app = builder.Build();
 
+CorsOriginChecker.Current = app.Services.GetRequiredService<CorsOriginChecker>();
+
+app.UseMiddleware<SecurityHeadersMiddleware>();
+
 app.Use(async (context, next) =>
 {
     context.Response.OnStarting(() =>
     {
         if (context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true)
             context.Response.ContentType = "text/html; charset=utf-8";
+
+        // BUG-01: browsers must revalidate CORS when Origin changes
+        if (!string.IsNullOrEmpty(context.Request.Headers.Origin) &&
+            (context.Response.Headers.ContainsKey("Access-Control-Allow-Origin") ||
+             context.Request.Method.Equals("OPTIONS", StringComparison.OrdinalIgnoreCase)))
+        {
+            context.Response.Headers.Append("Vary", "Origin");
+        }
+
         return Task.CompletedTask;
     });
     await next();
 });
 
-// SWAGGER / STATIC FILES
-app.UseSwagger();
-app.UseSwaggerUI();
+// SWAGGER — Development only (or explicit Swagger:Enabled)
+if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Swagger:Enabled"))
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 
 // Prefer the wwwroot next to the published exe (no machine-specific paths).
 var staticPathCandidates = new[]
@@ -178,8 +220,8 @@ Console.WriteLine($"✅ wwwroot: {wwwrootPath}");
 
 // COMMON MIDDLEWARE
 app.UseResponseCompression();
-app.UseCors();
 app.UseRouting();
+app.UseCors("app");
 
 // ✅ SUBDOMAIN ORGANIZATION MIDDLEWARE - Must be early in the pipeline
 app.UseSubdomainOrganization();
@@ -199,8 +241,32 @@ app.MapControllers();
 // WhatsApp CRM realtime (org-scoped groups; JWT via middleware or access_token query)
 app.MapHub<appointza.Hubs.WhatsAppCrmHub>(appointza.Hubs.WhatsAppCrmHub.HubPath);
 
-// HEALTH
-app.MapHealthChecks("/health");
+static Task WriteSafeHealthJson(HttpContext ctx, HealthReport report)
+{
+    ctx.Response.ContentType = "application/json";
+    return ctx.Response.WriteAsJsonAsync(new { status = report.Status.ToString() });
+}
+
+// HEALTH — /health and /health/ready only require "ready" checks (postgresql).
+// Optional checks (redis, campusza, whatsapp) must not fail readiness.
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false,
+});
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = r => r.Tags.Contains("ready"),
+    ResponseWriter = WriteSafeHealthJson,
+});
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    Predicate = r => r.Tags.Contains("ready"),
+    ResponseWriter = WriteSafeHealthJson,
+});
+
+// BUG-05: unknown /api/* must return JSON 404, never SPA HTML
+app.MapFallback("/api/{**slug}", () =>
+    Results.Json(new { title = "Not found" }, statusCode: StatusCodes.Status404NotFound));
 
 var rootIndexHtml = Path.Combine(wwwrootPath, "index.html");
 var multiPortRootSpa = File.Exists(rootIndexHtml);

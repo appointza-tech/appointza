@@ -1,18 +1,24 @@
-using appointza.Utils;
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using appointza.Utils;
 
 namespace appointza.Middlewares
 {
     public class ErrorHandlerMiddleware
     {
         private readonly RequestDelegate _next;
-        ILogger _logger;
+        private readonly ILogger<ErrorHandlerMiddleware> _logger;
+        private readonly IHostEnvironment _environment;
 
-        public ErrorHandlerMiddleware(RequestDelegate next,ILogger<ErrorHandlerMiddleware> logger)
+        public ErrorHandlerMiddleware(
+            RequestDelegate next,
+            ILogger<ErrorHandlerMiddleware> logger,
+            IHostEnvironment environment)
         {
             _next = next;
-            this._logger = logger;
+            _logger = logger;
+            _environment = environment;
         }
 
         public async Task Invoke(HttpContext context)
@@ -24,24 +30,49 @@ namespace appointza.Middlewares
             catch (Exception error)
             {
                 var response = context.Response;
-                response.ContentType = "application/json";
+                if (response.HasStarted)
+                    throw;
 
-                switch (error)
+                response.ContentType = "application/json";
+                var traceId = Activity.Current?.Id ?? context.TraceIdentifier;
+
+                if (error is AppException appEx)
                 {
-                    case AppException e:
-                        // custom application error
-                        _logger.LogError("[ HANDLED EXCEPTION ] {1}", e.ToString());
-                        response.StatusCode = (int)HttpStatusCode.BadRequest;
-                        await response.WriteAsync(error.ToString());
-                        break;
-                    default:
-                        //// unhandled error
-                        //response.StatusCode = (int)HttpStatusCode.InternalServerError;
-                        //await response.WriteAsync(JsonSerializer.Serialize(new { message = error?.Message }));
-                        _logger.LogError("[ UNHANDLED EXCEPTION ] {1}", error.ToString());
-                        throw error;
-                        break;
+                    _logger.LogWarning(appEx, "[HANDLED EXCEPTION] {Message}", appEx.Message);
+                    response.StatusCode = (int)HttpStatusCode.BadRequest;
+                    var payload = new
+                    {
+                        title = appEx.Message,
+                        detail = appEx.Message,
+                        traceId,
+                    };
+                    await response.WriteAsync(JsonSerializer.Serialize(payload));
+                    return;
                 }
+
+                _logger.LogError(error, "[UNHANDLED EXCEPTION] {TraceId}", traceId);
+                response.StatusCode = (int)HttpStatusCode.InternalServerError;
+
+                object body;
+                if (_environment.IsDevelopment())
+                {
+                    body = new
+                    {
+                        title = "Something went wrong",
+                        detail = error.Message,
+                        traceId,
+                    };
+                }
+                else
+                {
+                    body = new
+                    {
+                        title = "Something went wrong",
+                        traceId,
+                    };
+                }
+
+                await response.WriteAsync(JsonSerializer.Serialize(body));
             }
         }
     }
