@@ -20,10 +20,16 @@ export class OrganisationCommunicationIntegrationService {
     return environment.baseurl + "/api/OrganisationCommunicationIntegration";
   }
 
-  async select(req: OrganisationIntegrationSelectReq): Promise<OrganisationIntegrationSafe[]> {
+  async select(
+    req: OrganisationIntegrationSelectReq,
+    options?: { timeout?: number },
+  ): Promise<OrganisationIntegrationSafe[]> {
     const resp = await this.http.post<ActionRes<OrganisationIntegrationSafe[]>>(
       `${this.baseurl}/Select`,
       { item: req },
+      false,
+      {},
+      { timeout: options?.timeout ?? 25_000 },
     );
     return resp.item ?? [];
   }

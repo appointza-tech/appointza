@@ -28,11 +28,10 @@ import {
   HospitalityNearbyPlace,
   HospitalityPackage,
   OrganisationRoom,
-  OrganisationRoomSelectReq,
   ROOM_TYPES,
-  normalizeOrganisationRoom,
 } from "@/models/hospitality.model";
 import { hospitalityService } from "@/services/hospitality.service";
+import { useOrganisationRooms } from "@/hooks/useOrganisationRooms";
 import { formatRoomTypeLabel } from "@/utils/roomAmenities.util";
 import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import { cn } from "@/lib/utils";
@@ -240,31 +239,11 @@ export function HospitalityPackagesPanel({
   onAddRooms,
 }: PackagesPanelProps) {
   const editor = useContentEditor(packages, setPackages);
-  const [rooms, setRooms] = useState<OrganisationRoom[]>([]);
-
-  useEffect(() => {
-    if (organisationId <= 0 || locationId <= 0) {
-      setRooms([]);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const req = new OrganisationRoomSelectReq();
-        req.organisation_id = organisationId;
-        req.organisation_location_id = locationId;
-        const list = await hospitalityService.selectRooms(req);
-        if (!cancelled) {
-          setRooms((list ?? []).map((room) => normalizeOrganisationRoom(room)));
-        }
-      } catch {
-        if (!cancelled) setRooms([]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [organisationId, locationId]);
+  const { data: rooms = [] } = useOrganisationRooms({
+    organisationId,
+    locationId,
+    enabled: organisationId > 0 && locationId > 0,
+  });
 
   const matchingRooms = useMemo(() => {
     const type = (editor.draft?.room_type || "").trim().toLowerCase();

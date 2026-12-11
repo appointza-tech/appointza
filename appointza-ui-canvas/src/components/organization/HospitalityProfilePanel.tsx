@@ -9,6 +9,7 @@ import {
   Sparkles,
   UtensilsCrossed,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -170,6 +171,7 @@ type HospitalityProfilePanelProps = {
 export function HospitalityProfilePanel({ organisationId }: HospitalityProfilePanelProps) {
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [occupancyBoardOpen, setOccupancyBoardOpen] = useState(false);
   const { offersRooms, offerings, isLoading: isLoadingOfferings } = useOrganisationCatalogOfferings(
     organisationId,
   );
@@ -427,6 +429,7 @@ export function HospitalityProfilePanel({ organisationId }: HospitalityProfilePa
                     locationId={locationId}
                     locationName={locationLabel}
                     onOpenRoomStatus={(roomId) => {
+                      setOccupancyBoardOpen(true);
                       setSearchParams(
                         (prev) => {
                           const next = new URLSearchParams(prev);
@@ -438,12 +441,35 @@ export function HospitalityProfilePanel({ organisationId }: HospitalityProfilePa
                       );
                     }}
                   />
-                  <RoomStatusPanel
-                    locationId={locationId}
-                    locationName={locationLabel}
-                    selectedRoomId={selectedRoomId}
-                    onEditRoom={(roomId) => openRoomDefinitions(roomId)}
-                  />
+                  <div className="rounded-xl border border-[#e6eaf0] bg-white p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h3 className="text-[14px] font-semibold text-[#1a1a1a]">
+                        Day occupancy board
+                      </h3>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8"
+                        onClick={() => setOccupancyBoardOpen((open) => !open)}
+                      >
+                        {occupancyBoardOpen ? "Hide board" : "Show board"}
+                      </Button>
+                    </div>
+                    <p className="mt-1 text-[12px] text-[#667085]">
+                      Loads all rooms for the selected day — open only when you need housekeeping view.
+                    </p>
+                    {occupancyBoardOpen || (selectedRoomId ?? 0) > 0 ? (
+                      <div className="mt-4">
+                        <RoomStatusPanel
+                          locationId={locationId}
+                          locationName={locationLabel}
+                          selectedRoomId={selectedRoomId}
+                          onEditRoom={(roomId) => openRoomDefinitions(roomId)}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
                 </>
               : null}
 

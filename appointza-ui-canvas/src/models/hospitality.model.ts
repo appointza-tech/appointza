@@ -246,6 +246,8 @@ export class OrganisationRoomSelectReq {
   id: number = 0;
   organisation_id: number = 0;
   organisation_location_id: number = 0;
+  skip: number = 0;
+  take: number = 0;
 }
 
 export class OrganisationRoomDeleteReq {

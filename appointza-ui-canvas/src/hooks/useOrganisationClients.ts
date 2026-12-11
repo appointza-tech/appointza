@@ -27,6 +27,7 @@ export async function fetchOrganisationClients(
   req.include_room_customers = true;
   req.skip = skip;
   req.take = take;
+  req.include_list_stats = true;
 
   const rows = (await appointmentService.SelectUniqueClients(req)) ?? [];
   // Defensive client-side dedupe (userid, then normalized phone).

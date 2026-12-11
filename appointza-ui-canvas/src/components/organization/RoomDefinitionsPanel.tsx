@@ -8,7 +8,11 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { OrganisationRoom, emptyRoom, normalizeOrganisationRoom } from "@/models/hospitality.model";
 import { hospitalityService } from "@/services/hospitality.service";
-import { organisationRoomsQueryKey, useOrganisationRooms } from "@/hooks/useOrganisationRooms";
+import { organisationRoomsQueryKey } from "@/hooks/useOrganisationRooms";
+import {
+  ROOM_PAGE_SIZE,
+  useOrganisationRoomsInfinite,
+} from "@/hooks/useOrganisationRoomsInfinite";
 import { RoomEditorForm } from "@/components/organization/RoomEditorForm";
 import { ResponsiveEditSheet } from "@/components/organization/ResponsiveEditSheet";
 import { cloneRoom, defaultRoomCode, formatRoomTypeLabel } from "@/utils/roomAmenities.util";
@@ -46,10 +50,21 @@ export function RoomDefinitionsPanel({
   const { user } = useAuth();
   const organisationId = user?.organisationid ?? 0;
 
-  const { data: rooms = [], isLoading: loading } = useOrganisationRooms({
+  const {
+    data: roomPages,
+    isLoading: loading,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+  } = useOrganisationRoomsInfinite({
     organisationId,
     locationId,
   });
+
+  const rooms = useMemo(
+    () => (roomPages?.pages ?? []).flat(),
+    [roomPages],
+  );
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string>("");
@@ -389,6 +404,22 @@ export function RoomDefinitionsPanel({
             })}
           </div>
         }
+        {hasNextPage ? (
+          <div className="flex justify-center pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isFetchingNextPage}
+              onClick={() => void fetchNextPage()}
+            >
+              {isFetchingNextPage ? (
+                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+              ) : null}
+              Load more rooms ({ROOM_PAGE_SIZE})
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       <ResponsiveEditSheet

@@ -1,6 +1,7 @@
 using appointza.Models;
 using appointza.Utils;
 using System.Data.Common;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -17,6 +18,7 @@ namespace appointza.Services
         private readonly ApplicationEnvironment _settings;
         private readonly IConfiguration _configuration;
         private readonly ILogger<OrganisationCommunicationIntegrationService> _logger;
+        private readonly IMemoryCache _cache;
 
         public OrganisationCommunicationIntegrationService(
             IDbProvider dbprovider,
@@ -26,6 +28,7 @@ namespace appointza.Services
             WhatsAppCloudApiClient whatsAppCloudApi,
             IOptions<ApplicationEnvironment> settings,
             IConfiguration configuration,
+            IMemoryCache cache,
             ILogger<OrganisationCommunicationIntegrationService> logger)
         {
             this.dbprovider = dbprovider;
@@ -35,18 +38,25 @@ namespace appointza.Services
             _whatsAppCloudApi = whatsAppCloudApi;
             _settings = settings.Value;
             _configuration = configuration;
+            _cache = cache;
             _logger = logger;
         }
 
         public async Task<List<OrganisationIntegrationSafe>> Select(OrganisationIntegrationSelectReq req)
         {
             long orgId = ResolveOrganisationId(req.organisation_id);
+            var providerKey = (req.provider ?? "").Trim().ToLowerInvariant();
+            var cacheKey = $"org-comm-integration:{orgId}:{providerKey}:{req.id}";
+            if (_cache.TryGetValue(cacheKey, out List<OrganisationIntegrationSafe>? cached) && cached != null)
+                return cached;
+
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
                 var list = await SelectTransaction(db, orgId, req.provider, req.id);
                 AttachWebhookSetup(list);
                 await AttachInboundDeliveryHealthAsync(db, list, repair: false);
+                _cache.Set(cacheKey, list, TimeSpan.FromSeconds(45));
                 return list;
             }
         }

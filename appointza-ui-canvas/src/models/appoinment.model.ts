@@ -181,6 +181,7 @@ export class ClientsSelectReq {
   include_room_customers: boolean = false;
   skip: number = 0;
   take: number = 0;
+  include_list_stats: boolean = false;
 }
 
 export class ClientInfoRes {
@@ -193,4 +194,8 @@ export class ClientInfoRes {
   room_number?: string;
   booking_reference?: string;
   guest_email?: string;
+  total_appointments?: number;
+  last_visit?: string;
+  total_spent?: number;
+  latest_stay_status?: string;
 }

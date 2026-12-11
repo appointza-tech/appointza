@@ -64,6 +64,7 @@ const WhatsAppIntegrationSettings = ({ embedded = false }: Props) => {
   const crmService = useMemo(() => new WhatsAppCrmService(), []);
 
   const [loading, setLoading] = useState(true);
+  const [loadTimedOut, setLoadTimedOut] = useState(false);
   const [saving, setSaving] = useState(false);
   const [repairing, setRepairing] = useState(false);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
@@ -102,6 +103,7 @@ const WhatsAppIntegrationSettings = ({ embedded = false }: Props) => {
       return;
     }
     setLoading(true);
+    setLoadTimedOut(false);
     try {
       const items = await service.select({
         organisation_id: organisationId,
@@ -109,7 +111,6 @@ const WhatsAppIntegrationSettings = ({ embedded = false }: Props) => {
       });
       const item = items.find((i) => i.is_active !== false) ?? items[0] ?? null;
       setIntegration(item);
-      // Optional secondary source; Select already carries webhook_verify_token.
       void crmService
         .getWebhookSetup()
         .then(setWebhookSetup)
@@ -130,9 +131,17 @@ const WhatsAppIntegrationSettings = ({ embedded = false }: Props) => {
         access_token: "",
       });
     } catch (err) {
+      const timedOut =
+        err instanceof Error &&
+        (err.message.includes("timeout") || err.message.includes("Timeout"));
+      setLoadTimedOut(timedOut);
       toast({
-        title: "Could not load WhatsApp settings",
-        description: err instanceof Error ? err.message : "Please try again.",
+        title: timedOut ? "WhatsApp settings timed out" : "Could not load WhatsApp settings",
+        description: timedOut
+          ? "The server took too long. Try Refresh — cached data may load faster on retry."
+          : err instanceof Error
+            ? err.message
+            : "Please try again.",
         variant: "destructive",
       });
     } finally {
@@ -280,12 +289,22 @@ const WhatsAppIntegrationSettings = ({ embedded = false }: Props) => {
       />
       <div className={cn(settingsEmbedded.sectionBody, "flex flex-1 flex-col pb-8")}>
         {loading ? (
-          <div className="flex flex-1 items-center justify-center gap-2 py-10 text-sm text-stone-500">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Loading…
+          <div
+            className="mx-auto w-full max-w-3xl space-y-4 py-6"
+            aria-busy="true"
+            aria-label="Loading WhatsApp settings"
+          >
+            <div className="h-6 w-40 animate-pulse rounded bg-stone-100" />
+            <div className="h-24 animate-pulse rounded-xl border border-stone-200 bg-stone-50" />
+            <div className="h-40 animate-pulse rounded-xl border border-stone-200 bg-white" />
           </div>
         ) : (
           <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col space-y-6">
+            {loadTimedOut ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                Last load timed out. Use Refresh below or save again after the connection row appears.
+              </p>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm text-stone-500">Status</span>
               <span

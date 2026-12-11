@@ -327,16 +327,33 @@ const ClientManagement = () => {
       const organisationlocationid = globalLocationId
         ? Number(globalLocationId)
         : (user?.locationid || 0);
+      const organisationId = user?.organisationid || 0;
+      const roomId = Number(client.room_id || 0);
+
+      if (roomId > 0) {
+        const rooms =
+          (await hospitalityService.selectRooms({
+            id: roomId,
+            organisation_id: organisationId,
+            organisation_location_id: organisationlocationid,
+          })) || [];
+        if (rooms.length > 0) {
+          return expandClientRoomStays(rooms, {
+            mobile: client.mobile,
+            room_id: roomId,
+          });
+        }
+      }
 
       const rooms =
         (await hospitalityService.selectRooms({
           id: 0,
-          organisation_id: user?.organisationid || 0,
+          organisation_id: organisationId,
           organisation_location_id: organisationlocationid,
-          status: "",
+          skip: 0,
+          take: 200,
         })) || [];
 
-      // Include closed history stays (e.g. BK-… after checkout), not only the active header.
       return expandClientRoomStays(rooms, {
         mobile: client.mobile,
         room_id: client.room_id,
@@ -1253,69 +1270,64 @@ const ClientManagement = () => {
                           setMobileInput(digits);
                           const userId = Number(client.userid);
                           const displayName = client.username || "Customer";
-                          const isRoomCustomer = Boolean(
-                            (client as { is_room_customer?: boolean }).is_room_customer,
-                          );
-                          if (digits && !isRoomCustomer) {
-                            void handleClientSearch(digits);
-                          } else if (digits) {
-                            // Room-only customers may have zero service appointments — load both
-                            // without failing on empty appointment search.
-                            void (async () => {
-                              setIsSearching(true);
-                              try {
-                                const [roomStays, stats] = await Promise.all([
-                                  loadRoomStaysForClient(client),
-                                  userId > 0
-                                    ? loadClientData(userId, user?.organisationid || 0)
-                                    : Promise.resolve({ lastVisit: new Date(), totalAppointments: 0, totalSpent: 0 }),
-                                ]);
-                                if (userId > 0) {
-                                  void loadLoyaltyForClient(userId, displayName, digits);
-                                }
-                                const preferredStay = getLatestNonCancelledRoomStay(roomStays);
-                                const preferredCheckIn =
-                                  preferredStay?.booking?.check_in?.trim().slice(0, 10) ||
-                                  (preferredStay ? getRoomBookingStartDate(preferredStay) : null) ||
-                                  null;
-                                setClientRoomStays(roomStays);
-                                setCrmTab(stats.totalAppointments === 0 ? "rooms" : "today");
-                                setSelectedClient({
-                                  id: userId,
-                                  name: displayName,
-                                  mobile: client.mobile || digits,
-                                  email: (client as { guest_email?: string }).guest_email || "",
-                                  lastVisit: (preferredCheckIn ?? stats.lastVisit ?? new Date()) as Date,
-                                  latestStayStatus: preferredStay ? roomStatusDisplay(preferredStay) : undefined,
-                                  totalAppointments: stats.totalAppointments,
-                                  totalSpent:
-                                    stats.totalSpent ||
-                                    roomStays.reduce((sum, r) => sum + (r.payment?.total ?? 0), 0),
-                                  isRoomCustomer: true,
-                                  isRoomOnly: stats.totalAppointments === 0,
-                                  bookingReference: (client as { booking_reference?: string }).booking_reference || undefined,
-                                });
-                              } finally {
-                                setIsSearching(false);
-                              }
-                            })();
-                          } else {
-                            setCrmTab(isRoomCustomer ? "rooms" : "today");
-                            setSelectedClient({
-                              id: userId,
-                              name: displayName,
-                              mobile: "",
-                              email: (client as { guest_email?: string }).guest_email || "",
-                              lastVisit: new Date(),
-                              totalAppointments: 0,
-                              totalSpent: 0,
-                              isRoomCustomer,
+                          const isRoomCustomer = Boolean(client.is_room_customer);
+                          const listLastVisit = client.last_visit
+                            ? new Date(`${client.last_visit}T12:00:00`)
+                            : new Date();
+                          const listAppointments = client.total_appointments ?? 0;
+                          setCrmTab(isRoomCustomer && listAppointments === 0 ? "rooms" : "today");
+                          setSelectedClient({
+                            id: userId,
+                            name: displayName,
+                            mobile: client.mobile || digits,
+                            email: client.guest_email || "",
+                            lastVisit: listLastVisit,
+                            latestStayStatus: client.latest_stay_status || undefined,
+                            totalAppointments: listAppointments,
+                            totalSpent: client.total_spent ?? 0,
+                            isRoomCustomer,
+                            isRoomOnly: isRoomCustomer && listAppointments === 0,
+                            bookingReference: client.booking_reference || undefined,
+                          });
+
+                          if (userId > 0) {
+                            void loadClientData(userId, user?.organisationid || 0).then((stats) => {
+                              setSelectedClient((prev: typeof selectedClient) =>
+                                prev ?
+                                  {
+                                    ...prev,
+                                    lastVisit: stats.lastVisit,
+                                    totalAppointments: stats.totalAppointments,
+                                    totalSpent: stats.totalSpent,
+                                    isRoomOnly:
+                                      Boolean(prev.isRoomCustomer) && stats.totalAppointments === 0,
+                                  }
+                                : prev,
+                              );
                             });
-                            if (userId > 0) {
-                              void loadClientData(userId, user?.organisationid || 0);
-                              void loadLoyaltyForClient(userId, displayName, "");
+                            if (digits) {
+                              void loadLoyaltyForClient(userId, displayName, digits);
                             }
-                            void loadRoomStaysForClient(client);
+                          }
+
+                          if (isRoomCustomer || digits) {
+                            void loadRoomStaysForClient(client).then((roomStays) => {
+                              setClientRoomStays(roomStays);
+                              const preferredStay = getLatestNonCancelledRoomStay(roomStays);
+                              if (!preferredStay) return;
+                              setSelectedClient((prev: typeof selectedClient) =>
+                                prev ?
+                                  {
+                                    ...prev,
+                                    latestStayStatus:
+                                      prev.latestStayStatus || roomStatusDisplay(preferredStay),
+                                    totalSpent:
+                                      prev.totalSpent ||
+                                      roomStays.reduce((sum, r) => sum + (r.payment?.total ?? 0), 0),
+                                  }
+                                : prev,
+                              );
+                            });
                           }
                         }}
                       >
