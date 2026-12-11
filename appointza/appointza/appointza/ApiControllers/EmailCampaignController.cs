@@ -187,5 +187,23 @@ namespace appointza.ApiControllers
                 return BadRequest(new { success = false, message = ex.Message });
             }
         }
+
+        /// <summary>
+        /// Email log: recent outbound messages for the org (to, subject, status, created_at).
+        /// Retry/outbox is not implemented — status is "sent" for logged successful sends.
+        /// </summary>
+        [HttpGet("outbound")]
+        public async Task<ActionResult<ActionRes<List<EmailMessageDto>>>> OutboundLog([FromQuery] int limit = 50)
+        {
+            try
+            {
+                var item = await _mail.ListOutboundMessages(limit);
+                return Ok(new ActionRes<List<EmailMessageDto>> { item = item });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+        }
     }
 }

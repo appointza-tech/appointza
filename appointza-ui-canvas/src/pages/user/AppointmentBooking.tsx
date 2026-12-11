@@ -452,20 +452,16 @@ const AppointmentBooking = () => {
                 credentials: credentials
               });
               
-              // If no active credentials, treat as free booking
               if (!hasActiveCredentials) {
-                console.log('💰 No active payment credentials found - booking will be free');
+                console.log('💰 Payment required but no active Razorpay credentials');
               }
             } else {
-              // API error - treat as free booking
               setHasPaymentCredentials(false);
-              console.log('💰 Payment credentials API error - booking will be free');
+              console.log('💰 Payment credentials API error');
             }
           } catch (error) {
             console.error('Error checking payment credentials:', error);
-            // Error checking credentials - treat as free booking for safety
             setHasPaymentCredentials(false);
-            console.log('💰 Error checking credentials - booking will be free');
           }
         } else {
           // Payment not required - free booking
@@ -910,49 +906,13 @@ const AppointmentBooking = () => {
           setPendingAppointment(appointment);
           handlePaymentFlow(appointment);
         } else {
-          // No active credentials - treat as free booking
-          // Set ispaid = true to bypass payment requirement in backend
-          console.log('💰 Payment required but no active credentials - booking as free');
-          appointment.ispaid = true; // Mark as paid to allow free booking
-          const freeBookingResponse = await organisationServiceTimingService.Bookappoinment(appointment);
-          
-          if (isBookingSuccessResponse(freeBookingResponse)) {
-            await cancelPriorAppointmentIfRescheduling(
-              appointmentService,
-              parseInt(organisationId || "0", 10),
-              parseInt(organisationLocationId || "0", 10),
-              rescheduleAppointmentId,
-            );
-            const ref = parseBookingReference(freeBookingResponse);
-            const bookedSummary = {
-              reference: ref || (user?.id ? "Submitted" : ""),
-              isReschedule: rescheduleAppointmentId > 0,
-              statusLabel: "Pending",
-              dateLabel: formatAppointzaDate(selectedDate) || format(selectedDate, "dd MMM yyyy"),
-              timeLabel: `${formatTime(selectedTimeSlot.fromtime)} – ${formatTime(selectedTimeSlot.totime)}`,
-              servicesLabel: selectedServices.map((s) => s.servicename).join(", "),
-              total: totalAmount,
-            };
-            setSelectedServices([]);
-            setSelectedTimeSlot(new AppoinmentFinal());
-            setConfirmedBooking(bookedSummary);
-            toast({
-              title: rescheduleAppointmentId
-                ? "Appointment Rescheduled"
-                : "Appointment Request Submitted",
-              description: rescheduleAppointmentId
-                ? `Rescheduled to ${bookedSummary.dateLabel} · ${bookedSummary.timeLabel}${ref ? ` (${ref})` : ""}.`
-                : ref
-                  ? `Reference ${ref} · Status: Pending confirmation.`
-                  : "Status: Pending confirmation.",
-            });
-          } else {
-            toast({
-              title: "Booking Error",
-              description: freeBookingResponse || "Unable to complete booking. Please try again.",
-              variant: "destructive"
-            });
-          }
+          // BUG-13: do not fake ispaid when online payment is required but unconfigured
+          toast({
+            title: "Online payment unavailable",
+            description:
+              "Online payment is required but not configured for this location. Please contact the business or try again later.",
+            variant: "destructive",
+          });
         }
       } else if (isBookingSuccessResponse(validationResponse)) {
         // Slot is available, no payment required - already booked
@@ -1986,6 +1946,19 @@ const AppointmentBooking = () => {
                     : "Free"}
                 </span>
               </div>
+              {isPaymentRequired && hasPaymentCredentials && calculateTotalAmount() > 0 ? (
+                <p className="text-xs text-emerald-700">
+                  Pay now with Razorpay to confirm this booking.
+                </p>
+              ) : isPaymentRequired && calculateTotalAmount() > 0 && !hasPaymentCredentials ? (
+                <p className="text-xs text-rose-600">
+                  Online payment is required but not configured. You cannot complete this booking online.
+                </p>
+              ) : (
+                <p className="text-xs text-zinc-600">
+                  No payment now – pay at the venue. Status will stay pending until confirmed.
+                </p>
+              )}
               <p className="text-xs text-zinc-500">
                 Free rescheduling or cancellation is subject to the property policy (typically 24h before appointment).
               </p>
@@ -2001,7 +1974,10 @@ const AppointmentBooking = () => {
               </Button>
               <Button
                 type="button"
-                disabled={isSubmittingBooking}
+                disabled={
+                  isSubmittingBooking ||
+                  (isPaymentRequired && calculateTotalAmount() > 0 && !hasPaymentCredentials)
+                }
                 onClick={() => {
                   setShowBookingReview(false);
                   void handleBooking();
@@ -2012,6 +1988,8 @@ const AppointmentBooking = () => {
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     Booking…
                   </>
+                ) : isPaymentRequired && hasPaymentCredentials && calculateTotalAmount() > 0 ? (
+                  rescheduleAppointmentId > 0 ? "Pay now & Reschedule" : "Pay now"
                 ) : rescheduleAppointmentId > 0 ? (
                   "Confirm & Reschedule"
                 ) : (

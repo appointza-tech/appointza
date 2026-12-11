@@ -3,6 +3,7 @@ import { environment, getUiBaseUrl } from "@/utils/environment";
 import { injectContactFormSupport } from "@/utils/templateContactForm.util";
 import {
   buildBookAppointmentPath,
+  buildStayBookPath,
   injectTemplateNavScript,
 } from "@/utils/templateBookingNav.util";
 import { getServiceStartingPrice } from "@/utils/servicePricing.util";
@@ -218,6 +219,8 @@ export const renderSiteTemplateHtml = (templateHtml: string, siteData: SiteDetai
   html = replaceToken(html, "currentyear", new Date().getFullYear());
   const bookPath = buildBookAppointmentPath(organisationId, siteData.locationdetail?.id || 0);
   html = replaceToken(html, "BOOKNOWURL", `${getUiBaseUrl()}${bookPath}`);
+  const stayBookPath = buildStayBookPath(organisationId, siteData.locationdetail?.id || 0);
+  html = replaceToken(html, "STAY_BOOK_URL", `${getUiBaseUrl()}${stayBookPath}`);
 
   html = replaceToken(html, "locationdetail.name", siteData.locationdetail?.name);
   html = replaceToken(html, "locationdetail.id", siteData.locationdetail?.id);
@@ -624,17 +627,14 @@ export const renderSiteTemplateHtml = (templateHtml: string, siteData: SiteDetai
   html = html.replace(/\s+"\s*"\s*/g, " ");
   html = html.replace(/<(?:MapPin|Clock|Phone|Mail|Calendar|Users)[^>]*\/?>/gi, "");
 
-  // Legacy templates may store absolute booking URLs — keep navigation on current subdomain.
+  // Legacy templates may store absolute appointment/event URLs — keep those relative to current host.
+  // Hospitality /book? stay links keep absolute main-app origin (guest checkout from subdomain).
   html = html.replace(
     /href=(["'])https?:\/\/[^"']*(\/book-appointment\/\d+\/\d+(?:\?[^"']*)?)\1/gi,
     'href=$1$2$1',
   );
   html = html.replace(
     /href=(["'])https?:\/\/[^"']*(\/user\/events\/\d+\/book)\1/gi,
-    'href=$1$2$1',
-  );
-  html = html.replace(
-    /href=(["'])https?:\/\/[^"']*(\/book\?[^"']*)\1/gi,
     'href=$1$2$1',
   );
 

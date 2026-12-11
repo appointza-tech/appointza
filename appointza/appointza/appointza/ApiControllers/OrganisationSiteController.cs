@@ -832,6 +832,7 @@ namespace appointza.Controllers
             html = html.Replace("{{locationdetail.latitude}}", latitude);
             html = html.Replace("{{locationdetail.longitude}}", longitude);
             html = html.Replace("{{BOOKNOWURL}}", $"{frontendBaseUrl}/book-appointment/{organisationDetail?.organisationid ?? 0}/{organisationDetail?.organisationlocationid ?? 0}");
+            html = html.Replace("{{STAY_BOOK_URL}}", $"{frontendBaseUrl}/book?organisationId={organisationDetail?.organisationid ?? 0}&locationId={organisationDetail?.organisationlocationid ?? 0}");
             html = html.Replace("{{currentyear}}", DateTime.Now.Year.ToString());
             html = html.Replace("{{organizationemail}}", "");
 

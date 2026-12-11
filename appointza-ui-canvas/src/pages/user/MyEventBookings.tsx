@@ -33,6 +33,7 @@ import { decodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
 import { formatEventDateLong, compareDateOnly, todayDateOnlyString } from "@/utils/eventDate.util";
 import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
 import { resolveNormalizedRoomStayState, todayIstIso } from "@/utils/customerDashboardStats.util";
+import { paymentLabel } from "@/utils/paymentLabel.util";
 import { cn } from "@/lib/utils";
 
 const QRCodeSVG = lazy(() =>
@@ -326,11 +327,22 @@ const MyEventBookings: React.FC = () => {
     const s = (status || "").toLowerCase();
     const label =
       labelOverride ||
-      (s === "paid" ? "Paid" : s === "failed" ? "Failed" : s === "refunded" ? "Refunded" : "Pending");
+      (s === "paid" || s === "cancelled" || s === "canceled" || s === "not_required"
+        ? s === "paid"
+          ? "Paid"
+          : "Not required"
+        : s === "failed"
+          ? "Failed"
+          : s === "refunded"
+            ? "Refunded"
+            : "Pending");
     let pillClass = "bg-yellow-100 text-yellow-700";
     if (s === "paid" || s === "pay_at_property") pillClass = "bg-green-100 text-green-700";
     if (s === "failed") pillClass = "bg-red-100 text-red-700";
     if (s === "refunded") pillClass = "bg-blue-100 text-blue-700";
+    if (s === "cancelled" || s === "canceled" || s === "not_required") {
+      pillClass = "bg-stone-100 text-stone-600";
+    }
     return (
       <span className={`inline-block rounded-full px-3 py-1 text-xs ${pillClass}`}>
         {labelOverride ? label : `Payment: ${label}`}
@@ -797,13 +809,27 @@ const MyEventBookings: React.FC = () => {
                                 </span>
 
                               </div>
-                              {room.pay_at_property
-                                ? cardPaymentPill("pay_at_property", "Pay at property")
-                                : room.balance > 0
-                                  ? cardPaymentPill("pending")
-                                  : room.total > 0
-                                    ? cardPaymentPill("paid")
-                                    : null}
+                              {(() => {
+                                const pay = paymentLabel({
+                                  status: roomStatus,
+                                  balance: room.balance,
+                                  total: room.total,
+                                  payAtProperty: !!room.pay_at_property,
+                                });
+                                if (roomStatus === "cancelled" || roomStatus === "no_show") {
+                                  return cardPaymentPill("cancelled", "Cancelled · Not required");
+                                }
+                                if (pay.key === "pay_at_property") {
+                                  return cardPaymentPill("pay_at_property", "Pay at property");
+                                }
+                                if (pay.key === "paid" && room.total > 0) {
+                                  return cardPaymentPill("paid");
+                                }
+                                if (pay.key === "pending" && room.balance > 0) {
+                                  return cardPaymentPill("pending");
+                                }
+                                return null;
+                              })()}
                               <div className="flex flex-wrap gap-2 pt-1">
                                 <Button
                                   type="button"
@@ -909,7 +935,20 @@ const MyEventBookings: React.FC = () => {
                             ) : null}
 
                             <div className="pt-2">{cardConfirmationPill(booking.confirmation_status || "pending")}</div>
-                            <div>{cardPaymentPill(booking.payment_status)}</div>
+                            <div>
+                              {cardPaymentPill(
+                                booking.check_in_status === "cancelled" ||
+                                  (booking.confirmation_status || "").toLowerCase() === "cancelled" ||
+                                  !booking.isactive
+                                  ? "cancelled"
+                                  : booking.payment_status,
+                                booking.check_in_status === "cancelled" ||
+                                  (booking.confirmation_status || "").toLowerCase() === "cancelled" ||
+                                  !booking.isactive
+                                  ? "Cancelled · Not required"
+                                  : undefined,
+                              )}
+                            </div>
                             <div>{cardCheckInPill(booking.check_in_status)}</div>
                           </div>
 

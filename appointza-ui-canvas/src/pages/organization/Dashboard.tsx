@@ -573,7 +573,25 @@ const OrganizationDashboard = () => {
               <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("today")}>
                 Today
               </Button>
-              <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("week")}>
+              <Button
+                type="button"
+                size="sm"
+                variant={(() => {
+                  if (!statsDateFrom || !statsDateTo) return "ghost";
+                  const now = new Date();
+                  const day = now.getDay();
+                  const diffToMonday = day === 0 ? 6 : day - 1;
+                  const start = new Date(now);
+                  start.setDate(now.getDate() - diffToMonday);
+                  const end = new Date(start);
+                  end.setDate(start.getDate() + 6);
+                  const toKey = (d: Date) =>
+                    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                  return statsDateFrom === toKey(start) && statsDateTo === toKey(end) ? "secondary" : "ghost";
+                })()}
+                className="h-7 px-2 text-[11px]"
+                onClick={() => applyDatePreset("week")}
+              >
                 This week
               </Button>
               <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("month")}>

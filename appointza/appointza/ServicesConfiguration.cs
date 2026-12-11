@@ -101,6 +101,8 @@ namespace appointza
             services.AddScoped<OrganisationCommunicationIntegrationService>();
             services.AddScoped<OrganisationEmailMailService>();
             services.AddScoped<EmailCampaignService>();
+            services.AddScoped<BookingEmailDispatcher>();
+            services.AddSingleton<IBookingEmailSender, BookingEmailSender>();
             services.AddScoped<ReportDefinitionService>();
             services.AddScoped<ReportCatalogSeedService>();
             services.AddScoped<ReportDemoDataSeedService>();

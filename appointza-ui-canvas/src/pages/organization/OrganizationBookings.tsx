@@ -661,9 +661,10 @@ const OrganizationBookings = () => {
       });
       return;
     }
+    // Prefer the stay selected in the details dialog — never FirstOrDefault by room alone.
     const bookingId =
-      room.booking?.booking_id ||
-      selectedRoomBookingId ||
+      (selectedRoomBookingId || "").trim() ||
+      (room.booking?.booking_id || "").trim() ||
       room.booking?.stays?.filter((stay) => stay.status === "checked_in").slice(-1)[0]?.booking_id ||
       "";
     if (!bookingId) {
@@ -686,7 +687,10 @@ const OrganizationBookings = () => {
       `Room ${room.room_number} checked out. Mark it clean before the next stay.`,
       { status: "cleaning", availability_state: "Cleaning" },
       bookingId,
-    );
+    ).then(() => {
+      void queryClient.invalidateQueries({ queryKey: ["organisation-rooms"] });
+      void queryClient.invalidateQueries({ queryKey: ["room-stay", bookingId] });
+    });
   };
 
   const handleRoomMarkClean = (room: OrganisationRoom) => {
@@ -715,8 +719,8 @@ const OrganizationBookings = () => {
     },
   ) => {
     const targetBookingId =
-      room.booking?.booking_id ||
-      selectedRoomBookingId ||
+      (selectedRoomBookingId || "").trim() ||
+      (room.booking?.booking_id || "").trim() ||
       room.booking?.stays?.[room.booking.stays.length - 1]?.booking_id ||
       "";
     void runRoomAction(

@@ -68,6 +68,7 @@ export default function CrmEmailCampaigns() {
 
   const [campaigns, setCampaigns] = useState<EmailCampaignDto[]>([]);
   const [inbox, setInbox] = useState<EmailMessageDto[]>([]);
+  const [outboundLog, setOutboundLog] = useState<EmailMessageDto[]>([]);
   const [connectionStatus, setConnectionStatus] = useState<EmailConnectionStatusDto | null>(null);
   const [connectExpanded, setConnectExpanded] = useState(false);
   const [selectedEmail, setSelectedEmail] = useState<EmailMessageDto | null>(null);
@@ -84,13 +85,15 @@ export default function CrmEmailCampaigns() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [c, messages, conn] = await Promise.all([
+      const [c, messages, outbound, conn] = await Promise.all([
         api.select({ limit: 50 }),
         api.listInbox(40),
+        api.listOutbound(40).catch(() => [] as EmailMessageDto[]),
         api.getConnectionStatus().catch(() => null),
       ]);
       setCampaigns(c);
       setInbox(messages);
+      setOutboundLog(outbound);
       if (conn) {
         setConnectionStatus(conn);
         if (!conn.connected) {
@@ -397,6 +400,56 @@ export default function CrmEmailCampaigns() {
                       {c.status.replaceAll("_", " ")}
                     </span>
                   </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+          <div className="flex items-center justify-between gap-2 border-b border-stone-100 px-4 py-3 sm:px-5">
+            <div className="flex items-center gap-2">
+              <Send className="h-4 w-4 text-emerald-600" />
+              <h2 className="text-sm font-semibold text-appointza-navy">Email log</h2>
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs tabular-nums text-stone-600">
+                {outboundLog.length}
+              </span>
+            </div>
+            <p className="text-[11px] text-stone-500">
+              Recent outbound sends · Retry not available yet
+            </p>
+          </div>
+          {outboundLog.length === 0 ? (
+            <p className="px-4 py-8 text-sm text-stone-500 sm:px-5">
+              No outbound emails logged yet. Booking confirmations and campaign sends appear here after
+              they are sent.
+            </p>
+          ) : (
+            <ul className="divide-y divide-stone-100">
+              {outboundLog.map((m) => (
+                <li
+                  key={`out-${m.id}`}
+                  className="flex items-start justify-between gap-3 px-4 py-3 sm:px-5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-medium text-appointza-navy">
+                      {m.subject || "(no subject)"}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-stone-500">
+                      To {m.to_address || "—"}
+                      {m.created_at
+                        ? ` · ${format(new Date(m.created_at), "dd MMM yyyy HH:mm")}`
+                        : ""}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "rounded-md px-2 py-0.5 text-[11px] font-medium capitalize",
+                      statusClass(m.status || "sent"),
+                    )}
+                  >
+                    {(m.status || "sent").replaceAll("_", " ")}
+                  </span>
                 </li>
               ))}
             </ul>

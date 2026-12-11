@@ -371,6 +371,40 @@ namespace appointza.Services
             return list;
         }
 
+        /// <summary>
+        /// Recent outbound rows for the org email log (CRM). Status is derived as "sent"
+        /// because outbound rows are written only after a successful send.
+        /// </summary>
+        public async Task<List<EmailMessageDto>> ListOutboundMessages(int limit = 50, long organisationId = 0)
+        {
+            long orgId = organisationId > 0 ? organisationId : RequireOrg();
+            using var db = await _dbProvider.GetDb();
+            await db.Connect();
+            await EnsureSchema(db);
+
+            var list = new List<EmailMessageDto>();
+            string sql = @"
+                SELECT id, organisation_id, integration_id, direction, provider_message_id,
+                       from_address, to_address, subject, body_preview, body_text, received_at, created_at
+                FROM email_messages
+                WHERE organisation_id = @organisation_id
+                  AND LOWER(COALESCE(direction, '')) = 'outbound'
+                ORDER BY COALESCE(received_at, created_at) DESC, id DESC
+                LIMIT @limit;";
+            using var command = db.GetCommand(sql);
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
+            db.AddParameter(command, "limit", DbTypes.Types.Integer).Value = Math.Clamp(limit, 1, 200);
+            using var reader = await db.Execute(command);
+            while (await reader.ReadAsync())
+            {
+                var item = MapMessage(reader);
+                item.direction = "outbound";
+                item.status = "sent";
+                list.Add(item);
+            }
+            return list;
+        }
+
         public async Task<EmailMessageDto> LogOutboundAsync(
             IDb db,
             long orgId,
@@ -490,25 +524,31 @@ namespace appointza.Services
                 LIMIT 1;";
             using var command = db.GetCommand(sql);
             db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
-            using var reader = await db.Execute(command);
-            if (!await reader.ReadAsync())
-            {
-                throw new Exception("No email connection found. Connect Gmail/SMTP with your App name & code first.");
-            }
 
-            var creds = new OrgEmailSmtpCredentials
+            // Read all fields then dispose the reader before any second query on this connection
+            // (Npgsql forbids concurrent commands while a reader is open).
+            OrgEmailSmtpCredentials creds;
+            await using (var reader = await db.Execute(command))
             {
-                integration_id = Convert.ToInt64(reader["integration_id"]),
-                connection_name = HasColumn(reader, "connection_name") ? reader["connection_name"]?.ToString() ?? "" : "",
-                email_provider = reader["email_provider"]?.ToString() ?? "gmail",
-                email_address = reader["email_address"]?.ToString() ?? "",
-                sender_name = reader["sender_name"]?.ToString() ?? "",
-                reply_to = reader["reply_to"]?.ToString() ?? "",
-                smtp_host = reader["smtp_host"]?.ToString() ?? "",
-                smtp_port = reader["smtp_port"] == DBNull.Value ? 587 : Convert.ToInt32(reader["smtp_port"]),
-                smtp_tls_mode = reader["smtp_tls_mode"]?.ToString() ?? "starttls",
-                smtp_username = reader["smtp_username"]?.ToString() ?? "",
-            };
+                if (!await reader.ReadAsync())
+                {
+                    throw new Exception("No email connection found. Connect Gmail/SMTP with your App name & code first.");
+                }
+
+                creds = new OrgEmailSmtpCredentials
+                {
+                    integration_id = Convert.ToInt64(reader["integration_id"]),
+                    connection_name = HasColumn(reader, "connection_name") ? reader["connection_name"]?.ToString() ?? "" : "",
+                    email_provider = reader["email_provider"]?.ToString() ?? "gmail",
+                    email_address = reader["email_address"]?.ToString() ?? "",
+                    sender_name = reader["sender_name"]?.ToString() ?? "",
+                    reply_to = reader["reply_to"]?.ToString() ?? "",
+                    smtp_host = reader["smtp_host"]?.ToString() ?? "",
+                    smtp_port = reader["smtp_port"] == DBNull.Value ? 587 : Convert.ToInt32(reader["smtp_port"]),
+                    smtp_tls_mode = reader["smtp_tls_mode"]?.ToString() ?? "starttls",
+                    smtp_username = reader["smtp_username"]?.ToString() ?? "",
+                };
+            }
 
             ApplyProviderDefaults(creds);
             creds.smtp_password = await LoadSmtpPassword(db, creds.integration_id);

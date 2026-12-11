@@ -48,6 +48,11 @@ namespace appointza.Models
         public string body_text { get; set; } = "";
         public DateTime? received_at { get; set; }
         public DateTime created_at { get; set; }
+        /// <summary>
+        /// Derived delivery status for UI. Outbound rows logged after send are "sent".
+        /// Full outbox/retry is not implemented yet.
+        /// </summary>
+        public string status { get; set; } = "";
     }
 
     public class EmailCampaignUpsertReq

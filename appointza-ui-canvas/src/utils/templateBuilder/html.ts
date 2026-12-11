@@ -282,7 +282,7 @@ function generateAppointzaBlockHtml(block: TemplateBuilderBlock): string {
           <p class="appointza-room-meta">{{room.type}} · {{room.capacity}} guests</p>
           <p class="appointza-room-price">From ₹{{room.price}} <span>/ night</span></p>
           <div class="appointza-room-footer">
-            <a href="{{ROOM_BOOK_URL}}" class="appointza-room-button">Book now</a>
+            <a href="{{ROOM_BOOK_URL}}" class="appointza-room-button">Book this stay</a>
           </div>
         </div>
       </article>
@@ -428,7 +428,7 @@ function generateStaticBlockHtml(block: TemplateBuilderBlock): string {
 <header class="az-header az-v${v}">
   <div class="az-header-inner">
     <div class="az-logo">${esc((d as any).logoText ?? "{{organisationdetail.name}}")}</div>
-    <nav class="az-nav">${nav}</nav>
+    <nav class="az-nav">${nav}{{#hasrooms}}<a href="{{STAY_BOOK_URL}}" class="az-nav-link">Book a stay</a>{{/hasrooms}}</nav>
     <a href="{{BOOKNOWURL}}" data-appointza-book class="az-btn az-btn-small">${esc(
       (d as any).ctaText ?? "Book now",
     )}</a>

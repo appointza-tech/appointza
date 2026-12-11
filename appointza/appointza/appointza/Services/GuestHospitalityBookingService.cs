@@ -10,6 +10,7 @@ namespace appointza.Services
         readonly OrganisationRoomService roomService;
         readonly OrganisationHospitalityContentService hospitalityContentService;
         readonly RequestState requeststate;
+        readonly IBookingEmailSender bookingEmailSender;
 
         /// <summary>
         /// Permanent / operational blocks only. Occupied/reserved/etc. are date-window conflicts,
@@ -24,12 +25,14 @@ namespace appointza.Services
             IDbProvider dbprovider,
             OrganisationRoomService roomService,
             OrganisationHospitalityContentService hospitalityContentService,
-            RequestState requeststate)
+            RequestState requeststate,
+            IBookingEmailSender bookingEmailSender)
         {
             this.dbprovider = dbprovider;
             this.roomService = roomService;
             this.hospitalityContentService = hospitalityContentService;
             this.requeststate = requeststate;
+            this.bookingEmailSender = bookingEmailSender;
         }
 
         public async Task<object> Index(GuestHospitalityBookingIndexReq req)
@@ -262,7 +265,49 @@ namespace appointza.Services
                         "guest_booking",
                         $"Booked by {guest.name} ({checkIn} to {checkOut})");
                 }
+
+                string? adminEmail = null;
+                try
+                {
+                    using var locCmd = db.GetCommand(
+                        "SELECT email, name FROM organisationlocation WHERE id = @id LIMIT 1;");
+                    db.AddParameter(locCmd, "id", DbTypes.Types.Long).Value = req.organisation_location_id;
+                    using var locReader = await db.Execute(locCmd);
+                    if (await locReader.ReadAsync())
+                    {
+                        adminEmail = locReader["email"]?.ToString()?.Trim();
+                        if (string.IsNullOrWhiteSpace(adminEmail)) adminEmail = null;
+                    }
+                }
+                catch { /* best-effort */ }
+
+                string orgName = "";
+                try
+                {
+                    using var orgCmd = db.GetCommand("SELECT name FROM organisation WHERE id = @id LIMIT 1;");
+                    db.AddParameter(orgCmd, "id", DbTypes.Types.Long).Value = req.organisation_id;
+                    using var orgReader = await db.Execute(orgCmd);
+                    if (await orgReader.ReadAsync())
+                        orgName = orgReader["name"]?.ToString() ?? "";
+                }
+                catch { /* best-effort */ }
+
                 await db.CommitTransaction();
+
+                if (!string.IsNullOrWhiteSpace(guest.email) || !string.IsNullOrWhiteSpace(adminEmail))
+                {
+                    bookingEmailSender.QueueStayBooked(new BookingEmailPayload
+                    {
+                        OrganisationId = req.organisation_id,
+                        OrganisationName = orgName,
+                        ToEmail = guest.email ?? "",
+                        GuestName = guest.name ?? "Guest",
+                        Reference = bookingCode,
+                        DatesSummary = $"{checkIn} {checkInTime} → {checkOut} {checkOutTime}".Trim(),
+                        Amount = quote.total,
+                        LocationName = room.room_name ?? room.room_number ?? "",
+                    }, adminEmail);
+                }
 
                 return new GuestHospitalityBookingResult
                 {

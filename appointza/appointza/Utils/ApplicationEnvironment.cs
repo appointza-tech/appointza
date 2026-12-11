@@ -19,6 +19,19 @@ namespace appointza.Utils
         public string templateBaseUrl { get; set; }
         /// <summary>Optional OpenAI-backed assistant settings (ApplicationSettings:AI).</summary>
         public ApplicationEnvironmentAI AI { get; set; } = new ApplicationEnvironmentAI();
+        /// <summary>Optional platform SMTP fallback for transactional booking emails.</summary>
+        public ApplicationEnvironmentPlatformEmailConfigData PlatformEmail { get; set; } = new ApplicationEnvironmentPlatformEmailConfigData();
+    }
+
+    public class ApplicationEnvironmentPlatformEmailConfigData
+    {
+        public string SmtpHost { get; set; } = "";
+        public int Port { get; set; } = 587;
+        public string Username { get; set; } = "";
+        public string Password { get; set; } = "";
+        public string FromEmail { get; set; } = "";
+        public string FromName { get; set; } = "Appointza";
+        public bool EnableSsl { get; set; } = true;
     }
     public class ApplicationEnvironmentAwsS3ConfigData
     {

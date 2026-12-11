@@ -41,6 +41,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import {
   formatAppointzaDate,
   formatAppointzaDateTime,
+  formatAppointzaTime,
   formatRoomStayStatus,
   parseAppointzaDateTime,
   todayAppointzaIso,
@@ -461,11 +462,33 @@ export default function RoomBookingDetailsDialog({
             <dl className="grid gap-1.5 sm:grid-cols-2">
               <div>
                 <dt className="text-stone-500">Check-in</dt>
-                <dd>{effectiveCheckIn ? formatAppointzaDate(`${effectiveCheckIn.slice(0, 10)}T12:00:00`) || effectiveCheckIn : "—"}</dd>
+                <dd>
+                  {effectiveCheckIn
+                    ? [
+                        formatAppointzaDate(`${effectiveCheckIn.slice(0, 10)}T12:00:00`) || effectiveCheckIn,
+                        activeStay?.check_in_time
+                          ? formatAppointzaTime(activeStay.check_in_time)
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "—"}
+                </dd>
               </div>
               <div>
                 <dt className="text-stone-500">Check-out</dt>
-                <dd>{effectiveCheckOut ? formatAppointzaDate(`${effectiveCheckOut.slice(0, 10)}T12:00:00`) || effectiveCheckOut : "—"}</dd>
+                <dd>
+                  {effectiveCheckOut
+                    ? [
+                        formatAppointzaDate(`${effectiveCheckOut.slice(0, 10)}T12:00:00`) || effectiveCheckOut,
+                        activeStay?.check_out_time
+                          ? formatAppointzaTime(activeStay.check_out_time)
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "—"}
+                </dd>
               </div>
               {effectiveNights > 0 ? (
                 <div>

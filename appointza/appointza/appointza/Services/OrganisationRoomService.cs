@@ -8,6 +8,7 @@ namespace appointza.Services
     {
         readonly IDbProvider dbprovider;
         readonly RequestState requeststate;
+        readonly IBookingEmailSender bookingEmailSender;
 
         static readonly string[] ValidStatuses =
         [
@@ -15,10 +16,14 @@ namespace appointza.Services
             "cleaning", "maintenance", "blocked", "hold",
         ];
 
-        public OrganisationRoomService(IDbProvider dbprovider, RequestState requeststate)
+        public OrganisationRoomService(
+            IDbProvider dbprovider,
+            RequestState requeststate,
+            IBookingEmailSender bookingEmailSender)
         {
             this.dbprovider = dbprovider;
             this.requeststate = requeststate;
+            this.bookingEmailSender = bookingEmailSender;
         }
 
         public async Task<List<OrganisationRoom>> Select(OrganisationRoomSelectReq req)
@@ -529,6 +534,11 @@ namespace appointza.Services
                     stay.cancel_reason = (req.cancel_reason ?? "").Trim();
                     stay.cancelled_at = DateTime.UtcNow.ToString("O");
                     stay.cancelled_by = actorName;
+                    // BUG-10: cancelled stays must not leave outstanding balance (Payment Pending).
+                    if (stay.payment != null)
+                    {
+                        stay.payment.balance = 0;
+                    }
                     notes = string.IsNullOrWhiteSpace(stay.cancel_reason)
                         ? $"Cancelled by {actorName} at {istNow}"
                         : $"Cancelled by {actorName} at {istNow}: {stay.cancel_reason}";
@@ -614,6 +624,12 @@ namespace appointza.Services
             }
 
             await db.CommitTransaction();
+
+            if (action == "cancel")
+            {
+                QueueStayEmail(req.organisation_id, room, stay, isCancel: true, adminEmail: null);
+            }
+
             return true;
             }
             catch
@@ -897,6 +913,10 @@ namespace appointza.Services
                 await InsertStatusEventTransaction(db, room, previousRoomStatus, room.status, "admin_booking", eventNotes, stay.booking_id);
 
                 await db.CommitTransaction();
+
+                var adminEmail = await TryResolveLocationEmail(db, req.organisation_id, req.organisation_location_id);
+                QueueStayEmail(req.organisation_id, room, stay, isCancel: false, adminEmail: adminEmail);
+
                 return stay;
             }
             catch
@@ -904,6 +924,94 @@ namespace appointza.Services
                 try { await db.RollbackTransaction(); } catch { }
                 throw;
             }
+        }
+
+        private void QueueStayEmail(
+            long organisationId,
+            OrganisationRoom room,
+            RoomStayRecord stay,
+            bool isCancel,
+            string? adminEmail)
+        {
+            try
+            {
+                var guestEmail = (stay.guest?.email ?? "").Trim();
+                if (string.IsNullOrWhiteSpace(guestEmail) && string.IsNullOrWhiteSpace(adminEmail)) return;
+
+                var amount = stay.payment?.total ?? 0;
+                var dates = $"{stay.check_in} → {stay.check_out}";
+                if (!string.IsNullOrWhiteSpace(stay.check_in_time) || !string.IsNullOrWhiteSpace(stay.check_out_time))
+                {
+                    dates = $"{stay.check_in} {stay.check_in_time} → {stay.check_out} {stay.check_out_time}".Trim();
+                }
+
+                var payload = new BookingEmailPayload
+                {
+                    OrganisationId = organisationId,
+                    OrganisationName = "",
+                    ToEmail = guestEmail,
+                    GuestName = stay.guest?.name ?? "Guest",
+                    Reference = stay.booking_id ?? stay.booking_guid ?? "",
+                    DatesSummary = dates,
+                    Amount = amount,
+                    LocationName = room.room_name ?? room.room_number ?? "",
+                };
+
+                // Fire lookup + queue without blocking; best-effort org name.
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var db = await dbprovider.GetDb();
+                        await db.Connect();
+                        payload.OrganisationName = await TryResolveOrganisationName(db, organisationId);
+                        if (isCancel)
+                            bookingEmailSender.QueueStayCancelled(payload);
+                        else
+                            bookingEmailSender.QueueStayBooked(payload, adminEmail);
+                    }
+                    catch
+                    {
+                        if (isCancel)
+                            bookingEmailSender.QueueStayCancelled(payload);
+                        else
+                            bookingEmailSender.QueueStayBooked(payload, adminEmail);
+                    }
+                });
+            }
+            catch
+            {
+                // never fail stay flow on email
+            }
+        }
+
+        private static async Task<string> TryResolveOrganisationName(IDb db, long organisationId)
+        {
+            if (organisationId <= 0) return "";
+            using var command = db.GetCommand("SELECT name FROM organisation WHERE id = @id LIMIT 1;");
+            db.AddParameter(command, "id", DbTypes.Types.Long).Value = organisationId;
+            using var reader = await db.Execute(command);
+            if (await reader.ReadAsync())
+                return reader["name"]?.ToString() ?? "";
+            return "";
+        }
+
+        private static async Task<string?> TryResolveLocationEmail(IDb db, long organisationId, long locationId)
+        {
+            if (locationId <= 0) return null;
+            using var command = db.GetCommand(@"
+                SELECT email FROM organisationlocation
+                WHERE id = @id AND (@org_id <= 0 OR organisationid = @org_id)
+                LIMIT 1;");
+            db.AddParameter(command, "id", DbTypes.Types.Long).Value = locationId;
+            db.AddParameter(command, "org_id", DbTypes.Types.Long).Value = organisationId;
+            using var reader = await db.Execute(command);
+            if (await reader.ReadAsync())
+            {
+                var email = reader["email"]?.ToString()?.Trim();
+                return string.IsNullOrWhiteSpace(email) ? null : email;
+            }
+            return null;
         }
 
         public async Task<List<OrganisationRoomStatusEvent>> SelectStatusEvents(OrganisationRoomStatusEventSelectReq req)

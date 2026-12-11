@@ -44,6 +44,16 @@ export function navigateToTemplateBooking(href: string, navigate: NavigateFuncti
   const onOrgSite = isOrgSubdomainHost();
   const target = onOrgSite ? resolveMainAppBookingUrl(href) : path;
 
+  // Hospitality /book is guest checkout — match backend allowlist (no forced login).
+  if (isGuestHospitalityBookPath(path) || isGuestHospitalityBookPath(href)) {
+    if (target.startsWith("http://") || target.startsWith("https://")) {
+      window.location.href = target;
+      return;
+    }
+    navigate(target);
+    return;
+  }
+
   if (isUserLoggedIn()) {
     if (target.startsWith("http://") || target.startsWith("https://")) {
       window.location.href = target;
@@ -53,7 +63,7 @@ export function navigateToTemplateBooking(href: string, navigate: NavigateFuncti
     return;
   }
 
-  // Always stash relative booking path → redirect to plain /login
+  // Appointment / event booking still requires login
   redirectToLogin(path);
 }
 
@@ -82,6 +92,14 @@ export function buildRoomBookPath(
   if (options?.checkIn) params.set("checkIn", options.checkIn);
   if (options?.checkOut) params.set("checkOut", options.checkOut);
   if (options?.packageId) params.set("packageId", options.packageId);
+  return `/book?${params.toString()}`;
+}
+
+/** Org-level stay booking (no specific room). */
+export function buildStayBookPath(organisationId: number, locationId: number): string {
+  const params = new URLSearchParams();
+  params.set("organisationId", String(organisationId));
+  params.set("locationId", String(locationId));
   return `/book?${params.toString()}`;
 }
 
@@ -244,7 +262,7 @@ ${MAIN_APP_ORIGIN_RESOLVER}
     }
     return false;
   }
-  function openBooking(path) {
+  function openBooking(path, guestStay) {
     var mainOrigin = appointzaResolveMainAppOrigin();
     var bookingUrl = mainOrigin + path;
     if (postParent('appointza:booking-nav', path)) return;
@@ -258,7 +276,8 @@ ${MAIN_APP_ORIGIN_RESOLVER}
         if (shared) token = 'cookie';
       } catch (_) {}
     }
-    if (!token) {
+    // Hospitality /book is guest checkout — do not force login.
+    if (!token && !guestStay) {
       appointzaStashReturnPath(path);
       window.location.href = mainOrigin + '/login';
       return;
@@ -294,8 +313,9 @@ ${MAIN_APP_ORIGIN_RESOLVER}
     }
     e.preventDefault();
     e.stopPropagation();
-    if (isBookingPath(path) || isGuestHospitalityBook(href)) {
-      openBooking(path);
+    var guestStay = isGuestHospitalityBook(href) || isGuestHospitalityBook(path);
+    if (isBookingPath(path) || guestStay) {
+      openBooking(path, guestStay);
       return;
     }
     postParent('appointza:app-nav', path);

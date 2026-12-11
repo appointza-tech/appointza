@@ -30,8 +30,9 @@ namespace appointza.Services
         CreditWalletService creditWalletService;
         OrganisationLoyaltyService organisationLoyaltyService;
         WhatsAppAutomationPublisher whatsAppAutomationPublisher;
+        IBookingEmailSender bookingEmailSender;
 
-        public AppoinmentService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ReferenceValueService referenceValueService, ReferenceTypeService referenceTypeService, /* PaymentService paymentService, */ TimelineService timelineService, WhatsAppMsg.Services.WhatsAppService whatsAppService, UsersService usersService, OrganisationService organisationService, OrganisationLocationService organisationLocationService, Sms.Services.SmsService smsService, CreditWalletService creditWalletService, OrganisationLoyaltyService organisationLoyaltyService, WhatsAppAutomationPublisher whatsAppAutomationPublisher)
+        public AppoinmentService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ReferenceValueService referenceValueService, ReferenceTypeService referenceTypeService, /* PaymentService paymentService, */ TimelineService timelineService, WhatsAppMsg.Services.WhatsAppService whatsAppService, UsersService usersService, OrganisationService organisationService, OrganisationLocationService organisationLocationService, Sms.Services.SmsService smsService, CreditWalletService creditWalletService, OrganisationLoyaltyService organisationLoyaltyService, WhatsAppAutomationPublisher whatsAppAutomationPublisher, IBookingEmailSender bookingEmailSender)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -48,6 +49,7 @@ namespace appointza.Services
             this.smsService = smsService;
             this.creditWalletService = creditWalletService;
             this.organisationLoyaltyService = organisationLoyaltyService;
+            this.bookingEmailSender = bookingEmailSender;
             this.whatsAppAutomationPublisher = whatsAppAutomationPublisher;
         }
 
@@ -307,6 +309,15 @@ namespace appointza.Services
             catch (Exception autoEx)
             {
                 Console.WriteLine($"Error enqueueing booking automation: {autoEx.Message}");
+            }
+
+            try
+            {
+                QueueAppointmentEmail(db, appoinment, isCancel: false);
+            }
+            catch (Exception emailEx)
+            {
+                Console.WriteLine($"Error queueing booking email: {emailEx.Message}");
             }
         }
         public async Task<Appoinment> Update(Appoinment appoinment)
@@ -818,6 +829,8 @@ namespace appointza.Services
                     await PublishAppointmentAutomation(db, appoinment, WhatsAppAutomationTriggers.BookingCancelled);
                     if (!result.channels.Contains("whatsapp")) result.channels.Add("whatsapp");
                     result.notified = true;
+                    try { QueueAppointmentEmail(db, appoinment, isCancel: true); }
+                    catch (Exception emailEx) { Console.WriteLine($"Error queueing cancel email: {emailEx.Message}"); }
                 }
             }
             catch (Exception autoEx)
@@ -848,6 +861,8 @@ namespace appointza.Services
             appoinment.status = (int)req.statusid;
             appoinment.statuscode = req.statuscode;
             appoinment.isusercancel = true;
+            // BUG-10: cancelled unpaid appointments should not surface as payment-pending in UX.
+            // Appointments only have ispaid; leave unpaid (false) so clients can treat CANCELLED + !ispaid as "Not required".
 
             await this.UpdateTransaction(db, appoinment);
 
@@ -961,7 +976,69 @@ namespace appointza.Services
                 Console.WriteLine($"Error enqueueing cancel automation: {autoEx.Message}");
             }
 
+            try
+            {
+                QueueAppointmentEmail(db, appoinment, isCancel: true);
+            }
+            catch (Exception emailEx)
+            {
+                Console.WriteLine($"Error queueing cancel email: {emailEx.Message}");
+            }
+
             return result;
+        }
+
+        private void QueueAppointmentEmail(IDb db, Appoinment appoinment, bool isCancel)
+        {
+            if (appoinment == null || appoinment.organizationid <= 0) return;
+            try
+            {
+                var customerUser = usersService.SelectTransaction(db, new UsersSelectReq { id = appoinment.userid })
+                    .GetAwaiter().GetResult().FirstOrDefault();
+                var organisation = organisationService.SelectTransaction(db, new OrganisationSelectReq { id = appoinment.organizationid })
+                    .GetAwaiter().GetResult().FirstOrDefault();
+                var organisationLocation = organisationLocationService.SelectTransaction(db, new OrganisationLocationSelectReq { id = appoinment.organisationlocationid })
+                    .GetAwaiter().GetResult().FirstOrDefault();
+
+                var toEmail = (customerUser?.email ?? "").Trim();
+                if (string.IsNullOrWhiteSpace(toEmail)) return;
+
+                decimal amount = 0;
+                if (appoinment.attributes?.servicelist != null)
+                {
+                    foreach (var s in appoinment.attributes.servicelist)
+                        amount += s.serviceprice;
+                }
+
+                int hours = appoinment.fromtime.Hours;
+                int minutes = appoinment.fromtime.Minutes;
+                string period = hours < 12 ? "a.m" : "p.m";
+                if (hours > 12) hours -= 12;
+                if (hours == 0) hours = 12;
+                string timeLabel = $"{hours:00}.{minutes:00} {period}";
+                string dates = $"{appoinment.appoinmentdate:dd MMM yyyy} · {timeLabel}";
+
+                var payload = new BookingEmailPayload
+                {
+                    OrganisationId = appoinment.organizationid,
+                    OrganisationName = organisation?.name ?? "",
+                    ToEmail = toEmail,
+                    GuestName = customerUser?.name ?? "Guest",
+                    Reference = appoinment.id > 0 ? $"APT-{appoinment.id}" : "",
+                    DatesSummary = dates,
+                    Amount = amount,
+                    LocationName = organisationLocation?.name ?? organisationLocation?.city ?? "",
+                };
+
+                if (isCancel)
+                    bookingEmailSender.QueueAppointmentCancelled(payload);
+                else
+                    bookingEmailSender.QueueAppointmentBooked(payload);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"QueueAppointmentEmail error: {ex.Message}");
+            }
         }
 
         private async Task PublishAppointmentAutomation(IDb db, Appoinment appoinment, string trigger)
