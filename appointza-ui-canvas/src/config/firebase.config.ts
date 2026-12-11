@@ -4,15 +4,31 @@ import { getAnalytics, Analytics } from 'firebase/analytics';
 import { Capacitor } from '@capacitor/core';
 
 // Firebase configuration for web app
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional.
+// BUG-06: prefer VITE_FIREBASE_* / runtime APP_CONFIG overrides; keep built-in defaults so push keeps working.
 const firebaseConfig = {
-  apiKey: "AIzaSyD2MwVwLi7u100omxM6WkCc3as9awOUuPg",
-  authDomain: "appointza-a0d00.firebaseapp.com",
-  projectId: "appointza-a0d00",
-  storageBucket: "appointza-a0d00.firebasestorage.app",
-  messagingSenderId: "1029193730608",
-  appId: "1:1029193730608:web:a536c6ea39532d72a7bbf5",
-  measurementId: "G-DRDMBJ8N7F"
+  apiKey:
+    (typeof import.meta !== "undefined" && import.meta.env?.VITE_FIREBASE_API_KEY) ||
+    (typeof window !== "undefined" && (window as any).APP_CONFIG?.firebaseApiKey) ||
+    "AIzaSyD2MwVwLi7u100omxM6WkCc3as9awOUuPg",
+  authDomain:
+    (typeof import.meta !== "undefined" && import.meta.env?.VITE_FIREBASE_AUTH_DOMAIN) ||
+    "appointza-a0d00.firebaseapp.com",
+  projectId:
+    (typeof import.meta !== "undefined" && import.meta.env?.VITE_FIREBASE_PROJECT_ID) ||
+    "appointza-a0d00",
+  storageBucket:
+    (typeof import.meta !== "undefined" && import.meta.env?.VITE_FIREBASE_STORAGE_BUCKET) ||
+    "appointza-a0d00.firebasestorage.app",
+  messagingSenderId:
+    (typeof import.meta !== "undefined" && import.meta.env?.VITE_FIREBASE_MESSAGING_SENDER_ID) ||
+    "1029193730608",
+  appId:
+    (typeof import.meta !== "undefined" && import.meta.env?.VITE_FIREBASE_APP_ID) ||
+    "1:1029193730608:web:a536c6ea39532d72a7bbf5",
+  measurementId:
+    (typeof import.meta !== "undefined" && import.meta.env?.VITE_FIREBASE_MEASUREMENT_ID) ||
+    "G-DRDMBJ8N7F"
 };
 
 // VAPID key for web push notifications

@@ -181,3 +181,34 @@ After `enquiries.user_id` exists, a follow-up can wire booking create → upsert
 - [ ] Spot-check CRM menu gates + WhatsApp inbox timeout/retry
 - [ ] Email campaign audience “Customers with email” smoke-tested
 - [ ] Soft-404 strategy accepted or scheduled (prerender / static try_files)
+
+## Round 3 — BUG-68, BUG-17, BUG-19, BUG-06 server steps
+
+### BUG-68 (perf / nginx / indexes)
+
+1. Deploy updated `deploy/nginx/appointza.conf` (adds `text/javascript` + `application/manifest+json` to `gzip_types`; keep `/assets/` immutable cache).
+2. `sudo nginx -t && sudo systemctl reload nginx`.
+3. Confirm asset responses: `curl -sI -H 'Accept-Encoding: gzip' https://appointza.com/assets/index-*.js | grep -i content-encoding` → `gzip` (or br).
+4. After API deploy, spot-check `Server-Timing: app;dur=…` on any `/api/...` response; watch API logs for `Slow API` warnings (>1000 ms).
+5. Review then optionally apply `appointza/appointza/Database/migrations/idx_dashboard_performance.sql` (do not auto-run). Bootstrap may already create the same indexes.
+
+### BUG-17 (booking references)
+
+1. Review then apply `appointza/appointza/Database/migrations/booking_reference_registry.sql` (or rely on `HospitalitySchemaBootstrap` after API restart).
+2. Run read-only audit: `appointza/appointza/Database/audit/audit_booking_references.sql` (SELECT only) for `BK-261118-1981` / `BK-261118-3709`, blanks, duplicates, orphan status-event refs.
+3. Super-admin UI: Organisations → “Find booking by reference”, or `POST /api/SuperAdmin/FindBookingByReference` with `{ "item": { "reference": "BK-…" } }`.
+
+### BUG-19 (SSL — urgent)
+
+1. Follow `deploy/ssl/README-ssl.md` today (renewal window opens ~12 Dec 2026; cert expires 11 Jan 2027).
+2. Verify: `sudo certbot certificates`, `systemctl list-timers | grep -i certbot`, `sudo certbot renew --dry-run`.
+3. Install `appointza-certbot-renew.timer` (or cron) + optional expiry-check timer; confirm `/var/log/appointza-cert-renew.log`.
+4. Wildcard needs DNS-01 — confirm renewal conf authenticator before relying on HTTP-01 paths.
+
+### BUG-06 (Google / Firebase key restrictions)
+
+1. Follow click-by-click steps in `deploy/google-keys-checklist.md` (never paste key values into tickets/git).
+2. Restrict browser Maps + Firebase keys by HTTP referrer; server Maps/Routes by IP; Android by package+SHA-1.
+3. Confirm `ApplicationSettings:firebase:server_key` is an FCM legacy/`AAAA…` secret (or migrate to HTTP v1) — not the VAPID public key from `config.js`.
+4. Browser Maps/VAPID can be edited in server-side `public/config.js` after deploy without a UI rebuild.
+5. Wait ~5 minutes after Console changes; verify foreign-referrer Maps fails and server geocoding still works.
