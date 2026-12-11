@@ -10,6 +10,7 @@ namespace appointza.Services
         readonly RequestState requeststate;
         readonly IBookingEmailSender bookingEmailSender;
         readonly BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService;
+        readonly ILogger<OrganisationRoomService> logger;
 
         static readonly string[] ValidStatuses =
         [
@@ -21,12 +22,14 @@ namespace appointza.Services
             IDbProvider dbprovider,
             RequestState requeststate,
             IBookingEmailSender bookingEmailSender,
-            BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService)
+            BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService,
+            ILogger<OrganisationRoomService> logger)
         {
             this.dbprovider = dbprovider;
             this.requeststate = requeststate;
             this.bookingEmailSender = bookingEmailSender;
             this.bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
+            this.logger = logger;
         }
 
         public async Task<List<OrganisationRoom>> Select(OrganisationRoomSelectReq req)
@@ -902,11 +905,18 @@ namespace appointza.Services
                     guest.email,
                     req.organisation_location_id);
 
-                var bookingCode = $"BK-{DateTime.UtcNow:yyMMdd}-{Random.Shared.Next(1000, 9999)}";
+                var bookingGuid = Guid.NewGuid().ToString("N");
+                var bookingCode = await BookingReferenceGenerator.ReserveUniqueReferenceTransaction(
+                    db,
+                    bookingGuid,
+                    req.organisation_id,
+                    req.organisation_location_id,
+                    req.room_id,
+                    logger);
                 var stay = new RoomStayRecord
                 {
                     booking_id = bookingCode,
-                    booking_guid = Guid.NewGuid().ToString("N"),
+                    booking_guid = bookingGuid,
                     check_in = inDate.ToString("yyyy-MM-dd"),
                     check_out = outDate.ToString("yyyy-MM-dd"),
                     check_in_time = checkInTime,

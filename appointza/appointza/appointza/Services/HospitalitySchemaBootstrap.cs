@@ -146,6 +146,21 @@ namespace appointza.Services
                     ON organisation_rooms (organisation_location_id)
                     WHERE isactive = TRUE
                 """,
+                // BUG-17: unique booking reference registry (also mirrored in migrations/booking_reference_registry.sql)
+                """
+                CREATE TABLE IF NOT EXISTS hospitality_booking_references (
+                    reference                  TEXT         PRIMARY KEY,
+                    booking_guid               TEXT         NOT NULL DEFAULT '',
+                    organisation_id            BIGINT,
+                    organisation_location_id   BIGINT,
+                    organisation_room_id       BIGINT,
+                    created_at                 TIMESTAMP    NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC')
+                )
+                """,
+                """
+                CREATE INDEX IF NOT EXISTS idx_hospitality_booking_refs_org
+                    ON hospitality_booking_references (organisation_id, organisation_location_id)
+                """,
                 """
                 CREATE TABLE IF NOT EXISTS organisation_room_status_events (
                     id                         BIGSERIAL PRIMARY KEY,

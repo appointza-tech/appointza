@@ -218,6 +218,28 @@ export class SuperAdminService {
     return this.post<SuperAdminOrganisationDetail>("SuperAdmin/GetOrganisation", { Id: id });
   }
 
+  /** BUG-17: cross-org hospitality booking reference lookup. */
+  findBookingByReference(reference: string) {
+    return this.post<{
+      reference: string;
+      matches: Array<{
+        source: string;
+        reference: string;
+        organisation_id: number;
+        organisation_name: string;
+        organisation_location_id: number;
+        location_name: string;
+        organisation_room_id: number;
+        room_number: string;
+        room_name: string;
+        guest_name: string;
+        status: string;
+        check_in: string;
+        check_out: string;
+      }>;
+    }>("SuperAdmin/FindBookingByReference", { reference: reference.trim() });
+  }
+
   /** Switch into the normal organisation workspace JWT for full editing. */
   assumeOrganisation(id: number) {
     return this.post<Record<string, unknown>>("SuperAdmin/AssumeOrganisation", { Id: id });

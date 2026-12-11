@@ -36,6 +36,8 @@ function ownerSecondaryLine(ownerName: string | null | undefined, ownerEmail: st
 
 const PAGE_SIZE = 20;
 
+type BookingRefMatch = Awaited<ReturnType<typeof superAdminService.findBookingByReference>>["matches"][number];
+
 export default function SuperAdminOrganisations() {
   const { openOrganisationEditor } = useSuperAdminAssumeOrg();
   const [data, setData] = useState<SuperAdminOrganisationList | null>(null);
@@ -45,6 +47,10 @@ export default function SuperAdminOrganisations() {
   const [status, setStatus] = useState<"all" | "active" | "suspended" | "inactive">("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [bookingRef, setBookingRef] = useState("");
+  const [bookingMatches, setBookingMatches] = useState<BookingRefMatch[] | null>(null);
+  const [bookingSearching, setBookingSearching] = useState(false);
+  const [bookingError, setBookingError] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -69,6 +75,26 @@ export default function SuperAdminOrganisations() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const searchBookingReference = useCallback(async () => {
+    const reference = bookingRef.trim();
+    if (!reference) {
+      setBookingError("Enter a booking reference (e.g. BK-261118-1981).");
+      setBookingMatches(null);
+      return;
+    }
+    setBookingSearching(true);
+    setBookingError("");
+    try {
+      const res = await superAdminService.findBookingByReference(reference);
+      setBookingMatches(res?.matches ?? []);
+    } catch (e) {
+      setBookingMatches(null);
+      setBookingError(superAdminErrorMessage(e, "Could not search booking reference"));
+    } finally {
+      setBookingSearching(false);
+    }
+  }, [bookingRef]);
 
   return (
     <>
@@ -105,6 +131,73 @@ export default function SuperAdminOrganisations() {
           <option value="suspended">Suspended</option>
           <option value="inactive">Inactive</option>
         </select>
+      </form>
+
+      <form
+        className="mb-4 flex flex-wrap items-end gap-2 rounded-lg border border-[#e6eaf0] bg-white p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void searchBookingReference();
+        }}
+      >
+        <div className="min-w-[16rem] flex-1">
+          <label className="mb-1 block text-xs font-medium text-[#5b6572]" htmlFor="booking-ref-search">
+            Find booking by reference
+          </label>
+          <Input
+            id="booking-ref-search"
+            value={bookingRef}
+            onChange={(e) => setBookingRef(e.target.value)}
+            placeholder="BK-261118-1981"
+            aria-label="Booking reference"
+          />
+        </div>
+        <Button type="submit" disabled={bookingSearching}>
+          {bookingSearching ? "Searching…" : "Search booking"}
+        </Button>
+        {bookingError ? <p className="w-full text-sm text-red-600">{bookingError}</p> : null}
+        {bookingMatches ? (
+          <div className="w-full overflow-x-auto">
+            {bookingMatches.length === 0 ? (
+              <p className="text-sm text-[#5b6572]">No matches for that reference.</p>
+            ) : (
+              <table className={tableCls}>
+                <thead>
+                  <tr>
+                    <th className={thCls}>Source</th>
+                    <th className={thCls}>Organisation</th>
+                    <th className={thCls}>Location</th>
+                    <th className={thCls}>Room</th>
+                    <th className={thCls}>Guest</th>
+                    <th className={thCls}>Status</th>
+                    <th className={thCls}>Dates</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bookingMatches.map((m, idx) => (
+                    <tr key={`${m.source}-${m.organisation_room_id}-${idx}`}>
+                      <td className={tdCls}>{m.source}</td>
+                      <td className={tdCls}>
+                        <Link className="text-[#1d4ed8] hover:underline" to={`/super-admin/organisations/${m.organisation_id}`}>
+                          {m.organisation_name || `#${m.organisation_id}`}
+                        </Link>
+                      </td>
+                      <td className={tdCls}>{m.location_name || m.organisation_location_id || "—"}</td>
+                      <td className={tdCls}>
+                        {[m.room_number, m.room_name].filter(Boolean).join(" · ") || m.organisation_room_id || "—"}
+                      </td>
+                      <td className={tdCls}>{m.guest_name || "—"}</td>
+                      <td className={tdCls}>{m.status || "—"}</td>
+                      <td className={tdCls}>
+                        {[m.check_in, m.check_out].filter(Boolean).join(" → ") || "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        ) : null}
       </form>
 
       {error ? (

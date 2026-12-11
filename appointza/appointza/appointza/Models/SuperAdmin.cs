@@ -121,4 +121,33 @@ namespace appointza.Models
     {
         public long ReferenceTypeId { get; set; }
     }
+
+    /// <summary>BUG-17: cross-org lookup by hospitality booking reference.</summary>
+    public class SuperAdminFindBookingByReferenceReq
+    {
+        public string reference { get; set; } = "";
+    }
+
+    public class SuperAdminBookingReferenceMatch
+    {
+        public string source { get; set; } = "";
+        public string reference { get; set; } = "";
+        public long organisation_id { get; set; }
+        public string organisation_name { get; set; } = "";
+        public long organisation_location_id { get; set; }
+        public string location_name { get; set; } = "";
+        public long organisation_room_id { get; set; }
+        public string room_number { get; set; } = "";
+        public string room_name { get; set; } = "";
+        public string guest_name { get; set; } = "";
+        public string status { get; set; } = "";
+        public string check_in { get; set; } = "";
+        public string check_out { get; set; } = "";
+    }
+
+    public class SuperAdminFindBookingByReferenceRes
+    {
+        public string reference { get; set; } = "";
+        public List<SuperAdminBookingReferenceMatch> matches { get; set; } = new();
+    }
 }

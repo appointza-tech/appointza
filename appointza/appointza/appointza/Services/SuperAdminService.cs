@@ -326,5 +326,128 @@ namespace appointza.Services
             }
             return result;
         }
+
+        /// <summary>
+        /// BUG-17: Cross-org search for a hospitality booking reference in stays JSON,
+        /// legacy room booking header, and status events.
+        /// </summary>
+        public async Task<SuperAdminFindBookingByReferenceRes> FindBookingByReference(SuperAdminFindBookingByReferenceReq req)
+        {
+            var reference = (req?.reference ?? "").Trim();
+            var result = new SuperAdminFindBookingByReferenceRes { reference = reference };
+            if (string.IsNullOrWhiteSpace(reference))
+                return result;
+
+            const string sql = @"
+WITH stay_hits AS (
+    SELECT
+        'stay_json'::text AS source,
+        @reference::text AS reference,
+        r.organisation_id,
+        COALESCE(o.name, '') AS organisation_name,
+        COALESCE(r.organisation_location_id, 0) AS organisation_location_id,
+        COALESCE(l.name, '') AS location_name,
+        r.id AS organisation_room_id,
+        COALESCE(r.room_number, '') AS room_number,
+        COALESCE(r.room_name, '') AS room_name,
+        COALESCE(s->'guest'->>'name', r.guest->>'name', '') AS guest_name,
+        COALESCE(s->>'status', r.status, '') AS status,
+        COALESCE(s->>'check_in', '') AS check_in,
+        COALESCE(s->>'check_out', '') AS check_out
+    FROM organisation_rooms r
+    LEFT JOIN Organisation o ON o.id = r.organisation_id
+    LEFT JOIN OrganisationLocation l ON l.id = r.organisation_location_id
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE
+            WHEN jsonb_typeof(COALESCE(r.booking::jsonb->'stays', '[]'::jsonb)) = 'array'
+                THEN r.booking::jsonb->'stays'
+            ELSE '[]'::jsonb
+        END
+    ) s
+    WHERE COALESCE(s->>'booking_id', '') = @reference
+),
+legacy_hits AS (
+    SELECT
+        'legacy_header'::text AS source,
+        @reference::text AS reference,
+        r.organisation_id,
+        COALESCE(o.name, '') AS organisation_name,
+        COALESCE(r.organisation_location_id, 0) AS organisation_location_id,
+        COALESCE(l.name, '') AS location_name,
+        r.id AS organisation_room_id,
+        COALESCE(r.room_number, '') AS room_number,
+        COALESCE(r.room_name, '') AS room_name,
+        COALESCE(r.guest->>'name', '') AS guest_name,
+        COALESCE(r.status, '') AS status,
+        COALESCE(r.booking->>'check_in', '') AS check_in,
+        COALESCE(r.booking->>'check_out', '') AS check_out
+    FROM organisation_rooms r
+    LEFT JOIN Organisation o ON o.id = r.organisation_id
+    LEFT JOIN OrganisationLocation l ON l.id = r.organisation_location_id
+    WHERE COALESCE(r.booking->>'booking_id', '') = @reference
+),
+event_hits AS (
+    SELECT
+        'status_event'::text AS source,
+        @reference::text AS reference,
+        e.organisation_id,
+        COALESCE(o.name, '') AS organisation_name,
+        COALESCE(e.organisation_location_id, 0) AS organisation_location_id,
+        COALESCE(l.name, '') AS location_name,
+        e.organisation_room_id,
+        COALESCE(r.room_number, '') AS room_number,
+        COALESCE(r.room_name, '') AS room_name,
+        ''::text AS guest_name,
+        COALESCE(e.to_status, '') AS status,
+        ''::text AS check_in,
+        ''::text AS check_out
+    FROM organisation_room_status_events e
+    LEFT JOIN Organisation o ON o.id = e.organisation_id
+    LEFT JOIN OrganisationLocation l ON l.id = e.organisation_location_id
+    LEFT JOIN organisation_rooms r ON r.id = e.organisation_room_id
+    WHERE e.booking_id = @reference
+)
+SELECT * FROM stay_hits
+UNION ALL
+SELECT * FROM legacy_hits
+UNION ALL
+SELECT * FROM event_hits
+ORDER BY source, organisation_id, organisation_room_id";
+
+            try
+            {
+                using IDb db = await dbprovider.GetDb();
+                await db.Connect();
+                using DbCommand command = db.GetCommand(sql);
+                db.AddParameter(command, "reference", DbTypes.Types.String).Value = reference;
+                using DbDataReader reader = await db.Execute(command);
+                while (await reader.ReadAsync())
+                {
+                    result.matches.Add(new SuperAdminBookingReferenceMatch
+                    {
+                        source = S(reader, "source"),
+                        reference = S(reader, "reference"),
+                        organisation_id = L(reader, "organisation_id"),
+                        organisation_name = S(reader, "organisation_name"),
+                        organisation_location_id = L(reader, "organisation_location_id"),
+                        location_name = S(reader, "location_name"),
+                        organisation_room_id = L(reader, "organisation_room_id"),
+                        room_number = S(reader, "room_number"),
+                        room_name = S(reader, "room_name"),
+                        guest_name = S(reader, "guest_name"),
+                        status = S(reader, "status"),
+                        check_in = S(reader, "check_in"),
+                        check_out = S(reader, "check_out"),
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "FindBookingByReference failed for {Reference}", reference);
+                throw;
+            }
+
+            return result;
+        }
     }
 }

@@ -12,6 +12,7 @@ namespace appointza.Services
         readonly RequestState requeststate;
         readonly IBookingEmailSender bookingEmailSender;
         readonly BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService;
+        readonly ILogger<GuestHospitalityBookingService> logger;
 
         /// <summary>
         /// Permanent / operational blocks only. Occupied/reserved/etc. are date-window conflicts,
@@ -28,7 +29,8 @@ namespace appointza.Services
             OrganisationHospitalityContentService hospitalityContentService,
             RequestState requeststate,
             IBookingEmailSender bookingEmailSender,
-            BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService)
+            BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService,
+            ILogger<GuestHospitalityBookingService> logger)
         {
             this.dbprovider = dbprovider;
             this.roomService = roomService;
@@ -36,6 +38,7 @@ namespace appointza.Services
             this.requeststate = requeststate;
             this.bookingEmailSender = bookingEmailSender;
             this.bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
+            this.logger = logger;
         }
 
         public async Task<object> Index(GuestHospitalityBookingIndexReq req)
@@ -207,8 +210,14 @@ namespace appointza.Services
                     profile.booking_type,
                     profile.minimum_hours);
 
-                var bookingCode = GenerateBookingCode();
                 var bookingId = Guid.NewGuid().ToString("N");
+                var bookingCode = await BookingReferenceGenerator.ReserveUniqueReferenceTransaction(
+                    db,
+                    bookingId,
+                    req.organisation_id,
+                    req.organisation_location_id,
+                    target.id,
+                    logger);
 
                 var guest = new RoomGuestData
                 {
@@ -969,8 +978,6 @@ namespace appointza.Services
                 && string.Equals(room.room_number.Trim(), target, StringComparison.OrdinalIgnoreCase);
         }
 
-        static string GenerateBookingCode() =>
-            $"BK-{DateTime.UtcNow:yyMMdd}-{Random.Shared.Next(1000, 9999)}";
 
         static void ValidateScope(long organisationId, long locationId)
         {

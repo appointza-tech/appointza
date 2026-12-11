@@ -265,5 +265,23 @@ namespace appointza.Controllers
             if (resolved == null) return NotFound(new { message = "Ticket not found" });
             return Ok(new ActionRes<SupportTicket> { item = resolved });
         }
+
+        /// <summary>BUG-17: cross-org hospitality booking reference lookup.</summary>
+        [HttpPost("FindBookingByReference")]
+        public async Task<ActionResult<ActionRes<SuperAdminFindBookingByReferenceRes>>> FindBookingByReference(
+            ActionReq<SuperAdminFindBookingByReferenceReq> req)
+        {
+            var reference = (req?.item?.reference ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(reference))
+                return BadRequest(new { message = "reference is required" });
+
+            return Ok(new ActionRes<SuperAdminFindBookingByReferenceRes>
+            {
+                item = await superAdminService.FindBookingByReference(new SuperAdminFindBookingByReferenceReq
+                {
+                    reference = reference,
+                }),
+            });
+        }
     }
 }

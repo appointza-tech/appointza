@@ -509,7 +509,7 @@ export default function RoomBookingPage() {
         guest_service_ids: [],
       });
 
-      if (!result) throw new Error("Booking failed.");
+      if (!result?.booking_code) throw new Error("Booking failed.");
 
       const roomLabel =
         formatRoomLabel(selectedRoom) ||
