@@ -1,24 +1,20 @@
-import { useLocation } from "react-router-dom";
-import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { Seo } from "@/components/Seo";
 
 const NotFound = () => {
   const location = useLocation();
 
-  useEffect(() => {
-    console.error(
-      "404 Error: User attempted to access non-existent route:",
-      location.pathname
-    );
-  }, [location.pathname]);
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100">
-      <div className="text-center">
-        <h1 className="text-4xl font-bold mb-4">404</h1>
-        <p className="text-xl text-gray-600 mb-4">Oops! Page not found</p>
-        <a href="/" className="text-blue-500 hover:text-blue-700 underline">
-          Return to Home
-        </a>
+    <div className="flex min-h-screen items-center justify-center bg-[#f5f7f9]">
+      <Seo title="Page not found" description="This page does not exist." noindex />
+      <div className="px-4 text-center">
+        <h1 className="mb-2 text-2xl font-semibold text-[#1a1a1a]">Page not found</h1>
+        <p className="mb-4 text-sm text-[#5b6572]">
+          <span className="font-mono text-[#9aa3af]">{location.pathname}</span> is not a valid Appointza page.
+        </p>
+        <Link to="/" className="text-sm font-medium text-[#2a5af5] hover:underline">
+          Back to home
+        </Link>
       </div>
     </div>
   );

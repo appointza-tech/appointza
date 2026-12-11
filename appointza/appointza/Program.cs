@@ -1,5 +1,7 @@
+using System.IO.Compression;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using appointza;
@@ -103,7 +105,20 @@ builder.Services.AddStackExchangeRedisCache(options =>
     options.InstanceName = appSettings.redis?.instance_name ?? "appointza";
 });
 
-builder.Services.AddResponseCompression();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(new[]
+    {
+        "application/javascript",
+        "text/css",
+        "image/svg+xml",
+    });
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 builder.Services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
 builder.Services.AddSingleton<AppState>();
 builder.Services.AddScoped<RequestState>();
@@ -178,17 +193,50 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+// BUG-64: compress before static files so JS/CSS responses can be gzip'd.
+app.UseResponseCompression();
+
 app.UseDefaultFiles(new DefaultFilesOptions
 {
     FileProvider = wwwrootProvider,
     RequestPath = ""
 });
 
+static void ApplyStaticCacheHeaders(Microsoft.AspNetCore.StaticFiles.StaticFileResponseContext ctx)
+{
+    var path = ctx.Context.Request.Path.Value ?? "";
+    // Hashed Vite assets under /assets/ — long-lived immutable cache (BUG-64).
+    if (path.Contains("/assets/", StringComparison.OrdinalIgnoreCase)
+        || System.Text.RegularExpressions.Regex.IsMatch(
+            path,
+            @"\.(?:js|css|woff2?|ttf|otf|png|jpe?g|gif|webp|svg|ico)$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+    {
+        // Fingerprinted filenames can be cached aggressively; HTML stays short-lived below.
+        if (!path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+            && !path.EndsWith(".htm", StringComparison.OrdinalIgnoreCase)
+            && !path.EndsWith("config.js", StringComparison.OrdinalIgnoreCase)
+            && !path.EndsWith("appointza-urls.json", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers.CacheControl = "public,max-age=31536000,immutable";
+            return;
+        }
+    }
+
+    if (path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+        || path.EndsWith("index.html", StringComparison.OrdinalIgnoreCase)
+        || path.EndsWith("config.js", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Context.Response.Headers.CacheControl = "no-cache";
+    }
+}
+
 // Shared wwwroot (config.js, legacy root assets, SPA folders under wwwroot/{segment}/)
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = wwwrootProvider,
-    RequestPath = ""
+    RequestPath = "",
+    OnPrepareResponse = ApplyStaticCacheHeaders,
 });
 
 // Product UIs: /appointza, /campusza, /webzys
@@ -211,15 +259,17 @@ foreach (var spaSegment in new[] { "appointza", "campusza", "webzys" })
     app.UseStaticFiles(new StaticFileOptions
     {
         FileProvider = spaProvider,
-        RequestPath = $"/{spaSegment}"
+        RequestPath = $"/{spaSegment}",
+        OnPrepareResponse = ApplyStaticCacheHeaders,
     });
     Console.WriteLine($"✅ SPA static files: /{spaSegment} → {spaPhysicalPath}");
 }
 
 Console.WriteLine($"✅ wwwroot: {wwwrootPath}");
 
+app.UseMarketingHtml(wwwrootPath, wwwrootProvider);
+
 // COMMON MIDDLEWARE
-app.UseResponseCompression();
 app.UseRouting();
 app.UseCors("app");
 
