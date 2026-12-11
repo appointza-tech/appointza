@@ -349,6 +349,8 @@ namespace appointza.Models.Hospitality
         public long id { get; set; }
         public long organisation_id { get; set; }
         public long organisation_location_id { get; set; }
+        public int skip { get; set; }
+        public int take { get; set; }
     }
 
     public class OrganisationRoomDeleteReq

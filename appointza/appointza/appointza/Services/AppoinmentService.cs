@@ -31,8 +31,9 @@ namespace appointza.Services
         OrganisationLoyaltyService organisationLoyaltyService;
         WhatsAppAutomationPublisher whatsAppAutomationPublisher;
         IBookingEmailSender bookingEmailSender;
+        BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService;
 
-        public AppoinmentService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ReferenceValueService referenceValueService, ReferenceTypeService referenceTypeService, /* PaymentService paymentService, */ TimelineService timelineService, WhatsAppMsg.Services.WhatsAppService whatsAppService, UsersService usersService, OrganisationService organisationService, OrganisationLocationService organisationLocationService, Sms.Services.SmsService smsService, CreditWalletService creditWalletService, OrganisationLoyaltyService organisationLoyaltyService, WhatsAppAutomationPublisher whatsAppAutomationPublisher, IBookingEmailSender bookingEmailSender)
+        public AppoinmentService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ReferenceValueService referenceValueService, ReferenceTypeService referenceTypeService, /* PaymentService paymentService, */ TimelineService timelineService, WhatsAppMsg.Services.WhatsAppService whatsAppService, UsersService usersService, OrganisationService organisationService, OrganisationLocationService organisationLocationService, Sms.Services.SmsService smsService, CreditWalletService creditWalletService, OrganisationLoyaltyService organisationLoyaltyService, WhatsAppAutomationPublisher whatsAppAutomationPublisher, IBookingEmailSender bookingEmailSender, BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -51,6 +52,7 @@ namespace appointza.Services
             this.organisationLoyaltyService = organisationLoyaltyService;
             this.bookingEmailSender = bookingEmailSender;
             this.whatsAppAutomationPublisher = whatsAppAutomationPublisher;
+            this.bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
         }
 
         /// <summary>
@@ -236,6 +238,20 @@ namespace appointza.Services
                     await RollbackInsertedAppointmentTransaction(db, appoinment.id);
                     throw;
                 }
+            }
+
+            if (appoinment.organizationid > 0 && !appoinment.isfactory && appoinment.id > 0 && appoinment.userid > 0)
+            {
+                var crmCustomer = (await usersService.SelectTransaction(db, new UsersSelectReq { id = appoinment.userid }))
+                    .FirstOrDefault();
+                await bookingCrmEnquiryLinkService.LinkAfterBookingTransaction(
+                    db,
+                    appoinment.organizationid,
+                    appoinment.userid,
+                    crmCustomer?.name,
+                    crmCustomer?.mobile,
+                    crmCustomer?.email,
+                    BookingCrmEnquiryLinkService.LeadSourceBooking);
             }
 
             // Send WhatsApp notification to organization user when appointment is booked
@@ -1629,7 +1645,71 @@ namespace appointza.Services
                 await AppendRoomCustomersTransaction(db, req, result);
             }
 
+            if (req.include_list_stats && result.Count > 0)
+            {
+                await EnrichClientListStatsTransaction(db, req, result);
+            }
+
             return result;
+        }
+
+        async Task EnrichClientListStatsTransaction(IDb db, ClientsSelectReq req, List<ClientInfoRes> clients)
+        {
+            var userIds = clients.Where(c => c.userid > 0).Select(c => c.userid).Distinct().ToList();
+            if (userIds.Count == 0)
+                return;
+
+            var userIdParams = string.Join(",", userIds.Select((_, i) => $"@uid{i}"));
+            var apptWhere = $"a.isactive = TRUE AND a.userid IN ({userIdParams})";
+            if (req.organisationid > 0)
+                apptWhere += " AND a.organisationid = @organisationid";
+            if (req.organisationlocationid > 0)
+                apptWhere += " AND a.organisationlocationid = @organisationlocationid";
+
+            var statsQuery = $@"
+                SELECT
+                    a.userid,
+                    COUNT(*)::int AS total_appointments,
+                    MAX(a.appoinmentdate) AS last_visit
+                FROM Appoinment a
+                WHERE {apptWhere}
+                GROUP BY a.userid";
+
+            var command = db.GetCommand(statsQuery);
+            for (var i = 0; i < userIds.Count; i++)
+                db.AddParameter(command, $"uid{i}", DbTypes.Types.Long).Value = userIds[i];
+            if (req.organisationid > 0)
+                db.AddParameter(command, "organisationid", DbTypes.Types.Long).Value = req.organisationid;
+            if (req.organisationlocationid > 0)
+                db.AddParameter(command, "organisationlocationid", DbTypes.Types.Long).Value = req.organisationlocationid;
+
+            var statsByUser = new Dictionary<long, (int total, DateTime? lastVisit)>();
+            using (var reader = await db.Execute(command))
+            {
+                while (await reader.ReadAsync())
+                {
+                    var uid = reader["userid"] == DBNull.Value ? 0L : Convert.ToInt64(reader["userid"]);
+                    if (uid <= 0) continue;
+                    var total = reader["total_appointments"] == DBNull.Value
+                        ? 0
+                        : Convert.ToInt32(reader["total_appointments"]);
+                    DateTime? last = reader["last_visit"] == DBNull.Value
+                        ? null
+                        : Convert.ToDateTime(reader["last_visit"]);
+                    statsByUser[uid] = (total, last);
+                }
+            }
+
+            foreach (var client in clients)
+            {
+                if (client.userid <= 0)
+                    continue;
+                if (!statsByUser.TryGetValue(client.userid, out var stats))
+                    continue;
+                client.total_appointments = stats.total;
+                if (stats.lastVisit.HasValue)
+                    client.last_visit = stats.lastVisit.Value.ToString("yyyy-MM-dd");
+            }
         }
 
         static List<ClientInfoRes> DedupeClientsByUserOrPhone(List<ClientInfoRes> clients)
@@ -1681,6 +1761,8 @@ namespace appointza.Services
                 if (string.IsNullOrWhiteSpace(target.room_number)) target.room_number = source.room_number;
                 if (string.IsNullOrWhiteSpace(target.booking_reference)) target.booking_reference = source.booking_reference;
                 if (string.IsNullOrWhiteSpace(target.guest_email)) target.guest_email = source.guest_email;
+                if (string.IsNullOrWhiteSpace(target.latest_stay_status))
+                    target.latest_stay_status = source.latest_stay_status;
             }
         }
 
@@ -1711,7 +1793,8 @@ namespace appointza.Services
                     src.guest_email,
                     src.booking_reference,
                     src.check_in,
-                    src.city
+                    src.city,
+                    src.room_status
                 FROM (
                     SELECT
                         r.id AS room_id,
@@ -1722,7 +1805,8 @@ namespace appointza.Services
                         COALESCE(r.guest->>'email', '') AS guest_email,
                         COALESCE(r.booking->>'booking_id', '') AS booking_reference,
                         COALESCE(r.booking->>'check_in', '') AS check_in,
-                        COALESCE(ol.city, '') AS city
+                        COALESCE(ol.city, '') AS city,
+                        COALESCE(r.status, '') AS room_status
                     FROM organisation_rooms r
                     LEFT JOIN organisationlocation ol ON ol.id = r.organisation_location_id
                     WHERE {scopeFilters}
@@ -1744,7 +1828,8 @@ namespace appointza.Services
                         COALESCE(stay->'guest'->>'email', '') AS guest_email,
                         COALESCE(stay->>'booking_id', '') AS booking_reference,
                         COALESCE(stay->>'check_in', '') AS check_in,
-                        COALESCE(ol.city, '') AS city
+                        COALESCE(ol.city, '') AS city,
+                        COALESCE(NULLIF(stay->>'status', ''), r.status, '') AS room_status
                     FROM organisation_rooms r
                     LEFT JOIN organisationlocation ol ON ol.id = r.organisation_location_id
                     CROSS JOIN LATERAL jsonb_array_elements(
@@ -1764,6 +1849,10 @@ namespace appointza.Services
                 WHERE 1=1 {searchFilter}
                 ORDER BY src.check_in DESC, src.room_id DESC";
 
+            int roomTake = req.take > 0 ? Math.Min(req.take * 2, 400) : 0;
+            if (roomTake > 0)
+                query += " LIMIT @room_take";
+
             var command = db.GetCommand(query);
             if (req.organisationlocationid > 0)
                 db.AddParameter(command, "organisationlocationid", DbTypes.Types.Long).Value = req.organisationlocationid;
@@ -1771,6 +1860,8 @@ namespace appointza.Services
                 db.AddParameter(command, "organisationid", DbTypes.Types.Long).Value = req.organisationid;
             if (!string.IsNullOrWhiteSpace(req.mobilenumber))
                 db.AddParameter(command, "mobilenumber", DbTypes.Types.String).Value = $"%{req.mobilenumber}%";
+            if (roomTake > 0)
+                db.AddParameter(command, "room_take", DbTypes.Types.Integer).Value = roomTake;
 
             var roomClients = new List<ClientInfoRes>();
             using (DbDataReader reader = await db.Execute(command))
@@ -1798,6 +1889,7 @@ namespace appointza.Services
                         room_number = reader["room_number"]?.ToString() ?? "",
                         booking_reference = reader["booking_reference"]?.ToString() ?? "",
                         guest_email = reader["guest_email"]?.ToString() ?? "",
+                        latest_stay_status = reader["room_status"]?.ToString() ?? "",
                     });
                 }
             }

@@ -51,7 +51,23 @@ namespace appointza.Services
             temp.state = ReadString(reader, "state");
             temp.lead_type = ReadString(reader, "lead_type");
             temp.tags = ReadString(reader, "tags");
+            if (EnquiryReaderHasColumn(reader, "user_id") && reader["user_id"] != DBNull.Value)
+            {
+                temp.user_id = Convert.ToInt64(reader["user_id"]);
+            }
             return temp;
+        }
+
+        private static bool EnquiryReaderHasColumn(DbDataReader reader, string name)
+        {
+            for (var i = 0; i < reader.FieldCount; i++)
+            {
+                if (string.Equals(reader.GetName(i), name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public async Task<List<Enquiry>> Select(EnquirySelectReq req)
@@ -68,7 +84,17 @@ namespace appointza.Services
         public async Task<List<Enquiry>> SelectTransaction(IDb db, EnquirySelectReq req)
         {
             List<Enquiry> result = new List<Enquiry>();
-            string query = @"
+            var includeUserId = await EnquirySchemaFlags.HasUserIdColumnAsync(db);
+            string query = includeUserId
+                ? @"
+                SELECT 
+                    id, name, email, mobile, message, organisation_id, created_by, notes, 
+                    status, source, is_active, ip_address, created_at, updated_at,
+                    business_name, owner_name, category, website, google_maps_link,
+                    address, pin_code, area, city, state, lead_type, tags, user_id
+                FROM enquiries
+            "
+                : @"
                 SELECT 
                     id, name, email, mobile, message, organisation_id, created_by, notes, 
                     status, source, is_active, ip_address, created_at, updated_at,

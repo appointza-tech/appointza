@@ -227,6 +227,8 @@ public string notes { get; set; }
         /// <summary>0 = return all rows (legacy). When take &gt; 0, apply OFFSET skip LIMIT take.</summary>
         public int skip { get; set; }
         public int take { get; set; }
+        /// <summary>Batch appointment totals/last visit for list rows (BUG-67).</summary>
+        public bool include_list_stats { get; set; }
     }
 
     public class ClientInfoRes
@@ -240,6 +242,10 @@ public string notes { get; set; }
         public string room_number { get; set; } = "";
         public string booking_reference { get; set; } = "";
         public string guest_email { get; set; } = "";
+        public int total_appointments { get; set; }
+        public string last_visit { get; set; } = "";
+        public decimal total_spent { get; set; }
+        public string latest_stay_status { get; set; } = "";
     }
 
 

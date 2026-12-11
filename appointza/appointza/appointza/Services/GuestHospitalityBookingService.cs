@@ -11,6 +11,7 @@ namespace appointza.Services
         readonly OrganisationHospitalityContentService hospitalityContentService;
         readonly RequestState requeststate;
         readonly IBookingEmailSender bookingEmailSender;
+        readonly BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService;
 
         /// <summary>
         /// Permanent / operational blocks only. Occupied/reserved/etc. are date-window conflicts,
@@ -26,13 +27,15 @@ namespace appointza.Services
             OrganisationRoomService roomService,
             OrganisationHospitalityContentService hospitalityContentService,
             RequestState requeststate,
-            IBookingEmailSender bookingEmailSender)
+            IBookingEmailSender bookingEmailSender,
+            BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService)
         {
             this.dbprovider = dbprovider;
             this.roomService = roomService;
             this.hospitalityContentService = hospitalityContentService;
             this.requeststate = requeststate;
             this.bookingEmailSender = bookingEmailSender;
+            this.bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
         }
 
         public async Task<object> Index(GuestHospitalityBookingIndexReq req)
@@ -291,6 +294,15 @@ namespace appointza.Services
                         orgName = orgReader["name"]?.ToString() ?? "";
                 }
                 catch { /* best-effort */ }
+
+                await bookingCrmEnquiryLinkService.LinkAfterBookingTransaction(
+                    db,
+                    req.organisation_id,
+                    resolvedUserId,
+                    guest.name,
+                    guest.phone,
+                    guest.email,
+                    BookingCrmEnquiryLinkService.LeadSourceBooking);
 
                 await db.CommitTransaction();
 

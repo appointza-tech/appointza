@@ -132,6 +132,7 @@ namespace appointza
             services.AddScoped<ApplicationSettingsService>();
             services.AddScoped<WebsiteService>();
             services.AddScoped<EnquiryService>();
+            services.AddScoped<BookingCrmEnquiryLinkService>();
             services.AddScoped<IntegrationTokenService>();
             services.AddScoped<SubscriptionPlanService>();
             services.AddScoped<CreditWalletService>();

@@ -30,6 +30,15 @@ namespace appointza.Models
         public string state { get; set; }
         public string lead_type { get; set; }
         public string tags { get; set; }
+
+        /// <summary>Booked customer (users.id) when <c>enquiries.user_id</c> column exists.</summary>
+        public long user_id { get; set; }
+
+        /// <summary>Populated on org lead list reads — appointment count for linked customer.</summary>
+        public int? customer_appointment_count { get; set; }
+
+        /// <summary>Populated on org lead list reads — last appointment date for linked customer.</summary>
+        public DateTime? customer_last_booking_at { get; set; }
     }
 
     public class EnquirySelectReq
