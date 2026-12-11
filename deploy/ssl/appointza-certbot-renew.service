@@ -1,0 +1,9 @@
+[Unit]
+Description=Appointza Let's Encrypt certificate renewal (certbot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/appointza/deploy/ssl/renew-certificates.sh
+Nice=10

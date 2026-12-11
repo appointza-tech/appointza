@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Appointza TLS certificate expiry check
+
+[Timer]
+OnCalendar=*-*-* 06:15:00
+RandomizedDelaySec=900
+Persistent=true
+Unit=appointza-cert-expiry-check.service
+
+[Install]
+WantedBy=timers.target

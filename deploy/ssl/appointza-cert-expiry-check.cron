@@ -1,0 +1,4 @@
+# Optional daily expiry check (exit codes logged by cron mail / journal).
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+15 6 * * * root /opt/appointza/deploy/ssl/check-cert-expiry.sh >>/var/log/appointza-cert-expiry.log 2>&1

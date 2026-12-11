@@ -1,0 +1,6 @@
+# BUG-19: cron alternative to the systemd timer (twice daily).
+# Install: sudo cp deploy/ssl/appointza-certbot-renew.cron /etc/cron.d/appointza-certbot-renew
+#          sudo chmod 644 /etc/cron.d/appointza-certbot-renew
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+0 0,12 * * * root /opt/appointza/deploy/ssl/renew-certificates.sh

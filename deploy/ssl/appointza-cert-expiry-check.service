@@ -1,0 +1,8 @@
+[Unit]
+Description=Appointza TLS certificate expiry check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/appointza/deploy/ssl/check-cert-expiry.sh
