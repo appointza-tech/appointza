@@ -43,7 +43,7 @@ export interface EmailMessageDto {
   body_text: string;
   received_at?: string | null;
   created_at: string;
-  /** Derived: outbound logged after send → "sent". Retry/outbox not implemented. */
+  /** Derived: outbound logged after send → "sent". */
   status?: string;
 }
 

@@ -52,7 +52,7 @@ namespace appointza.Controllers
                 logger.LogError(ex, "OrganisationOnboarding GetStatus failed");
                 return StatusCode(500, new ActionRes<OrganisationOnboardingState>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
         }
@@ -82,7 +82,7 @@ namespace appointza.Controllers
                 logger.LogError(ex, "OrganisationOnboarding Save failed");
                 return StatusCode(500, new ActionRes<OrganisationOnboardingState>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
         }
@@ -118,7 +118,7 @@ namespace appointza.Controllers
                 logger.LogError(ex, "OrganisationOnboarding MarkOffering failed");
                 return StatusCode(500, new ActionRes<OrganisationOnboardingState>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
         }
@@ -149,7 +149,7 @@ namespace appointza.Controllers
                 logger.LogError(ex, "OrganisationOnboarding Complete failed");
                 return StatusCode(500, new ActionRes<OrganisationOnboardingState>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
         }

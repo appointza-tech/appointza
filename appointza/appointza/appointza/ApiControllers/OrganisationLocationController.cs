@@ -204,7 +204,9 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error saving OrganisationLocation");
-                return BadRequest(new { error = $"Error saving location: {ex.Message}" });
+                return BadRequest(ApiErrorResponse.Client(
+                    ApiErrorResponse.MessageOrSafe(ex, "Error saving location."),
+                    HttpContext));
             }
         }
         [HttpPost("Delete")]

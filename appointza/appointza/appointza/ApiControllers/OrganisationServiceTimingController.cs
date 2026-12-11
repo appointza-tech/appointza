@@ -1,5 +1,6 @@
 using appointza.Models;
 using appointza.Services;
+using appointza.Utils;
 using Microsoft.AspNetCore.Mvc;
 
 namespace appointza.Controllers
@@ -153,7 +154,10 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error booking appointment");
-                return BadRequest(new ActionRes<string> { item = $"Error booking appointment: {ex.Message}" });
+                return BadRequest(new ActionRes<string>
+                {
+                    item = ApiErrorResponse.MessageOrSafe(ex, "Error booking appointment."),
+                });
             }
         }
 

@@ -46,7 +46,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -60,7 +60,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -76,7 +76,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -91,7 +91,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -109,7 +109,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 

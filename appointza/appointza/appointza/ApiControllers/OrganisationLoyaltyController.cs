@@ -2,6 +2,7 @@ using appointza.Models;
 using appointza.Models.Loyalty;
 using appointza.Services;
 using Microsoft.AspNetCore.Mvc;
+using appointza.Utils;
 
 namespace appointza.Controllers
 {
@@ -34,7 +35,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "GetDashboard failed");
-                return BadRequest(new ActionRes<LoyaltyDashboard> { error = ex.Message });
+                return BadRequest(new ActionRes<LoyaltyDashboard> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -60,7 +61,7 @@ namespace appointza.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new ActionRes<OrganisationLoyaltySettings> { error = ex.Message });
+                return BadRequest(new ActionRes<OrganisationLoyaltySettings> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -85,7 +86,7 @@ namespace appointza.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new ActionRes<LoyaltyScheme> { error = ex.Message });
+                return BadRequest(new ActionRes<LoyaltyScheme> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -110,7 +111,7 @@ namespace appointza.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new ActionRes<LoyaltyRule> { error = ex.Message });
+                return BadRequest(new ActionRes<LoyaltyRule> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -144,7 +145,7 @@ namespace appointza.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new ActionRes<LoyaltyTier> { error = ex.Message });
+                return BadRequest(new ActionRes<LoyaltyTier> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -196,7 +197,7 @@ namespace appointza.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new ActionRes<LoyaltyEvaluationResult> { error = ex.Message });
+                return BadRequest(new ActionRes<LoyaltyEvaluationResult> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -213,7 +214,7 @@ namespace appointza.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new ActionRes<object> { error = ex.Message });
+                return BadRequest(new ActionRes<object> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
     }

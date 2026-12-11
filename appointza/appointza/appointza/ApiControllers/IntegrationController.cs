@@ -49,7 +49,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "GenerateToken failed");
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -67,11 +67,11 @@ namespace appointza.Controllers
             }
             catch (UnauthorizedAccessException ex)
             {
-                return Unauthorized(new { message = ex.Message });
+                return Unauthorized(ApiErrorResponse.Client(ApiErrorResponse.MessageOrSafe(ex, "Unauthorized."), HttpContext));
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -94,11 +94,11 @@ namespace appointza.Controllers
             }
             catch (UnauthorizedAccessException ex)
             {
-                return Unauthorized(new { message = ex.Message });
+                return Unauthorized(ApiErrorResponse.Client(ApiErrorResponse.MessageOrSafe(ex, "Unauthorized."), HttpContext));
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -116,11 +116,11 @@ namespace appointza.Controllers
             }
             catch (UnauthorizedAccessException ex)
             {
-                return Unauthorized(new { message = ex.Message });
+                return Unauthorized(ApiErrorResponse.Client(ApiErrorResponse.MessageOrSafe(ex, "Unauthorized."), HttpContext));
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 

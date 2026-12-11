@@ -1,6 +1,7 @@
 using appointza.Models;
 using appointza.Services;
 using Microsoft.AspNetCore.Mvc;
+using appointza.Utils;
 
 namespace appointza.Controllers
 {
@@ -61,7 +62,7 @@ namespace appointza.Controllers
             {
                 logger.LogError(ex, "Error updating event {EventId}", req.item.id);
                 // Return BadRequest with error message in response body
-                return BadRequest(new { error = ex.Message, message = ex.Message });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
 
             return Ok(result);
@@ -87,7 +88,7 @@ namespace appointza.Controllers
             {
                 logger.LogError(ex, "Error saving event {EventId}", req.item.id);
                 // Return BadRequest with error message in response body
-                return BadRequest(new { error = ex.Message, message = ex.Message });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
 
             return Ok(result);
@@ -106,7 +107,7 @@ namespace appointza.Controllers
             {
                 logger.LogError(ex, "Error deleting event {EventId}", req.item.id);
                 // Return BadRequest with error message in response body
-                return BadRequest(new { error = ex.Message, message = ex.Message });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
 
             return Ok(result);

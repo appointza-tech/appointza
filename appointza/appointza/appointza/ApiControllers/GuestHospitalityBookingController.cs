@@ -4,6 +4,7 @@ using appointza.Services;
 using appointza.Authentication.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using appointza.Utils;
 
 namespace appointza.Controllers
 {
@@ -51,12 +52,12 @@ namespace appointza.Controllers
             }
             catch (ArgumentException ex)
             {
-                return BadRequest(new ActionRes<object> { error = ex.Message });
+                return BadRequest(new ActionRes<object> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "GuestHospitalityBooking Index failed");
-                return BadRequest(new ActionRes<object> { error = ex.Message });
+                return BadRequest(new ActionRes<object> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -95,12 +96,12 @@ namespace appointza.Controllers
             }
             catch (ArgumentException ex)
             {
-                return BadRequest(new ActionRes<HospitalityBookingQuote> { error = ex.Message });
+                return BadRequest(new ActionRes<HospitalityBookingQuote> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "GuestHospitalityBooking Quote failed");
-                return BadRequest(new ActionRes<HospitalityBookingQuote> { error = ex.Message });
+                return BadRequest(new ActionRes<HospitalityBookingQuote> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -119,12 +120,12 @@ namespace appointza.Controllers
             }
             catch (ArgumentException ex)
             {
-                return BadRequest(new ActionRes<GuestHospitalityBookingResult> { error = ex.Message });
+                return BadRequest(new ActionRes<GuestHospitalityBookingResult> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "GuestHospitalityBooking Create failed");
-                return BadRequest(new ActionRes<GuestHospitalityBookingResult> { error = ex.Message });
+                return BadRequest(new ActionRes<GuestHospitalityBookingResult> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -139,12 +140,12 @@ namespace appointza.Controllers
             }
             catch (UnauthorizedAccessException ex)
             {
-                return Unauthorized(new ActionRes<List<GuestHospitalityBookingMineItem>> { error = ex.Message });
+                return Unauthorized(new ActionRes<List<GuestHospitalityBookingMineItem>> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "GuestHospitalityBooking MyBookings failed");
-                return BadRequest(new ActionRes<List<GuestHospitalityBookingMineItem>> { error = ex.Message });
+                return BadRequest(new ActionRes<List<GuestHospitalityBookingMineItem>> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -162,12 +163,12 @@ namespace appointza.Controllers
             }
             catch (UnauthorizedAccessException ex)
             {
-                return Unauthorized(new ActionRes<bool> { error = ex.Message });
+                return Unauthorized(new ActionRes<bool> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "GuestHospitalityBooking Cancel failed");
-                return BadRequest(new ActionRes<bool> { error = ex.Message });
+                return BadRequest(new ActionRes<bool> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -185,12 +186,12 @@ namespace appointza.Controllers
             }
             catch (UnauthorizedAccessException ex)
             {
-                return Unauthorized(new ActionRes<bool> { error = ex.Message });
+                return Unauthorized(new ActionRes<bool> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "GuestHospitalityBooking RequestModify failed");
-                return BadRequest(new ActionRes<bool> { error = ex.Message });
+                return BadRequest(new ActionRes<bool> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 

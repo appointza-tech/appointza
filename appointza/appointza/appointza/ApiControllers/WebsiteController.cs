@@ -52,7 +52,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error selecting websites");
-                return BadRequest(new { error = ex.Message, message = "Error fetching websites" });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = "Error fetching websites" });
             }
 
             return Ok(result);
@@ -76,7 +76,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error inserting website");
-                return BadRequest(new { error = ex.Message, message = "Error creating website" });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = "Error creating website" });
             }
 
             return Ok(result);
@@ -101,7 +101,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error updating website");
-                return BadRequest(new { error = ex.Message, message = "Error updating website" });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = "Error updating website" });
             }
 
             return Ok(result);
@@ -133,7 +133,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error saving website");
-                return BadRequest(new { error = ex.Message, message = "Error saving website" });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = "Error saving website" });
             }
 
             return Ok(result);
@@ -157,7 +157,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error deleting website");
-                return BadRequest(new { error = ex.Message, message = "Error deleting website" });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = "Error deleting website" });
             }
 
             return Ok(result);
@@ -203,7 +203,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error marking export payment as successful");
-                return BadRequest(new { error = ex.Message, message = "Error updating payment status" });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = "Error updating payment status" });
             }
 
             return Ok(result);
@@ -289,7 +289,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error saving exported HTML to ReferenceValue");
-                return BadRequest(new { error = ex.Message, message = "Error saving exported HTML" });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = "Error saving exported HTML" });
             }
 
             return Ok(result);

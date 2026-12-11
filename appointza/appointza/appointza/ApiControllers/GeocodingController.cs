@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using appointza.Services;
+using appointza.Utils;
 
 namespace appointza.ApiControllers
 {
@@ -91,7 +92,7 @@ namespace appointza.ApiControllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error in test geocoding API");
-                return StatusCode(500, new { error = ex.Message });
+                return StatusCode(500, ApiErrorResponse.Client(ApiErrorResponse.MessageOrSafe(ex, "Request failed."), HttpContext));
             }
         }
     }

@@ -2,6 +2,7 @@ using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
 using Microsoft.AspNetCore.Mvc;
+using appointza.Utils;
 
 namespace appointza.ApiControllers
 {
@@ -39,7 +40,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -58,11 +59,11 @@ namespace appointza.ApiControllers
             }
             catch (UnauthorizedAccessException ex)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = ex.Message });
+                return StatusCode(StatusCodes.Status403Forbidden, ApiErrorResponse.FromCaught(ex, "Access denied.", HttpContext));
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -81,11 +82,11 @@ namespace appointza.ApiControllers
             }
             catch (UnauthorizedAccessException ex)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = ex.Message });
+                return StatusCode(StatusCodes.Status403Forbidden, ApiErrorResponse.FromCaught(ex, "Access denied.", HttpContext));
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -159,11 +160,11 @@ namespace appointza.ApiControllers
             }
             catch (UnauthorizedAccessException ex)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = ex.Message });
+                return StatusCode(StatusCodes.Status403Forbidden, ApiErrorResponse.FromCaught(ex, "Access denied.", HttpContext));
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
     }

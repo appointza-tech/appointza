@@ -1,6 +1,7 @@
 using appointza.Models;
 using appointza.Services;
 using Microsoft.AspNetCore.Mvc;
+using appointza.Utils;
 
 namespace appointza.Controllers
 {
@@ -93,7 +94,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<List<BookedAppoinmentRes>> 
                 { 
                     item = new List<BookedAppoinmentRes>(),
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }

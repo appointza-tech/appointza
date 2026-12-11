@@ -49,11 +49,11 @@ namespace appointza.Controllers
             }
             catch (UnauthorizedAccessException ex)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+                return StatusCode(StatusCodes.Status403Forbidden, ApiErrorResponse.Client(ApiErrorResponse.MessageOrSafe(ex, "Access denied."), HttpContext));
             }
             catch (ArgumentException ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
             catch (Exception ex)
             {

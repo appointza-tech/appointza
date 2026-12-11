@@ -2,6 +2,7 @@ using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
 using Microsoft.AspNetCore.Mvc;
+using appointza.Utils;
 
 namespace appointza.ApiControllers
 {
@@ -39,7 +40,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -54,7 +55,21 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
+            }
+        }
+
+        [HttpPost("ensure-presets")]
+        public async Task<ActionResult<ActionRes<WhatsAppAutomationEnsurePresetsResult>>> EnsurePresets()
+        {
+            try
+            {
+                var item = await _service.EnsureOrgPresets();
+                return Ok(new ActionRes<WhatsAppAutomationEnsurePresetsResult> { item = item });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -69,7 +84,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -87,7 +102,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -103,7 +118,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -119,7 +134,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -149,7 +164,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -164,7 +179,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -194,7 +209,7 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
     }

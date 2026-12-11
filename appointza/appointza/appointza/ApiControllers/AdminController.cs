@@ -3,6 +3,7 @@ using appointza.Models;
 using appointza.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using appointza.Utils;
 
 namespace appointza.Controllers
 {
@@ -39,7 +40,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Admin login failed");
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 
@@ -55,7 +56,7 @@ namespace appointza.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
             }
         }
 

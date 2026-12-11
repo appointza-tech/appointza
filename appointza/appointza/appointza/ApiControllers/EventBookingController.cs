@@ -2,6 +2,7 @@ using appointza.Models;
 using appointza.Services;
 using Microsoft.AspNetCore.Mvc;
 using System.Linq;
+using appointza.Utils;
 
 namespace appointza.Controllers
 {
@@ -66,7 +67,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error in EventBooking Select endpoint: {Message}", ex.Message);
-                return BadRequest(new { error = ex.Message, message = "Error fetching event bookings" });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = "Error fetching event bookings" });
             }
 
             return Ok(result);
@@ -94,7 +95,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error updating event booking {BookingId}", req.item.id);
-                return BadRequest(new { error = ex.Message, message = ex.Message });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
 
             return Ok(result);

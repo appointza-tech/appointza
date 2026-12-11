@@ -93,12 +93,22 @@ export class EmailCampaignService {
     return resp.item ?? [];
   }
 
-  /** Email log: recent outbound messages (to, subject, status, created_at). Retry not implemented. */
+  /** Email log: recent outbound messages (to, subject, status, created_at). */
   async listOutbound(limit = 50): Promise<EmailMessageDto[]> {
     const resp = await this.http.get<ActionRes<EmailMessageDto[]>>(
       `${this.baseurl}/outbound?limit=${limit}`,
     );
     return resp.item ?? [];
+  }
+
+  /** Re-send a logged outbound message; records a new attempt in the log. */
+  async retryOutbound(id: number): Promise<EmailSendResult> {
+    const resp = await this.http.post<ActionRes<EmailSendResult>>(
+      `${this.baseurl}/outbound/${id}/retry`,
+      {},
+    );
+    if (!resp.item) throw new Error("Retry failed.");
+    return resp.item;
   }
 
   async getConnectionStatus(): Promise<EmailConnectionStatusDto> {

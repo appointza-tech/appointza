@@ -372,8 +372,8 @@ namespace appointza.Services
         }
 
         /// <summary>
-        /// Recent outbound rows for the org email log (CRM). Status is derived as "sent"
-        /// because outbound rows are written only after a successful send.
+        /// Recent outbound rows for the org email log (CRM). Status is "sent" for logged
+        /// successful sends (rows are written after send). Retry creates a new outbound row.
         /// </summary>
         public async Task<List<EmailMessageDto>> ListOutboundMessages(int limit = 50, long organisationId = 0)
         {
@@ -403,6 +403,92 @@ namespace appointza.Services
                 list.Add(item);
             }
             return list;
+        }
+
+        /// <summary>
+        /// Re-sends an outbound email_messages row for the current org and logs a new attempt.
+        /// </summary>
+        public async Task<EmailSendResult> RetryOutboundAsync(long messageId, long organisationId = 0)
+        {
+            long orgId = organisationId > 0 ? organisationId : RequireOrg();
+            if (messageId <= 0)
+                throw new ArgumentException("Email log id is required.");
+
+            using var db = await _dbProvider.GetDb();
+            await db.Connect();
+            await EnsureSchema(db);
+
+            EmailMessageDto? source = null;
+            string findSql = @"
+                SELECT id, organisation_id, integration_id, direction, provider_message_id,
+                       from_address, to_address, subject, body_preview, body_text, received_at, created_at
+                FROM email_messages
+                WHERE id = @id AND organisation_id = @organisation_id
+                LIMIT 1;";
+            using (var findCmd = db.GetCommand(findSql))
+            {
+                db.AddParameter(findCmd, "id", DbTypes.Types.Long).Value = messageId;
+                db.AddParameter(findCmd, "organisation_id", DbTypes.Types.Long).Value = orgId;
+                using var reader = await db.Execute(findCmd);
+                if (await reader.ReadAsync())
+                {
+                    source = MapMessage(reader);
+                }
+            }
+
+            if (source == null)
+                throw new InvalidOperationException("Email log entry not found.");
+            if (!string.Equals(source.direction, "outbound", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Only outbound email log entries can be retried.");
+            if (string.IsNullOrWhiteSpace(source.to_address))
+                throw new InvalidOperationException("Stored recipient address is missing; cannot retry.");
+
+            var subject = string.IsNullOrWhiteSpace(source.subject) ? "(no subject)" : source.subject;
+            var body = !string.IsNullOrWhiteSpace(source.body_text)
+                ? source.body_text
+                : (source.body_preview ?? "");
+
+            try
+            {
+                var creds = await ResolveCredentials(orgId);
+                var sentMessageId = await SendWithCredentialsAsync(
+                    creds,
+                    source.to_address.Trim(),
+                    subject,
+                    body,
+                    bodyHtml: null);
+
+                await LogOutboundAsync(
+                    db,
+                    orgId,
+                    creds.integration_id,
+                    source.to_address.Trim(),
+                    subject,
+                    body,
+                    sentMessageId,
+                    creds.email_address);
+
+                return new EmailSendResult
+                {
+                    success = true,
+                    message = $"Resent to {source.to_address}.",
+                    sent_count = 1,
+                    failed_count = 0,
+                    campaign = null,
+                };
+            }
+            catch (Exception ex)
+            {
+                if (ex is ArgumentException or InvalidOperationException
+                    || ex.GetType() == typeof(Exception))
+                {
+                    throw;
+                }
+
+                _logger.LogError(ex, "Retry outbound email {MessageId} for org {OrgId} failed", messageId, orgId);
+                throw new InvalidOperationException(
+                    "Could not resend this email. Check the email connection and try again.");
+            }
         }
 
         public async Task<EmailMessageDto> LogOutboundAsync(

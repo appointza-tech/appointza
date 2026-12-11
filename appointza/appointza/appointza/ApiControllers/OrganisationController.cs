@@ -53,7 +53,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<List<Organisation>> 
                 { 
                     item = new List<Organisation>(),
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }
@@ -74,7 +74,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<Organisation> 
                 { 
                     item = null,
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }
@@ -95,7 +95,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<Organisation> 
                 { 
                     item = null,
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }
@@ -120,7 +120,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<Organisation> 
                 { 
                     item = null,
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }
@@ -141,7 +141,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<bool> 
                 { 
                     item = false,
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }
@@ -163,7 +163,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<List<OrganisationDetail>> 
                 { 
                     item = new List<OrganisationDetail>(),
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }
@@ -195,7 +195,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error getting organisation by custom URL");
-                return BadRequest(new { error = $"Error: {ex.Message}" });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -227,7 +227,7 @@ namespace appointza.Controllers
                 logger.LogError(ex, "GetReferral failed");
                 return StatusCode(500, new ActionRes<OrganisationReferralInfoRes>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
         }
@@ -246,7 +246,7 @@ namespace appointza.Controllers
                 logger.LogError(ex, "VerifyReferral failed");
                 return StatusCode(500, new ActionRes<OrganisationReferralVerifyRes>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
         }
@@ -281,7 +281,7 @@ namespace appointza.Controllers
                 logger.LogError(ex, "ApplyReferral failed");
                 return StatusCode(500, new ActionRes<OrganisationReferralApplyRes>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
         }

@@ -1,6 +1,7 @@
 using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
+using appointza.Utils;
 using Microsoft.AspNetCore.Mvc;
 
 namespace appointza.ApiControllers
@@ -12,11 +13,16 @@ namespace appointza.ApiControllers
     {
         private readonly EmailCampaignService _campaigns;
         private readonly OrganisationEmailMailService _mail;
+        private readonly ILogger<EmailCampaignController> _logger;
 
-        public EmailCampaignController(EmailCampaignService campaigns, OrganisationEmailMailService mail)
+        public EmailCampaignController(
+            EmailCampaignService campaigns,
+            OrganisationEmailMailService mail,
+            ILogger<EmailCampaignController> logger)
         {
             _campaigns = campaigns;
             _mail = mail;
+            _logger = logger;
         }
 
         [HttpGet]
@@ -39,7 +45,8 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email campaign list failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Could not load email campaigns.", HttpContext));
             }
         }
 
@@ -54,7 +61,8 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email campaign get failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Could not load campaign.", HttpContext));
             }
         }
 
@@ -68,7 +76,8 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email campaign recipients failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Could not load recipients.", HttpContext));
             }
         }
 
@@ -82,7 +91,8 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email campaign create failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Could not create campaign.", HttpContext));
             }
         }
 
@@ -96,7 +106,8 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email campaign send failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Could not send campaign.", HttpContext));
             }
         }
 
@@ -110,7 +121,8 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email test send failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Test send failed.", HttpContext));
             }
         }
 
@@ -124,7 +136,8 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email inbox sync failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Inbox sync failed.", HttpContext));
             }
         }
 
@@ -139,7 +152,8 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email connection status failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Could not load email connection status.", HttpContext));
             }
         }
 
@@ -154,7 +168,8 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email verify connection failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Email verification failed.", HttpContext));
             }
         }
 
@@ -170,7 +185,8 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email reply failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Could not send reply.", HttpContext));
             }
         }
 
@@ -184,13 +200,13 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email inbox list failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Could not load inbox.", HttpContext));
             }
         }
 
         /// <summary>
         /// Email log: recent outbound messages for the org (to, subject, status, created_at).
-        /// Retry/outbox is not implemented — status is "sent" for logged successful sends.
         /// </summary>
         [HttpGet("outbound")]
         public async Task<ActionResult<ActionRes<List<EmailMessageDto>>>> OutboundLog([FromQuery] int limit = 50)
@@ -202,7 +218,26 @@ namespace appointza.ApiControllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                _logger.LogError(ex, "Email outbound log failed");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Could not load email log.", HttpContext));
+            }
+        }
+
+        /// <summary>
+        /// Retry: re-send an outbound log entry for this organisation and record a new attempt.
+        /// </summary>
+        [HttpPost("outbound/{id:long}/retry")]
+        public async Task<ActionResult<ActionRes<EmailSendResult>>> RetryOutbound(long id)
+        {
+            try
+            {
+                var item = await _mail.RetryOutboundAsync(id);
+                return Ok(new ActionRes<EmailSendResult> { item = item });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Email outbound retry failed for {Id}", id);
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Could not retry email.", HttpContext));
             }
         }
     }

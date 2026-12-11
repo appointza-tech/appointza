@@ -11,11 +11,16 @@ namespace appointza.Controllers
     {
         ILogger<EnquiryController> logger;
         EnquiryService enquiryService;
+        BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService;
         
-        public EnquiryController(ILogger<EnquiryController> logger, EnquiryService enquiryService)
+        public EnquiryController(
+            ILogger<EnquiryController> logger,
+            EnquiryService enquiryService,
+            BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService)
         {
             this.logger = logger;
             this.enquiryService = enquiryService;
+            this.bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
         }
 
         [HttpGet("Entity")]
@@ -34,7 +39,19 @@ namespace appointza.Controllers
         {
             ActionRes<List<Enquiry>> result = new ActionRes<List<Enquiry>>();
 
+            if (req.item != null && req.item.organisation_id > 0)
+            {
+                await bookingCrmEnquiryLinkService.EnsureAppointmentCustomersAsLeadsAsync(req.item.organisation_id);
+            }
+
             result.item = await enquiryService.Select(req.item);
+
+            if (req.item != null && req.item.organisation_id > 0 && result.item != null && result.item.Count > 0)
+            {
+                await bookingCrmEnquiryLinkService.EnrichWithCustomerBookingInfoAsync(
+                    req.item.organisation_id,
+                    result.item);
+            }
 
             return Ok(result);
         }
@@ -56,7 +73,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error inserting enquiry: {Message}", ex.Message);
-                return BadRequest(new { error = ex.Message, message = "Failed to save enquiry. Please try again." });
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = "Failed to save enquiry. Please try again." });
             }
 
             return Ok(result);

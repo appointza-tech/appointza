@@ -2,6 +2,7 @@ using appointza.Models;
 using appointza.Models.Hospitality;
 using appointza.Services;
 using Microsoft.AspNetCore.Mvc;
+using appointza.Utils;
 
 namespace appointza.Controllers
 {
@@ -36,7 +37,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "GetProfile failed for org {OrganisationId}", organisationId);
-                return StatusCode(500, new ActionRes<OrganisationHospitalityProfile> { error = ex.Message });
+                return StatusCode(500, new ActionRes<OrganisationHospitalityProfile> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -55,7 +56,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "SaveSettings failed for org {OrganisationId}", req.item.organisation_id);
-                return BadRequest(new ActionRes<OrganisationHospitalityProfile> { error = ex.Message });
+                return BadRequest(new ActionRes<OrganisationHospitalityProfile> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -74,7 +75,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "SaveContent failed for org {OrganisationId}", req.item.organisation_id);
-                return BadRequest(new ActionRes<OrganisationHospitalityProfile> { error = ex.Message });
+                return BadRequest(new ActionRes<OrganisationHospitalityProfile> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
     }

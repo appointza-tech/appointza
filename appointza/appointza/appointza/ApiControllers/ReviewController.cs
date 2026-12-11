@@ -1,6 +1,7 @@
 using appointza.Models;
 using appointza.Services;
 using Microsoft.AspNetCore.Mvc;
+using appointza.Utils;
 
 namespace appointza.Controllers
 {
@@ -45,7 +46,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<List<Review>> 
                 { 
                     item = new List<Review>(),
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }
@@ -67,7 +68,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<Review> 
                 { 
                     item = null,
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }
@@ -89,7 +90,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<Review> 
                 { 
                     item = null,
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }
@@ -118,7 +119,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<Review> 
                 { 
                     item = null,
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }
@@ -140,7 +141,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<bool> 
                 { 
                     item = false,
-                    error = $"Error: {ex.Message}"
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.")
                 });
             }
         }

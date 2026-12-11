@@ -2,6 +2,7 @@ using appointza.Models;
 using appointza.Models.Hospitality;
 using appointza.Services;
 using Microsoft.AspNetCore.Mvc;
+using appointza.Utils;
 
 namespace appointza.Controllers
 {
@@ -37,7 +38,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "OrganisationRoom Select failed");
-                return BadRequest(new ActionRes<List<OrganisationRoom>> { error = ex.Message });
+                return BadRequest(new ActionRes<List<OrganisationRoom>> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -55,7 +56,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "OrganisationRoom Save failed");
-                return BadRequest(new ActionRes<OrganisationRoom> { error = ex.Message });
+                return BadRequest(new ActionRes<OrganisationRoom> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -73,7 +74,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "OrganisationRoom Delete failed");
-                return BadRequest(new ActionRes<bool> { error = ex.Message });
+                return BadRequest(new ActionRes<bool> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -92,7 +93,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "GetStatusBoard failed");
-                return BadRequest(new ActionRes<OrganisationRoomStatusBoardRes> { error = ex.Message });
+                return BadRequest(new ActionRes<OrganisationRoomStatusBoardRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -110,7 +111,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "UpdateStatus failed");
-                return BadRequest(new ActionRes<bool> { error = ex.Message });
+                return BadRequest(new ActionRes<bool> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -128,7 +129,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "UpdateStayAction failed");
-                return BadRequest(new ActionRes<bool> { error = ex.Message });
+                return BadRequest(new ActionRes<bool> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -149,7 +150,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "AdminCreateStay failed");
-                return BadRequest(new ActionRes<RoomStayRecord> { error = ex.Message });
+                return BadRequest(new ActionRes<RoomStayRecord> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -167,7 +168,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Checkout failed");
-                return BadRequest(new ActionRes<bool> { error = ex.Message });
+                return BadRequest(new ActionRes<bool> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -185,7 +186,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "MarkClean failed");
-                return BadRequest(new ActionRes<bool> { error = ex.Message });
+                return BadRequest(new ActionRes<bool> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -209,7 +210,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "SelectStatusEvents failed");
-                return BadRequest(new ActionRes<List<OrganisationRoomStatusEvent>> { error = ex.Message });
+                return BadRequest(new ActionRes<List<OrganisationRoomStatusEvent>> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
     }

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using appointza.Models;
 using appointza.Services;
+using appointza.Utils;
 
 namespace appointza.ApiControllers
 {
@@ -71,12 +72,10 @@ namespace appointza.ApiControllers
                 logger.LogError(ex, "Error creating payment order: {Message}\nStackTrace: {StackTrace}", ex.Message, ex.StackTrace);
                 
                 // Return error details in response for debugging
-                return BadRequest(new 
-                { 
-                    error = "Failed to create payment order",
-                    message = ex.Message,
-                    details = ex.InnerException?.Message
-                });
+                return BadRequest(ApiErrorResponse.Client(
+                    "Failed to create payment order",
+                    ApiErrorResponse.MessageOrSafe(ex, "Failed to create payment order."),
+                    HttpContext));
             }
         }
 
@@ -103,7 +102,7 @@ namespace appointza.ApiControllers
                 return BadRequest(new VerifyPaymentRes 
                 { 
                     isvalid = false, 
-                    message = $"Error: {ex.Message}" 
+                    message = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") 
                 });
             }
         }

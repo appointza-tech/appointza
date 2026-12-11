@@ -65,7 +65,7 @@ namespace appointza.Controllers
                 return StatusCode(500, new ActionRes<List<SubscriptionPlan>>
                 {
                     item = new List<SubscriptionPlan>(),
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
         }
@@ -98,7 +98,7 @@ namespace appointza.Controllers
                 logger.LogError(ex, "GetStatus failed");
                 return StatusCode(500, new ActionRes<OrganisationSubscriptionStatusRes>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
         }
@@ -139,7 +139,7 @@ namespace appointza.Controllers
                 logger.LogWarning(ex, "ChangePlan validation failed");
                 return BadRequest(new ActionRes<OrganisationSubscriptionStatusRes>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
             catch (InvalidOperationException ex)
@@ -147,7 +147,7 @@ namespace appointza.Controllers
                 logger.LogWarning(ex, "ChangePlan failed");
                 return BadRequest(new ActionRes<OrganisationSubscriptionStatusRes>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
             catch (Exception ex)
@@ -155,7 +155,7 @@ namespace appointza.Controllers
                 logger.LogError(ex, "ChangePlan failed");
                 return StatusCode(500, new ActionRes<OrganisationSubscriptionStatusRes>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
         }
@@ -178,7 +178,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "GetOutstanding failed");
-                return StatusCode(500, new ActionRes<PlatformTopUpDueRes> { error = ex.Message });
+                return StatusCode(500, new ActionRes<PlatformTopUpDueRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -200,17 +200,17 @@ namespace appointza.Controllers
             catch (InvalidOperationException ex)
             {
                 logger.LogWarning(ex, "CreateTopUpOrder failed");
-                return BadRequest(new ActionRes<PlatformTopUpOrderRes> { error = ex.Message });
+                return BadRequest(new ActionRes<PlatformTopUpOrderRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (ArgumentException ex)
             {
                 logger.LogWarning(ex, "CreateTopUpOrder validation failed");
-                return BadRequest(new ActionRes<PlatformTopUpOrderRes> { error = ex.Message });
+                return BadRequest(new ActionRes<PlatformTopUpOrderRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "CreateTopUpOrder failed");
-                return StatusCode(500, new ActionRes<PlatformTopUpOrderRes> { error = ex.Message });
+                return StatusCode(500, new ActionRes<PlatformTopUpOrderRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -237,17 +237,17 @@ namespace appointza.Controllers
             catch (InvalidOperationException ex)
             {
                 logger.LogWarning(ex, "VerifyTopUp failed");
-                return BadRequest(new ActionRes<PlatformTopUpDueRes> { error = ex.Message });
+                return BadRequest(new ActionRes<PlatformTopUpDueRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (ArgumentException ex)
             {
                 logger.LogWarning(ex, "VerifyTopUp validation failed");
-                return BadRequest(new ActionRes<PlatformTopUpDueRes> { error = ex.Message });
+                return BadRequest(new ActionRes<PlatformTopUpDueRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "VerifyTopUp failed");
-                return StatusCode(500, new ActionRes<PlatformTopUpDueRes> { error = ex.Message });
+                return StatusCode(500, new ActionRes<PlatformTopUpDueRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -280,7 +280,7 @@ namespace appointza.Controllers
                 logger.LogError(ex, "GetMonthlyBookingStats failed");
                 return StatusCode(500, new ActionRes<OrganisationMonthlyBookingStatsRes>
                 {
-                    error = ex.Message,
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."),
                 });
             }
         }
@@ -303,7 +303,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "GetWalletStatus failed");
-                return StatusCode(500, new ActionRes<CreditWalletStatusRes> { error = ex.Message });
+                return StatusCode(500, new ActionRes<CreditWalletStatusRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -330,7 +330,7 @@ namespace appointza.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "SetBillingMode failed");
-                return StatusCode(500, new ActionRes<CreditWalletStatusRes> { error = ex.Message });
+                return StatusCode(500, new ActionRes<CreditWalletStatusRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -357,17 +357,17 @@ namespace appointza.Controllers
             catch (ArgumentException ex)
             {
                 logger.LogWarning(ex, "CreateWalletRechargeOrder validation failed");
-                return BadRequest(new ActionRes<CreditWalletRechargeOrderRes> { error = ex.Message });
+                return BadRequest(new ActionRes<CreditWalletRechargeOrderRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (InvalidOperationException ex)
             {
                 logger.LogWarning(ex, "CreateWalletRechargeOrder failed");
-                return BadRequest(new ActionRes<CreditWalletRechargeOrderRes> { error = ex.Message });
+                return BadRequest(new ActionRes<CreditWalletRechargeOrderRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "CreateWalletRechargeOrder failed");
-                return StatusCode(500, new ActionRes<CreditWalletRechargeOrderRes> { error = ex.Message });
+                return StatusCode(500, new ActionRes<CreditWalletRechargeOrderRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -394,17 +394,17 @@ namespace appointza.Controllers
             catch (ArgumentException ex)
             {
                 logger.LogWarning(ex, "VerifyWalletRecharge validation failed");
-                return BadRequest(new ActionRes<CreditWalletStatusRes> { error = ex.Message });
+                return BadRequest(new ActionRes<CreditWalletStatusRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (InvalidOperationException ex)
             {
                 logger.LogWarning(ex, "VerifyWalletRecharge failed");
-                return BadRequest(new ActionRes<CreditWalletStatusRes> { error = ex.Message });
+                return BadRequest(new ActionRes<CreditWalletStatusRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "VerifyWalletRecharge failed");
-                return StatusCode(500, new ActionRes<CreditWalletStatusRes> { error = ex.Message });
+                return StatusCode(500, new ActionRes<CreditWalletStatusRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
 
@@ -434,12 +434,12 @@ namespace appointza.Controllers
             catch (ArgumentException ex)
             {
                 logger.LogWarning(ex, "RechargeWallet validation failed");
-                return BadRequest(new ActionRes<CreditWalletStatusRes> { error = ex.Message });
+                return BadRequest(new ActionRes<CreditWalletStatusRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "RechargeWallet failed");
-                return StatusCode(500, new ActionRes<CreditWalletStatusRes> { error = ex.Message });
+                return StatusCode(500, new ActionRes<CreditWalletStatusRes> { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") });
             }
         }
     }
