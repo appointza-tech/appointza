@@ -27,7 +27,7 @@ const PricingPlans = () => {
         <section className="pt-32 pb-20 px-4 bg-appointza-light">
           <div className="container mx-auto">
             <div className="mx-auto mb-14 max-w-3xl text-center">
-              <h1 className="mb-4 text-4xl font-bold text-appointza-navy md:text-5xl">
+              <h1 className="mb-4 text-[1.75rem] font-bold leading-tight text-appointza-navy sm:text-4xl md:text-5xl">
                 Appointza pricing — simple &amp; clear
               </h1>
               <p className="text-lg text-gray-600">

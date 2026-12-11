@@ -319,14 +319,14 @@ const MarketingHomePage = () => {
           <div className="pointer-events-none absolute -bottom-20 -right-20 hidden h-[500px] w-[500px] rounded-full bg-[#528ff0]/10 blur-[120px] md:block" />
         </div>
 
-        <div className="relative max-w-7xl mx-auto px-6">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6">
           {/* headline block */}
           <div className="text-center max-w-4xl mx-auto mb-16">
             <div className="mx-auto mb-6 inline-flex max-w-full items-center gap-2 rounded-full border border-[#528ff0]/30 bg-[#528ff0]/10 px-3 py-1.5 text-center text-[11px] font-semibold tracking-wide text-[#528ff0] sm:px-4 sm:text-xs">
               <Sparkles className="size-3.5 shrink-0" aria-hidden />
               <span className="min-w-0 text-balance">50 free bookings to get started — no credit card required</span>
             </div>
-            <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold leading-tight mb-6 text-balance break-words">
+            <h1 className="text-[1.75rem] leading-tight sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-6 text-balance break-words">
               Free Business Website &amp; Online Booking Software{" "}
               <span className="bg-gradient-to-r from-[#528ff0] via-[#2f80ed] to-[#3d7ae8] bg-clip-text text-transparent">
                 for Every Service Business
@@ -369,7 +369,7 @@ const MarketingHomePage = () => {
                 <span className="size-3 rounded-full bg-red-500/80" />
                 <span className="size-3 rounded-full bg-amber-500/80" />
                 <span className="size-3 rounded-full bg-emerald-500/80" />
-                <span className="ml-3 text-xs text-[#667085] font-mono">appointza.com/organization/dashboard</span>
+                <span className="ml-3 truncate text-xs text-[#667085] font-mono">appointza.com/organization/dashboard</span>
               </div>
 
               <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -753,7 +753,7 @@ const MarketingHomePage = () => {
                 </div>
                 <div className="rounded-xl border border-[#e6eaf0] p-3">
                   <p className="text-xs text-[#667085] mb-2">Pick Date & Time</p>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-4 gap-1 min-w-0">
                     {["9:00", "10:30", "11:00", "2:00", "3:30", "4:00", "5:00", "6:30"].map((t, i) => (
                       <div key={t} className={`text-center py-1 rounded-lg text-xs font-medium ${i === 1 ? "bg-[#528ff0] text-white" : "bg-[#eef1f5] text-[#667085]"}`}>
                         {t}

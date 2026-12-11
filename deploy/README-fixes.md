@@ -84,6 +84,8 @@ Also set a billing alert on the Maps key.
 - Production unhandled errors return `{ title, traceId }` without exception text.
 - `AppException` still returns the intentional client message.
 - Auth login/register/OTP/etc. no longer echo `ex.Message` for unexpected failures.
+- Controllers use `ApiErrorResponse.FromCaught` / `MessageOrSafe` so framework/DB messages stay server-side while validation/`AppException` messages remain client-visible.
+- Email log retry: `POST /api/crm/email/campaigns/outbound/{id}/retry` (org-scoped).
 
 ## Quick checklist
 
@@ -108,15 +110,19 @@ Ship the UI + API build that includes CRM feature gates, WhatsApp UX timeouts, e
 - Routes redirect: `/organization/crm` → contacts; `pipeline` / `tasks` → contacts; `settings` / `segments` / `whatsapp/settings` → profile or contacts.
 - Confirm after deploy: org CRM menu no longer shows Pipeline / Tasks / Find businesses (unless logged in as super-admin).
 
-## 9. Optional DB migrations — do not run from CI (BUG-51, BUG-66)
+## 9. Optional DB migrations — do not run from CI (BUG-51, BUG-54, BUG-58, BUG-66)
 
 Files (owner applies):
 
 | File | Purpose |
 |------|---------|
-| `appointza/appointza/Database/migrations/add_enquiries_client_user_id_link.sql` | `enquiries.user_id` link to `users` (Customers↔CRM Partial) |
+| `appointza/appointza/Database/migrations/add_enquiries_client_user_id_link.sql` | `enquiries.user_id` link to `users` (Customers↔CRM) |
+| `appointza/appointza/Database/migrations/whatsapp_conversation_inbox_flags.sql` | `is_archived` / `is_spam` / `is_blocked` on WhatsApp conversations (BUG-54) |
+| `appointza/appointza/Database/migrations/add_users_marketing_opt_in.sql` | `users.marketing_opt_in` for email unsubscribe (BUG-58) |
 | `appointza/appointza/Database/migrations/idx_room_bookings_customers_performance.sql` | Hospitality / appointment / phone indexes |
-| `appointza/appointza/Database/whatsapp_automation_presets_seed.sql` | Optional disabled automation presets (commented; prefer UI presets) |
+| `appointza/appointza/Database/whatsapp_automation_presets_seed.sql` | Optional disabled automation presets (prefer UI “Enable presets”) |
+
+Until these migrations are applied, APIs degrade gracefully (inbox filters ignore missing columns; audiences treat everyone as opted in).
 
 ```bash
 # Example only — review first
@@ -142,10 +148,14 @@ After `enquiries.user_id` exists, a follow-up can wire booking create → upsert
    - `curl -s https://appointza.com/robots.txt` contains absolute `Sitemap: https://appointza.com/sitemap.xml`
    - `curl -sI https://appointza.com/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png` → `301` to `/images/appointza-logo.png`
 4. **Brotli:** leave `brotli on;` commented unless `ngx_brotli` is installed.
-5. **Real 404s / prerender (BUG-60 Partial):** SPA still soft-404s unknown public paths via Kestrel `MapFallbackToFile`. Full `vite-react-ssg` was **not** wired (not in package.json / high risk). Options later:
-   - Serve `wwwroot` from nginx `root` + `try_files $uri $uri/ =404` for non-app prefixes, or
-   - Add a prerender/SSG pipeline and known-route allowlist.
-   - Static `public/404.html` is in the UI build for hosts that can point `error_page 404` at it when using static root.
+5. **Prerender + apex 404 (BUG-60/62):**
+   - UI `npm run build` runs `scripts/prerender-marketing.mjs` after Vite — writes `wwwroot/{route}/index.html` with unique title/description/canonical/OG for `/`, `/plans`, `/features`, etc. Manifest: `wwwroot/marketing-prerender-routes.json`.
+   - Kestrel `MarketingHtmlMiddleware` serves those shells; on **appointza.com / www only** returns `404.html` with **HTTP 404** for unknown non-asset paths. **Org subdomains** (`*.appointza.com`, `*.localhost`) and **custom domains** still fall through to SPA `index.html` (do not enable nginx `try_files =404` on the main `location /` proxy).
+   - Smoke tests after deploy:
+     - `curl -sI https://appointza.com/plans | head` → `200`, HTML contains `Plans & pricing`
+     - `curl -sI https://appointza.com/not-a-real-marketing-page | head` → `404`
+     - `curl -sI https://yourorg.appointza.com/not-a-real-path | head` → `200` (SPA shell for client router)
+   - nginx stays **proxy-only** for apex `location /` — no static `root` + `error_page 404 /404.html` unless you split apex static hosting from org hosts (advanced).
 
 ## 12. SEO content (BUG-61, BUG-62)
 
@@ -156,8 +166,11 @@ After `enquiries.user_id` exists, a follow-up can wire booking create → upsert
 ## 13. Perf measurement (BUG-68, BUG-69)
 
 - React Query already uses `staleTime: 30000`.
+- WhatsApp Profile tab: `OrganisationCommunicationIntegration/Select` cached 45s server-side; FE 25s timeout + skeleton.
+- Rooms: `OrganisationRoom/Select` supports `skip`/`take`; hospitality UI paginates room definitions.
+- Customers: `SelectUniqueClients` with `include_list_stats` batches visit counts; list uses pagination (`CLIENT_PAGE_SIZE` 80).
 - After deploy, capture: CRM leads load time, WhatsApp inbox list + messages P95, template sync duration, Meta Graph call latency.
-- Apply SQL indexes only if EXPLAIN shows sequential scans on large tables.
+- Apply SQL indexes only if EXPLAIN shows sequential scans on large tables (`idx_room_bookings_customers_performance.sql` when reviewed).
 
 ## P4/P5 checklist
 
