@@ -9,6 +9,7 @@ namespace appointza.Services
         readonly IDbProvider dbprovider;
         readonly RequestState requeststate;
         readonly IBookingEmailSender bookingEmailSender;
+        readonly BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService;
 
         static readonly string[] ValidStatuses =
         [
@@ -19,11 +20,13 @@ namespace appointza.Services
         public OrganisationRoomService(
             IDbProvider dbprovider,
             RequestState requeststate,
-            IBookingEmailSender bookingEmailSender)
+            IBookingEmailSender bookingEmailSender,
+            BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService)
         {
             this.dbprovider = dbprovider;
             this.requeststate = requeststate;
             this.bookingEmailSender = bookingEmailSender;
+            this.bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
         }
 
         public async Task<List<OrganisationRoom>> Select(OrganisationRoomSelectReq req)
@@ -55,6 +58,11 @@ namespace appointza.Services
 
             query += " ORDER BY floor_number ASC, room_number ASC";
 
+            int take = req.take > 0 ? Math.Min(req.take, 500) : 0;
+            int skip = req.skip < 0 ? 0 : req.skip;
+            if (take > 0)
+                query += " OFFSET @skip LIMIT @take";
+
             DbCommand command = db.GetCommand(query);
             if (req.id > 0)
                 db.AddParameter(command, "id", DbTypes.Types.Long).Value = req.id;
@@ -62,6 +70,11 @@ namespace appointza.Services
                 db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = req.organisation_id;
             if (req.organisation_location_id > 0)
                 db.AddParameter(command, "organisation_location_id", DbTypes.Types.Long).Value = req.organisation_location_id;
+            if (take > 0)
+            {
+                db.AddParameter(command, "skip", DbTypes.Types.Integer).Value = skip;
+                db.AddParameter(command, "take", DbTypes.Types.Integer).Value = take;
+            }
 
             var list = new List<OrganisationRoom>();
             using DbDataReader reader = await db.Execute(command);
@@ -502,6 +515,7 @@ namespace appointza.Services
                         throw new InvalidOperationException("Cannot check in a closed booking.");
                     ValidateCheckInWindow(stay, ResolveOrgToday());
                     stay.status = "checked_in";
+                    // Stamp at action time only — never reuse booked/created timestamps.
                     stay.checked_in_at = DateTime.UtcNow.ToString("O");
                     stay.checked_in_by = actorName;
                     room.status = "occupied";
@@ -514,7 +528,19 @@ namespace appointza.Services
                         throw new InvalidOperationException("Check-out is only available after check-in.");
                     stay.status = "checked_out";
                     stay.closed = true;
-                    stay.checked_out_at = DateTime.UtcNow.ToString("O");
+                    // Always stamp action time — never copy booked/check-in times.
+                    var checkOutAt = DateTime.UtcNow;
+                    if (!string.IsNullOrWhiteSpace(stay.checked_in_at)
+                        && DateTime.TryParse(
+                            stay.checked_in_at,
+                            null,
+                            System.Globalization.DateTimeStyles.RoundtripKind,
+                            out var parsedIn)
+                        && checkOutAt < parsedIn)
+                    {
+                        throw new InvalidOperationException("Check-out time cannot be before check-in time.");
+                    }
+                    stay.checked_out_at = checkOutAt.ToString("O");
                     stay.checked_out_by = actorName;
                     room.status = "cleaning";
                     notes = $"Checked out by {actorName} at {istNow}";
@@ -911,6 +937,15 @@ namespace appointza.Services
                     ? $"Booked by {actorName} at {istNow} for {guest.name}"
                     : $"Booked by {actorName} at {istNow} for {guest.name} · {stay.notes}";
                 await InsertStatusEventTransaction(db, room, previousRoomStatus, room.status, "admin_booking", eventNotes, stay.booking_id);
+
+                await bookingCrmEnquiryLinkService.LinkAfterBookingTransaction(
+                    db,
+                    req.organisation_id,
+                    userId,
+                    guest.name,
+                    guest.phone,
+                    guest.email,
+                    BookingCrmEnquiryLinkService.LeadSourceBooking);
 
                 await db.CommitTransaction();
 

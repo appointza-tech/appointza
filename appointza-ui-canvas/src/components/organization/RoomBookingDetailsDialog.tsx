@@ -239,8 +239,18 @@ export default function RoomBookingDetailsDialog({
     }
     if (key === "checkout" || src === "check_out" || src === "checkout" || ev.to_status === "checkout_pending") {
       latestByFunnelType.set("checkout", ev);
+      // Check-out puts the room into housekeeping — fill Cleaning step too.
+      if ((ev.to_status || "").toLowerCase() === "cleaning" || key === "checkout" || src === "check_out" || src === "checkout") {
+        latestByFunnelType.set("cleaning", ev);
+      }
+    }
+    if (key === "cleaning" || (ev.to_status || "").toLowerCase() === "cleaning") {
+      latestByFunnelType.set("cleaning", ev);
     }
     if (key === "available" && src === "mark_clean") {
+      latestByFunnelType.set("clean", ev);
+    }
+    if (key === "clean" || src === "mark_clean") {
       latestByFunnelType.set("clean", ev);
     }
   }
@@ -267,7 +277,7 @@ export default function RoomBookingDetailsDialog({
       }
     }
     if (!latestByFunnelType.has("checkout") && (activeStay.checked_out_at || stayStatus === "checked_out")) {
-      latestByFunnelType.set("checkout", {
+      const checkoutSynthetic = {
         id: -2,
         organisation_id: room.organisation_id,
         organisation_location_id: room.organisation_location_id,
@@ -281,7 +291,19 @@ export default function RoomBookingDetailsDialog({
         notes: "",
         occurred_at: activeStay.checked_out_at || "",
         created_at: activeStay.checked_out_at || "",
-      });
+      };
+      latestByFunnelType.set("checkout", checkoutSynthetic);
+      if (!latestByFunnelType.has("cleaning")) {
+        latestByFunnelType.set("cleaning", { ...checkoutSynthetic, id: -3, event_type: "cleaning" });
+      }
+    } else if (
+      !latestByFunnelType.has("cleaning") &&
+      (stayStatus === "checked_out" || (room.status || "").toLowerCase() === "cleaning")
+    ) {
+      const checkoutHit = latestByFunnelType.get("checkout");
+      if (checkoutHit) {
+        latestByFunnelType.set("cleaning", { ...checkoutHit, id: checkoutHit.id - 1000, event_type: "cleaning" });
+      }
     }
   }
 
@@ -759,14 +781,17 @@ export default function RoomBookingDetailsDialog({
                     Checkout
                   </Button>
                 ) : null}
-                {onMarkClean ? (
+                {onMarkClean &&
+                ((room.status || "").toLowerCase() === "cleaning" ||
+                  isCheckedOutStay ||
+                  stayStatus === "checked_out") ? (
                   <Button
                     type="button"
                     className="h-10 flex-1 rounded-2xl bg-gradient-coral text-white hover:opacity-95"
                     disabled={busy}
                     onClick={() => onMarkClean(room)}
                   >
-                    Mark clean
+                    Mark cleaned
                   </Button>
                 ) : null}
               </div>
