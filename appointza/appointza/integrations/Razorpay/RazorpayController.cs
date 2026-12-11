@@ -20,6 +20,7 @@ namespace appointza.Razorpay
         RequestState requeststate;
         IDbProvider dbprovider;
         IConfiguration configuration;
+        readonly ILogger<RazorpayController> logger;
         
         // Price per page for website export (in rupees)
         private const int PRICE_PER_PAGE = 1;
@@ -29,13 +30,15 @@ namespace appointza.Razorpay
             PaymentGatewayCredentialsService paymentGatewayCredentialsService,
             RequestState requeststate,
             IDbProvider dbprovider,
-            IConfiguration configuration)
+            IConfiguration configuration,
+            ILogger<RazorpayController> logger)
         {
             this.razorpayservice = razorpayservice;
             this.paymentGatewayCredentialsService = paymentGatewayCredentialsService;
             this.requeststate = requeststate;
             this.dbprovider = dbprovider;
             this.configuration = configuration;
+            this.logger = logger;
         }
         
         private async Task<PaymentGatewayCredentials> GetRazorpayCredentialsFromDb(long organizationId)
@@ -116,11 +119,12 @@ namespace appointza.Razorpay
             }
             catch (AppException appEx)
             {
-                return BadRequest(new { error = appEx.Message, message = "Error creating Razorpay order" });
+                return BadRequest(ApiErrorResponse.Client(appEx.Message, "Error creating Razorpay order", HttpContext));
             }
             catch (Exception ex)
             {
-                return BadRequest(new { error = ex.Message, message = "Unexpected error creating Razorpay order" });
+                logger.LogError(ex, "Unexpected error creating Razorpay order");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Unexpected error creating Razorpay order", HttpContext));
             }
 
             return Ok(result);
@@ -172,7 +176,8 @@ namespace appointza.Razorpay
             }
             catch (Exception ex)
             {
-                return BadRequest(new { error = ex.Message, message = "Error creating payment order" });
+                logger.LogError(ex, "Error creating website export payment order");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Error creating payment order", HttpContext));
             }
 
             return Ok(result);
@@ -265,13 +270,12 @@ namespace appointza.Razorpay
             }
             catch (AppException appEx)
             {
-                // Handle application-specific exceptions with detailed messages
-                return BadRequest(new { error = appEx.Message, message = "Error creating contact in Razorpay" });
+                return BadRequest(ApiErrorResponse.Client(appEx.Message, "Error creating contact in Razorpay", HttpContext));
             }
             catch (Exception ex)
             {
-                // Handle unexpected exceptions
-                return BadRequest(new { error = ex.Message, message = "Unexpected error creating contact in Razorpay", stackTrace = ex.StackTrace });
+                logger.LogError(ex, "Unexpected error creating Razorpay contact");
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Unexpected error creating contact in Razorpay", HttpContext));
             }
 
             return Ok(result);

@@ -225,7 +225,7 @@ namespace appointza.integrations.Authentication.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error refreshing B2B token");
-                return BadRequest(new { error = ex.Message, message = "Token refresh failed" });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Token refresh failed", HttpContext));
             }
         }
 

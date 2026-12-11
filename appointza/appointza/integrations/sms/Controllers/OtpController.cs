@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using appointza.Sms.Models;
+using appointza.Utils;
 using appointza.WhatsAppMsg.Services;
 
 namespace appointza.Sms.Controllers
@@ -65,12 +66,10 @@ namespace appointza.Sms.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error sending OTP to {PhoneNumber}", request.PhoneNumber);
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error occurred while sending OTP",
-                    error = ex.Message
-                });
+                return StatusCode(500, ApiErrorResponse.FromCaught(
+                    ex,
+                    "Internal server error occurred while sending OTP",
+                    HttpContext));
             }
         }
 
@@ -127,12 +126,10 @@ namespace appointza.Sms.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error verifying OTP for {PhoneNumber}", request.PhoneNumber);
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error occurred while verifying OTP",
-                    error = ex.Message
-                });
+                return StatusCode(500, ApiErrorResponse.FromCaught(
+                    ex,
+                    "Internal server error occurred while verifying OTP",
+                    HttpContext));
             }
         }
 

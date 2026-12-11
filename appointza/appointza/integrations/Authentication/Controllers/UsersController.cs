@@ -260,7 +260,10 @@ namespace appointza.Authentication.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "UpdatePushToken failed for user {UserId}", req?.UserId);
-                return StatusCode(500, new ActionRes<bool> { error = ex.Message });
+                return StatusCode(500, new ActionRes<bool>
+                {
+                    error = ApiErrorResponse.MessageOrSafe(ex, "Could not update push token."),
+                });
             }
         }
 
@@ -294,7 +297,7 @@ namespace appointza.Authentication.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error fetching user event bookings");
-                return BadRequest(new { error = ex.Message, message = "Error fetching event bookings" });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Error fetching event bookings", HttpContext));
             }
 
             return Ok(result);
@@ -320,7 +323,7 @@ namespace appointza.Authentication.Controllers
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error fetching user details with organisation");
-                return BadRequest(new { error = ex.Message, message = "Error fetching user details" });
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Error fetching user details", HttpContext));
             }
 
             return Ok(result);

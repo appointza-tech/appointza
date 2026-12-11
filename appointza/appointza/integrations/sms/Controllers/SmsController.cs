@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using appointza.Sms.Services;
 using appointza.Sms.Models;
+using appointza.Utils;
 
 namespace appointza.Sms.Controllers
 {
@@ -62,12 +63,10 @@ namespace appointza.Sms.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error sending appointment status notification to {PhoneNumber}", request?.mobilenumber);
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error occurred while sending appointment status notification",
-                    error = ex.Message
-                });
+                return StatusCode(500, ApiErrorResponse.FromCaught(
+                    ex,
+                    "Internal server error occurred while sending appointment status notification",
+                    HttpContext));
             }
         }
 
@@ -116,12 +115,10 @@ namespace appointza.Sms.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error sending user book appointment notification to {PhoneNumber}", request?.mobilenumber);
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Internal server error occurred while sending user book appointment notification",
-                    error = ex.Message
-                });
+                return StatusCode(500, ApiErrorResponse.FromCaught(
+                    ex,
+                    "Internal server error occurred while sending user book appointment notification",
+                    HttpContext));
             }
         }
     }

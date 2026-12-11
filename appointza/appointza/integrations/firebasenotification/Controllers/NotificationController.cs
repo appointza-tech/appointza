@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using appointza.FirebaseNotification.Services;
+using appointza.Utils;
 
 namespace appointza.FirebaseNotification.Controllers
 {
@@ -73,7 +74,7 @@ namespace appointza.FirebaseNotification.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error sending appointment success test notification");
-                return StatusCode(500, new { success = false, message = "Internal server error", error = ex.Message });
+                return StatusCode(500, ApiErrorResponse.FromCaught(ex, "Internal server error", HttpContext));
             }
         }
 
@@ -97,7 +98,7 @@ namespace appointza.FirebaseNotification.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error sending payment success test notification");
-                return StatusCode(500, new { success = false, message = "Internal server error", error = ex.Message });
+                return StatusCode(500, ApiErrorResponse.FromCaught(ex, "Internal server error", HttpContext));
             }
         }
     }
