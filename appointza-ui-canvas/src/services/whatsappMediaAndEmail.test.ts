@@ -154,11 +154,12 @@ describe("WhatsAppCrmService image upload & media download", () => {
       {
         headers: { Authorization: "Bearer jwt-token-test" },
         responseType: "blob",
+        timeout: 30000,
       },
     );
   });
 
-  it("renders caption or [image] fallback and upserts image messages cleanly", () => {
+  it("renders caption or human media label and upserts image messages cleanly", () => {
     const msg: WhatsAppMessageDto = {
       id: 5,
       organisation_id: 1,
@@ -175,7 +176,7 @@ describe("WhatsAppCrmService image upload & media download", () => {
       created_at: "2026-11-28T10:00:00Z",
       updated_at: "2026-11-28T10:00:00Z",
     };
-    expect(messageBody(msg)).toBe("[image]");
+    expect(messageBody(msg)).toBe("Photo");
     expect(messageBody({ ...msg, text_content: "Front view" })).toBe("Front view");
     const list = upsertMessage([], msg);
     expect(upsertMessage(list, { ...msg, text_content: "Updated caption" })).toHaveLength(1);

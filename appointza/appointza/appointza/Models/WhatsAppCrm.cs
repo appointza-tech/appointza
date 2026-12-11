@@ -55,6 +55,9 @@ namespace appointza.Models
         public string last_message_direction { get; set; } = string.Empty;
         /// <summary>Provider/app status of the most recent message, when available.</summary>
         public string last_message_status { get; set; } = string.Empty;
+        public bool is_archived { get; set; }
+        public bool is_spam { get; set; }
+        public bool is_blocked { get; set; }
         public DateTime created_at { get; set; }
         public DateTime updated_at { get; set; }
     }
@@ -87,6 +90,8 @@ namespace appointza.Models
         public int limit { get; set; } = 50;
         /// <summary>Offset for pagination (most-recent-first).</summary>
         public int offset { get; set; }
+        /// <summary>Inbox segment: all (active) | customers | unknown | archived.</summary>
+        public string inbox_filter { get; set; } = string.Empty;
     }
 
     public class WhatsAppMessageSelectReq
@@ -110,6 +115,9 @@ namespace appointza.Models
         public string? status { get; set; }
         public long? assigned_user_id { get; set; }
         public bool? mark_read { get; set; }
+        public bool? is_archived { get; set; }
+        public bool? is_spam { get; set; }
+        public bool? is_blocked { get; set; }
     }
 
     /// <summary>Lead or booked client contact eligible for WhatsApp inbox outreach.</summary>

@@ -85,6 +85,10 @@ public class EmailAndWhatsAppMediaTests
 
         var guard = new WhatsAppOutboundGuard(dbProvider, env, NullLogger<WhatsAppOutboundGuard>.Instance);
         var enquirySvc = new EnquiryService(dbProvider, new Mock<IQueryBuilderProvider>().Object, state);
+        var bookingCrmLink = new BookingCrmEnquiryLinkService(
+            enquirySvc,
+            dbProvider,
+            NullLogger<BookingCrmEnquiryLinkService>.Instance);
         var config = new ConfigurationBuilder().Build();
         var services = new ServiceCollection().BuildServiceProvider();
 
@@ -99,7 +103,8 @@ public class EmailAndWhatsAppMediaTests
             guard,
             NullLogger<WhatsAppCrmService>.Instance,
             services,
-            enquirySvc);
+            enquirySvc,
+            bookingCrmLink);
     }
 
     private static DataTable SingleMessageRow(

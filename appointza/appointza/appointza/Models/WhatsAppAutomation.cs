@@ -105,6 +105,15 @@ namespace appointza.Models
         public int offset { get; set; }
     }
 
+    public class WhatsAppAutomationEnsurePresetsResult
+    {
+        public int created { get; set; }
+        public int skipped_existing { get; set; }
+        public List<string> missing_templates { get; set; } = new();
+        public string message { get; set; } = string.Empty;
+        public List<WhatsAppAutomationRuleDto> rules { get; set; } = new();
+    }
+
     public class WhatsAppAutomationExecutionDto
     {
         public long id { get; set; }

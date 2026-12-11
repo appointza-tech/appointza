@@ -23,6 +23,8 @@ namespace appointza.Services
         private readonly ILogger<WhatsAppCrmService> _logger;
         private readonly IServiceProvider _services;
         private readonly EnquiryService _enquiryService;
+        private readonly BookingCrmEnquiryLinkService _bookingCrmEnquiryLinkService;
+        private bool? _conversationInboxFlagsAvailable;
 
         public WhatsAppCrmService(
             IDbProvider dbProvider,
@@ -35,7 +37,8 @@ namespace appointza.Services
             WhatsAppOutboundGuard outboundGuard,
             ILogger<WhatsAppCrmService> logger,
             IServiceProvider services,
-            EnquiryService enquiryService)
+            EnquiryService enquiryService,
+            BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService)
         {
             _dbProvider = dbProvider;
             _requestState = requestState;
@@ -48,6 +51,72 @@ namespace appointza.Services
             _logger = logger;
             _services = services;
             _enquiryService = enquiryService;
+            _bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
+        }
+
+        private async Task<bool> ConversationInboxFlagsAvailable(IDb db)
+        {
+            if (_conversationInboxFlagsAvailable.HasValue)
+            {
+                return _conversationInboxFlagsAvailable.Value;
+            }
+
+            try
+            {
+                using var command = db.GetCommand(@"
+                    SELECT COUNT(*)::int AS flag_count
+                    FROM information_schema.columns
+                    WHERE table_name = 'whatsapp_conversations'
+                      AND column_name IN ('is_archived', 'is_spam', 'is_blocked');");
+                using var reader = await db.Execute(command);
+                var count = 0;
+                if (await reader.ReadAsync() && reader["flag_count"] != DBNull.Value)
+                {
+                    count = Convert.ToInt32(reader["flag_count"]);
+                }
+                _conversationInboxFlagsAvailable = count >= 3;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "WhatsApp conversation inbox flag columns unavailable");
+                _conversationInboxFlagsAvailable = false;
+            }
+
+            return _conversationInboxFlagsAvailable.Value;
+        }
+
+        private static bool ShouldPrefetchInboundMedia(string type)
+        {
+            return type.ToLowerInvariant() switch
+            {
+                "image" or "video" or "audio" or "document" or "sticker" => true,
+                _ => false,
+            };
+        }
+
+        private static string FormatInboundMessageBody(string type, string? caption)
+        {
+            if (!string.IsNullOrWhiteSpace(caption))
+            {
+                return caption.Trim();
+            }
+
+            return type.ToLowerInvariant() switch
+            {
+                "text" => "",
+                "image" => "Photo",
+                "video" => "Video",
+                "audio" or "voice" => "Voice message",
+                "document" => "Document",
+                "location" => "Location",
+                "sticker" => "Sticker",
+                "contacts" => "Contact card",
+                "interactive" => "Interactive message",
+                "button" => "Button reply",
+                "reaction" => "Reaction",
+                "unsupported" or "unknown" => "Unsupported message",
+                _ => string.IsNullOrWhiteSpace(type) ? "Message" : type.Replace('_', ' '),
+            };
         }
 
         public string GetWebhookVerifyToken()
@@ -106,15 +175,22 @@ namespace appointza.Services
             var offset = Math.Max(0, req.offset);
             var search = (req.search ?? "").Trim();
             var status = (req.status ?? "").Trim();
+            var inboxFilter = (req.inbox_filter ?? "all").Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(inboxFilter)) inboxFilter = "all";
 
             using var db = await _dbProvider.GetDb();
             await db.Connect();
+            var inboxFlags = await ConversationInboxFlagsAvailable(db);
 
-            var sql = @"
+            var flagCols = inboxFlags
+                ? ", c.is_archived, c.is_spam, c.is_blocked"
+                : ", FALSE AS is_archived, FALSE AS is_spam, FALSE AS is_blocked";
+
+            var sql = $@"
                 SELECT c.id, c.organisation_id, c.whatsapp_connection_id, c.customer_id, c.enquiry_id,
                        c.customer_wa_id, c.customer_name,
                        c.assigned_user_id, c.status, c.last_message_at, c.last_message_preview, c.unread_count,
-                       c.created_at, c.updated_at,
+                       c.created_at, c.updated_at{flagCols},
                        COALESCE(lm.direction, '') AS last_message_direction,
                        COALESCE(lm.status, '') AS last_message_status
                 FROM whatsapp_conversations c
@@ -127,6 +203,37 @@ namespace appointza.Services
                 ) lm ON TRUE
                 WHERE c.organisation_id = @organisation_id
             ";
+            if (inboxFlags)
+            {
+                if (inboxFilter == "archived")
+                {
+                    sql += " AND c.is_archived = TRUE";
+                }
+                else
+                {
+                    sql += " AND c.is_archived = FALSE AND c.is_spam = FALSE AND c.is_blocked = FALSE";
+                    if (inboxFilter == "customers")
+                    {
+                        sql += " AND c.customer_id IS NOT NULL";
+                    }
+                    else if (inboxFilter == "unknown")
+                    {
+                        sql += " AND c.customer_id IS NULL";
+                    }
+                }
+            }
+            else if (inboxFilter == "customers")
+            {
+                sql += " AND c.customer_id IS NOT NULL";
+            }
+            else if (inboxFilter == "unknown")
+            {
+                sql += " AND c.customer_id IS NULL";
+            }
+            else if (inboxFilter == "archived")
+            {
+                sql += " AND 1 = 0";
+            }
             if (!string.IsNullOrEmpty(status))
             {
                 sql += " AND c.status = @status";
@@ -488,6 +595,23 @@ namespace appointza.Services
                 sets.Add("unread_count = 0");
             }
 
+            var inboxFlags = await ConversationInboxFlagsAvailable(db);
+            if (inboxFlags)
+            {
+                if (req.is_archived.HasValue)
+                {
+                    sets.Add("is_archived = @is_archived");
+                }
+                if (req.is_spam.HasValue)
+                {
+                    sets.Add("is_spam = @is_spam");
+                }
+                if (req.is_blocked.HasValue)
+                {
+                    sets.Add("is_blocked = @is_blocked");
+                }
+            }
+
             var sql = $@"
                 UPDATE whatsapp_conversations
                 SET {string.Join(", ", sets)}
@@ -504,6 +628,18 @@ namespace appointza.Services
             if (req.assigned_user_id.HasValue)
             {
                 db.AddParameter(update, "assigned_user_id", DbTypes.Types.Long).Value = req.assigned_user_id.Value;
+            }
+            if (inboxFlags && req.is_archived.HasValue)
+            {
+                db.AddParameter(update, "is_archived", DbTypes.Types.Boolean).Value = req.is_archived.Value;
+            }
+            if (inboxFlags && req.is_spam.HasValue)
+            {
+                db.AddParameter(update, "is_spam", DbTypes.Types.Boolean).Value = req.is_spam.Value;
+            }
+            if (inboxFlags && req.is_blocked.HasValue)
+            {
+                db.AddParameter(update, "is_blocked", DbTypes.Types.Boolean).Value = req.is_blocked.Value;
             }
             await db.ExecuteNonQuery(update);
 
@@ -1209,11 +1345,11 @@ namespace appointza.Services
                 var captionText = mediaObj.TryGetProperty("caption", out var capProp)
                     ? capProp.GetString() ?? ""
                     : "";
-                text = !string.IsNullOrWhiteSpace(captionText) ? captionText.Trim() : $"[{type}]";
+                text = FormatInboundMessageBody(type, captionText);
             }
             else
             {
-                text = $"[{type}]";
+                text = FormatInboundMessageBody(type, "");
             }
 
             var contactName = "";
@@ -1290,7 +1426,7 @@ namespace appointza.Services
 
             if (!string.IsNullOrWhiteSpace(mediaId) &&
                 !string.IsNullOrWhiteSpace(connection.access_token) &&
-                string.Equals(type, "image", StringComparison.OrdinalIgnoreCase))
+                ShouldPrefetchInboundMedia(type))
             {
                 try
                 {
@@ -1927,11 +2063,15 @@ namespace appointza.Services
 
         private async Task<WhatsAppConversationDto> GetConversation(IDb db, long organisationId, long conversationId)
         {
-            using var command = db.GetCommand(@"
+            var inboxFlags = await ConversationInboxFlagsAvailable(db);
+            var flagCols = inboxFlags
+                ? ", c.is_archived, c.is_spam, c.is_blocked"
+                : ", FALSE AS is_archived, FALSE AS is_spam, FALSE AS is_blocked";
+            using var command = db.GetCommand($@"
                 SELECT c.id, c.organisation_id, c.whatsapp_connection_id, c.customer_id, c.enquiry_id,
                        c.customer_wa_id, c.customer_name,
                        c.assigned_user_id, c.status, c.last_message_at, c.last_message_preview, c.unread_count,
-                       c.created_at, c.updated_at,
+                       c.created_at, c.updated_at{flagCols},
                        COALESCE(lm.direction, '') AS last_message_direction,
                        COALESCE(lm.status, '') AS last_message_status
                 FROM whatsapp_conversations c
@@ -1995,6 +2135,12 @@ namespace appointza.Services
             last_message_status = HasColumn(reader, "last_message_status")
                 ? reader["last_message_status"]?.ToString() ?? ""
                 : "",
+            is_archived = HasColumn(reader, "is_archived") && reader["is_archived"] != DBNull.Value &&
+                          Convert.ToBoolean(reader["is_archived"]),
+            is_spam = HasColumn(reader, "is_spam") && reader["is_spam"] != DBNull.Value &&
+                      Convert.ToBoolean(reader["is_spam"]),
+            is_blocked = HasColumn(reader, "is_blocked") && reader["is_blocked"] != DBNull.Value &&
+                         Convert.ToBoolean(reader["is_blocked"]),
             created_at = Convert.ToDateTime(reader["created_at"]),
             updated_at = Convert.ToDateTime(reader["updated_at"]),
         };
@@ -2346,6 +2492,15 @@ namespace appointza.Services
             }
 
             var user = await FindUserByPhoneVariants(db, organisationId, variants);
+            if (user.id > 0 && enquiryId > 0)
+            {
+                await _bookingCrmEnquiryLinkService.TryLinkExistingEnquiryToUserTransaction(
+                    db,
+                    organisationId,
+                    enquiryId,
+                    user.id);
+            }
+
             var display = WhatsAppInboundContactRules.PreferDisplayName(
                 user.name.Length > 0 ? user.name : enquiryName,
                 profileName,
@@ -2573,5 +2728,16 @@ namespace appointza.Services
 
         private static string Truncate(string value, int max) =>
             string.IsNullOrEmpty(value) || value.Length <= max ? value : value.Substring(0, max);
+
+        private static string PreviewLabelForMessage(string messageType, string textContent)
+        {
+            var text = (textContent ?? "").Trim();
+            if (!string.IsNullOrEmpty(text) && !text.StartsWith("[", StringComparison.Ordinal))
+            {
+                return text;
+            }
+
+            return FormatInboundMessageBody(messageType, text.StartsWith("[", StringComparison.Ordinal) ? "" : text);
+        }
     }
 }

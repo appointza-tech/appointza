@@ -15,6 +15,9 @@ export interface WhatsAppConversationDto {
   unread_count: number;
   last_message_direction?: string;
   last_message_status?: string;
+  is_archived?: boolean;
+  is_spam?: boolean;
+  is_blocked?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -40,6 +43,7 @@ export interface WhatsAppConversationSelectReq {
   organisation_id?: number;
   search?: string;
   status?: string;
+  inbox_filter?: WhatsAppInboxFilter;
   unread_only?: boolean;
   limit?: number;
   offset?: number;
@@ -63,9 +67,12 @@ export interface WhatsAppConversationPatchReq {
   status?: string;
   assigned_user_id?: number | null;
   mark_read?: boolean;
+  is_archived?: boolean;
+  is_spam?: boolean;
+  is_blocked?: boolean;
 }
 
-export type WhatsAppInboxFilter = "all" | "unread" | "open" | "pending" | "closed";
+export type WhatsAppInboxFilter = "all" | "customers" | "unknown" | "archived" | "unread";
 
 /** Meta webhook setup (verify token / password) from server config. */
 export interface WhatsAppWebhookSetupDto {

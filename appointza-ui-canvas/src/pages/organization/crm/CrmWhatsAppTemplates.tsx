@@ -34,6 +34,10 @@ import {
   statusTone,
   templatePreviewParts,
 } from "@/utils/whatsappTemplate.util";
+import {
+  WHATSAPP_TEMPLATE_META_PRESETS,
+  templatePresetCreateBody,
+} from "@/utils/whatsappTemplatePresets.util";
 
 const api = new WhatsAppTemplateService();
 const PAGE_SIZE = 40;
@@ -90,6 +94,7 @@ export default function CrmWhatsAppTemplates() {
   const [draft, setDraft] = useState<DraftForm>(emptyDraft);
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [creatingPresetId, setCreatingPresetId] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -231,6 +236,25 @@ export default function CrmWhatsAppTemplates() {
       setActionError(msg);
     } finally {
       setActionBusy(false);
+    }
+  };
+
+  const onCreateFromPreset = async (presetId: string) => {
+    const preset = WHATSAPP_TEMPLATE_META_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setCreatingPresetId(presetId);
+    setActionError(null);
+    try {
+      const created = await api.create(templatePresetCreateBody(preset));
+      setTemplates((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
+      setSelectedId(created.id);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (err instanceof Error ? err.message : "Preset create failed.");
+      setActionError(msg);
+    } finally {
+      setCreatingPresetId(null);
     }
   };
 
@@ -387,6 +411,25 @@ export default function CrmWhatsAppTemplates() {
                   This list is empty — not stuck loading. Synchronize from Meta or create a template.
                   Connect WhatsApp under Profile → WhatsApp if sync fails.
                 </p>
+                <div className="mt-2 flex flex-wrap justify-center gap-2">
+                  {WHATSAPP_TEMPLATE_META_PRESETS.map((p) => (
+                    <Button
+                      key={p.id}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8"
+                      disabled={creatingPresetId === p.id}
+                      onClick={() => void onCreateFromPreset(p.id)}
+                    >
+                      {creatingPresetId === p.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        p.label
+                      )}
+                    </Button>
+                  ))}
+                </div>
               </div>
             )}
             {templates.map((t) => (
@@ -589,6 +632,32 @@ export default function CrmWhatsAppTemplates() {
               {createError && (
                 <p className="rounded-md bg-red-50 px-3 py-2 text-[12px] text-red-700">{createError}</p>
               )}
+              <div className="rounded-md border border-[#e6eaf0] bg-[#f8fafc] p-3">
+                <p className="text-[12px] font-medium text-[#1a1a1a]">Start from a Meta preset</p>
+                <p className="mt-0.5 text-[11px] text-[#5b6572]">
+                  Creates a draft and submits to Meta Graph when connected.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {WHATSAPP_TEMPLATE_META_PRESETS.map((p) => (
+                    <Button
+                      key={p.id}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8"
+                      onClick={() => {
+                        setDraft({
+                          ...emptyDraft(),
+                          ...p.draft,
+                          body_examples: [...p.draft.body_examples],
+                        });
+                      }}
+                    >
+                      {p.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
               <div>
                 <Label htmlFor="tpl-name">Name (lowercase, underscores)</Label>
                 <Input

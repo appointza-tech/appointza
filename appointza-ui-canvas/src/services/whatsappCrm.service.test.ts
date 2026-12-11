@@ -39,7 +39,7 @@ describe("WhatsAppCrmService", () => {
       "http://api.test/api/crm/whatsapp/conversations?search=Ada&status=open&unread_only=true&limit=20&offset=40",
       false,
       {},
-      undefined,
+      expect.objectContaining({ timeout: 25000 }),
     );
   });
 
@@ -74,7 +74,7 @@ describe("WhatsAppCrmService", () => {
       "http://api.test/api/crm/whatsapp/messaging-contacts?search=Ada&limit=10",
       false,
       {},
-      undefined,
+      expect.objectContaining({ timeout: 25000 }),
     );
   });
 

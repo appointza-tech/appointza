@@ -94,6 +94,7 @@ export class WhatsAppCrmService {
   async selectConversations(params?: {
     search?: string;
     status?: string;
+    inbox_filter?: string;
     unread_only?: boolean;
     limit?: number;
     offset?: number;
@@ -102,6 +103,9 @@ export class WhatsAppCrmService {
     const qs = new URLSearchParams();
     if (params?.search) qs.set("search", params.search);
     if (params?.status) qs.set("status", params.status);
+    if (params?.inbox_filter && params.inbox_filter !== "unread") {
+      qs.set("inbox_filter", params.inbox_filter);
+    }
     if (params?.unread_only) qs.set("unread_only", "true");
     if (params?.limit) qs.set("limit", String(params.limit));
     if (params?.offset) qs.set("offset", String(params.offset));
@@ -123,7 +127,7 @@ export class WhatsAppCrmService {
       `${this.baseurl}/conversations/${id}`,
       false,
       {},
-      signal ? { signal } : undefined,
+      { signal, timeout: 25000 },
     );
     return resp.item ?? null;
   }
@@ -183,6 +187,7 @@ export class WhatsAppCrmService {
     const resp = await axios.get<Blob>(`${this.baseurl}/messages/${messageId}/media`, {
       headers,
       responseType: "blob",
+      timeout: 30000,
     });
     return resp.data;
   }

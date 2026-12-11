@@ -32,6 +32,7 @@ import { useStaff } from "@/hooks/useStaff";
 import { useWhatsAppCrmRealtime } from "@/hooks/useWhatsAppCrmRealtime";
 import type {
   WhatsAppConversationDto,
+  WhatsAppConversationPatchReq,
   WhatsAppInboxFilter,
   WhatsAppInboxListMode,
   WhatsAppMessageDto,
@@ -50,6 +51,7 @@ import {
   formatMessageTime,
   formatWaId,
   isWithinCustomerServiceWindow,
+  conversationPreviewText,
   messageBody,
   messageDayKey,
   messagingContactLabel,
@@ -100,11 +102,12 @@ const LIST_MODES: { id: WhatsAppInboxListMode; label: string }[] = [
 
 const FILTERS: { id: WhatsAppInboxFilter; label: string }[] = [
   { id: "all", label: "All" },
+  { id: "customers", label: "Customers" },
+  { id: "unknown", label: "Unknown" },
+  { id: "archived", label: "Archived" },
   { id: "unread", label: "Unread" },
-  { id: "open", label: "Open" },
-  { id: "pending", label: "Pending" },
-  { id: "closed", label: "Closed" },
 ];
+
 
 function StatusTicks({ status }: { status?: string }) {
   const s = (status || "").toLowerCase();
@@ -316,10 +319,9 @@ export default function CrmUnifiedInbox() {
       }
 
       try {
-        const status = filter === "all" || filter === "unread" ? undefined : filter;
         const items = await api.selectConversations({
           search: search || undefined,
-          status,
+          inbox_filter: filter === "unread" ? "all" : filter,
           unread_only: filter === "unread",
           limit: PAGE_SIZE,
           offset,
@@ -599,7 +601,7 @@ export default function CrmUnifiedInbox() {
     threadEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, selectedId]);
 
-  const { connectionState } = useWhatsAppCrmRealtime(!!orgId, {
+  const { connectionState, connectionRef } = useWhatsAppCrmRealtime(!!orgId, {
     onConversationUpdated: (conversation) => {
       setConversations((prev) => upsertConversation(prev, conversation));
     },
@@ -635,7 +637,18 @@ export default function CrmUnifiedInbox() {
   });
 
   useEffect(() => {
-    if (connectionState === "connected") return;
+    const conn = connectionRef.current;
+    if (!conn || connectionState !== "connected" || !selectedId) return;
+    void conn.invoke("SubscribeConversation", selectedId).catch(() => {
+      /* optional; org group still receives updates */
+    });
+    return () => {
+      void conn.invoke("UnsubscribeConversation", selectedId).catch(() => undefined);
+    };
+  }, [selectedId, connectionState, connectionRef]);
+
+  useEffect(() => {
+    if (connectionState === "connected" || connectionState === "connecting") return;
     const id = window.setInterval(() => {
       if (listMode === "contacts") {
         void loadContacts({ offset: 0 });
@@ -808,6 +821,23 @@ export default function CrmUnifiedInbox() {
       setConversations((prev) => upsertConversation(prev, updated));
     } catch (err: unknown) {
       setSendError(err instanceof Error ? err.message : "Failed to update status.");
+    }
+  };
+
+  const onInboxAction = async (
+    patch: Pick<
+      WhatsAppConversationPatchReq,
+      "is_archived" | "is_spam" | "is_blocked"
+    >,
+  ) => {
+    if (!selectedId) return;
+    try {
+      const updated = await api.patchConversation(selectedId, patch);
+      setConversations((prev) => upsertConversation(prev, updated));
+      setActiveConversation(updated);
+      void loadConversations({ offset: 0 });
+    } catch (err: unknown) {
+      setSendError(err instanceof Error ? err.message : "Failed to update conversation.");
     }
   };
 
@@ -1115,7 +1145,7 @@ export default function CrmUnifiedInbox() {
                           <StatusTicks status={c.last_message_status} />
                         )}
                         <p className="truncate text-[13px] text-[#667781]">
-                          {c.last_message_preview || "—"}
+                          {conversationPreviewText(c.last_message_preview) || "—"}
                         </p>
                         {c.unread_count > 0 && (
                           <span className="ml-auto shrink-0 rounded-full bg-[#25d366] px-1.5 py-0.5 text-[10px] font-semibold text-white">
@@ -1279,8 +1309,19 @@ export default function CrmUnifiedInbox() {
                             )}
                             aria-hidden
                           />
-                          {(m.message_type || "").toLowerCase() === "image" && m.id > 0 ? (
-                            <WhatsAppMediaImage messageId={m.id} caption={m.text_content} />
+                          {(() => {
+                            const mt = (m.message_type || "").toLowerCase();
+                            return (
+                              m.id > 0 &&
+                              !!m.media_id &&
+                              ["image", "video", "audio", "voice", "document"].includes(mt)
+                            );
+                          })() ? (
+                            <WhatsAppMediaImage
+                              messageId={m.id}
+                              caption={m.text_content}
+                              messageType={m.message_type}
+                            />
                           ) : (
                             <p className="whitespace-pre-wrap break-words pr-1">{messageBody(m)}</p>
                           )}
@@ -1552,6 +1593,67 @@ export default function CrmUnifiedInbox() {
               <div>
                 <p className="text-[11px] font-medium text-[#8696a0]">Unread</p>
                 <p className="mt-0.5 text-[#111b21]">{selected.unread_count}</p>
+              </div>
+
+              <div className="space-y-2 border-t border-[#e9edef] pt-3">
+                <p className="text-[11px] font-medium text-[#8696a0]">Inbox actions</p>
+                {selected.is_archived ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 w-full"
+                    onClick={() => void onInboxAction({ is_archived: false })}
+                  >
+                    Move to inbox
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 w-full"
+                    onClick={() => void onInboxAction({ is_archived: true })}
+                  >
+                    Archive chat
+                  </Button>
+                )}
+                {!selected.is_spam && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 w-full"
+                    onClick={() => void onInboxAction({ is_spam: true, is_archived: true })}
+                  >
+                    Mark as spam
+                  </Button>
+                )}
+                {selected.is_blocked ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 w-full"
+                    onClick={() => void onInboxAction({ is_blocked: false })}
+                  >
+                    Unblock contact
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 w-full text-red-700"
+                    onClick={() => void onInboxAction({ is_blocked: true, is_archived: true })}
+                  >
+                    Block contact
+                  </Button>
+                )}
+                <p className="text-[10px] text-[#8696a0]">
+                  Archive / spam / block need the inbox-flags DB migration; until then actions may
+                  not persist.
+                </p>
               </div>
             </div>
           </aside>

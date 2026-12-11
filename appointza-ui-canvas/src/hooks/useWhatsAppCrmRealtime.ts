@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import * as signalR from "@microsoft/signalr";
 import type { WhatsAppConversationDto, WhatsAppMessageDto } from "@/models/whatsappCrm.model";
 import { getAuthToken } from "@/utils/authSession.util";
@@ -19,13 +19,18 @@ export type WhatsAppRealtimeState = "connecting" | "connected" | "disconnected" 
  * Tenant-secure SignalR connection for WhatsApp Inbox.
  * Organisation group membership is assigned server-side from the JWT.
  */
-export function useWhatsAppCrmRealtime(enabled: boolean, handlers: WhatsAppRealtimeHandlers) {
+export function useWhatsAppCrmRealtime(
+  enabled: boolean,
+  handlers: WhatsAppRealtimeHandlers,
+): { connectionState: WhatsAppRealtimeState; connectionRef: RefObject<signalR.HubConnection | null> } {
   const [connectionState, setConnectionState] = useState<WhatsAppRealtimeState>("disconnected");
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
+  const connectionRef = useRef<signalR.HubConnection | null>(null);
 
   useEffect(() => {
     if (!enabled) {
+      connectionRef.current = null;
       setConnectionState("disconnected");
       return;
     }
@@ -72,6 +77,7 @@ export function useWhatsAppCrmRealtime(enabled: boolean, handlers: WhatsAppRealt
       if (!cancelled) setConnectionState("disconnected");
     });
 
+    connectionRef.current = connection;
     setConnectionState("connecting");
     connection
       .start()
@@ -85,6 +91,7 @@ export function useWhatsAppCrmRealtime(enabled: boolean, handlers: WhatsAppRealt
 
     return () => {
       cancelled = true;
+      connectionRef.current = null;
       connection.off("conversationUpdated");
       connection.off("messageUpserted");
       connection.off("messageStatusChanged");
@@ -92,5 +99,5 @@ export function useWhatsAppCrmRealtime(enabled: boolean, handlers: WhatsAppRealt
     };
   }, [enabled]);
 
-  return { connectionState };
+  return { connectionState, connectionRef };
 }

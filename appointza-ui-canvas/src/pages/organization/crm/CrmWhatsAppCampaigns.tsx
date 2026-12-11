@@ -578,6 +578,15 @@ export default function CrmWhatsAppCampaigns() {
               Create a draft, select an eligible audience, pick an approved template, validate, then schedule
               or send now. Dispatch runs in a durable background worker.
             </p>
+            <Button
+              type="button"
+              size="sm"
+              className="mt-2 h-8 gap-1.5 bg-[#2a5af5] hover:bg-[#214ad1]"
+              onClick={() => void openWizard()}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Create campaign
+            </Button>
           </div>
         )}
         <div className="space-y-2">

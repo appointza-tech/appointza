@@ -84,6 +84,167 @@ namespace appointza.Services
             return await LoadRule(db, orgId, id);
         }
 
+        private sealed record AutomationPresetSeed(
+            string Name,
+            string TriggerType,
+            int DelayMinutes,
+            int? ReminderOffsetMinutes,
+            string[] TemplateNameHints);
+
+        private static readonly AutomationPresetSeed[] OrgAutomationPresets =
+        {
+            new("Booking created thank-you", WhatsAppAutomationTriggers.BookingCreated, 0, null,
+                new[] { "booking", "confirmation", "thank" }),
+            new("Booking reminder (24h)", WhatsAppAutomationTriggers.BookingReminder, 0, 1440,
+                new[] { "reminder", "appointment", "booking" }),
+            new("Event reminder (24h)", WhatsAppAutomationTriggers.EventReminder, 0, 1440,
+                new[] { "event", "reminder" }),
+        };
+
+        /// <summary>
+        /// Creates disabled automation rules from org presets when matching approved templates exist.
+        /// Safe to call repeatedly; skips existing rule names.
+        /// </summary>
+        public async Task<WhatsAppAutomationEnsurePresetsResult> EnsureOrgPresets()
+        {
+            var orgId = RequireOrg();
+            var result = new WhatsAppAutomationEnsurePresetsResult();
+            using var db = await _dbProvider.GetDb();
+            await db.Connect();
+
+            var connectionId = await ResolvePrimaryConnectionId(db, orgId);
+            if (connectionId <= 0)
+            {
+                result.message =
+                    "Connect WhatsApp and sync approved templates before enabling automation presets.";
+                return result;
+            }
+
+            var userId = _requestState.usercontext?.userid;
+            var now = DateTime.UtcNow;
+            foreach (var preset in OrgAutomationPresets)
+            {
+                if (await RuleNameExists(db, orgId, preset.Name))
+                {
+                    result.skipped_existing++;
+                    continue;
+                }
+
+                var templateId = await FindApprovedTemplateId(db, orgId, connectionId, preset.TemplateNameHints);
+                if (templateId <= 0)
+                {
+                    result.missing_templates.Add(preset.Name);
+                    continue;
+                }
+
+                using var insert = db.GetCommand(@"
+                    INSERT INTO whatsapp_automation_rules (
+                        organisation_id, name, trigger_type, whatsapp_connection_id, message_template_id,
+                        is_enabled, purpose, delay_minutes, reminder_offset_minutes, timezone,
+                        conditions_json, variable_mapping, version, created_by, created_at, updated_at
+                    ) VALUES (
+                        @organisation_id, @name, @trigger_type, @whatsapp_connection_id, @message_template_id,
+                        FALSE, @purpose, @delay_minutes, @reminder_offset_minutes, @timezone,
+                        '{}', '[]', 1, @created_by, @now, @now
+                    );");
+                db.AddParameter(insert, "organisation_id", DbTypes.Types.Long).Value = orgId;
+                db.AddParameter(insert, "name", DbTypes.Types.String).Value = preset.Name;
+                db.AddParameter(insert, "trigger_type", DbTypes.Types.String).Value = preset.TriggerType;
+                db.AddParameter(insert, "whatsapp_connection_id", DbTypes.Types.Long).Value = connectionId;
+                db.AddParameter(insert, "message_template_id", DbTypes.Types.Long).Value = templateId;
+                db.AddParameter(insert, "purpose", DbTypes.Types.String).Value = WhatsAppConsentPurposes.Utility;
+                db.AddParameter(insert, "delay_minutes", DbTypes.Types.Integer).Value = preset.DelayMinutes;
+                db.AddParameter(insert, "reminder_offset_minutes", DbTypes.Types.Integer).Value =
+                    preset.ReminderOffsetMinutes.HasValue ? preset.ReminderOffsetMinutes.Value : DBNull.Value;
+                db.AddParameter(insert, "timezone", DbTypes.Types.String).Value = "UTC";
+                db.AddParameter(insert, "created_by", DbTypes.Types.Long).Value =
+                    userId is > 0 ? userId.Value : DBNull.Value;
+                db.AddParameter(insert, "now", DbTypes.Types.DateTime).Value = now;
+                await db.ExecuteNonQuery(insert);
+                result.created++;
+            }
+
+            result.rules = await SelectRules(new WhatsAppAutomationSelectReq { limit = 100 });
+            if (result.created > 0)
+            {
+                result.message = $"Added {result.created} disabled preset rule(s). Enable each after review.";
+            }
+            else if (result.missing_templates.Count > 0)
+            {
+                result.message =
+                    "Some presets need approved templates — create or sync templates, then try again.";
+            }
+            else if (result.skipped_existing > 0)
+            {
+                result.message = "Preset rules already exist for this organisation.";
+            }
+
+            return result;
+        }
+
+        private static async Task<long> ResolvePrimaryConnectionId(IDb db, long orgId)
+        {
+            using var command = db.GetCommand(@"
+                SELECT wc.id
+                FROM whatsapp_connections wc
+                INNER JOIN organization_integrations oi ON oi.id = wc.integration_id
+                WHERE oi.organisation_id = @organisation_id
+                  AND oi.is_active = TRUE
+                  AND wc.is_active = TRUE
+                  AND LOWER(COALESCE(oi.status, '')) = 'connected'
+                ORDER BY wc.updated_at DESC, wc.id DESC
+                LIMIT 1;");
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
+            using var reader = await db.Execute(command);
+            if (!await reader.ReadAsync()) return 0;
+            return Convert.ToInt64(reader["id"]);
+        }
+
+        private static async Task<bool> RuleNameExists(IDb db, long orgId, string name)
+        {
+            using var command = db.GetCommand(@"
+                SELECT 1 FROM whatsapp_automation_rules
+                WHERE organisation_id = @organisation_id AND name = @name
+                LIMIT 1;");
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
+            db.AddParameter(command, "name", DbTypes.Types.String).Value = name;
+            using var reader = await db.Execute(command);
+            return await reader.ReadAsync();
+        }
+
+        private static async Task<long> FindApprovedTemplateId(
+            IDb db,
+            long orgId,
+            long connectionId,
+            string[] nameHints)
+        {
+            using var command = db.GetCommand(@"
+                SELECT id, template_name
+                FROM message_templates
+                WHERE organisation_id = @organisation_id
+                  AND whatsapp_connection_id = @whatsapp_connection_id
+                  AND is_archived = FALSE
+                  AND LOWER(status) = 'approved'
+                ORDER BY updated_at DESC, id DESC
+                LIMIT 200;");
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
+            db.AddParameter(command, "whatsapp_connection_id", DbTypes.Types.Long).Value = connectionId;
+            using var reader = await db.Execute(command);
+            while (await reader.ReadAsync())
+            {
+                var templateName = (reader["template_name"]?.ToString() ?? "").ToLowerInvariant();
+                foreach (var hint in nameHints)
+                {
+                    if (templateName.Contains(hint, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Convert.ToInt64(reader["id"]);
+                    }
+                }
+            }
+
+            return 0;
+        }
+
         public async Task<WhatsAppAutomationRuleDto> CreateRule(WhatsAppAutomationRuleUpsertReq req)
         {
             var orgId = RequireOrg();

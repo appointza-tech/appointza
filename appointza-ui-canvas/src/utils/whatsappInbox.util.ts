@@ -189,12 +189,29 @@ const MESSAGE_TYPE_LABELS: Record<string, string> = {
   unsupported: "Unsupported message",
 };
 
+function stripBracketPlaceholder(text: string): string {
+  const t = text.trim();
+  const match = /^\[([^\]]+)\]$/.exec(t);
+  if (!match) return t;
+  const inner = match[1].toLowerCase();
+  return MESSAGE_TYPE_LABELS[inner] || match[1];
+}
+
 export function messageBody(m: WhatsAppMessageDto): string {
-  if ((m.message_type || "text") === "text" && (m.text_content || "").trim()) {
-    return m.text_content;
+  const raw = (m.text_content || "").trim();
+  if ((m.message_type || "text") === "text" && raw) {
+    return stripBracketPlaceholder(raw);
   }
-  if ((m.text_content || "").trim()) return m.text_content;
+  if (raw && !raw.startsWith("[")) return raw;
+  if (raw.startsWith("[")) return stripBracketPlaceholder(raw);
   const type = (m.message_type || "message").toLowerCase();
   const label = MESSAGE_TYPE_LABELS[type] || type.replace(/_/g, " ");
-  return `[${label}]`;
+  return label;
+}
+
+export function conversationPreviewText(preview?: string | null): string {
+  const raw = (preview || "").trim();
+  if (!raw) return "";
+  if (!raw.startsWith("[")) return raw;
+  return stripBracketPlaceholder(raw);
 }

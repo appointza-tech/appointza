@@ -14,13 +14,17 @@ const mediaApi = new WhatsAppCrmService();
 interface WhatsAppMediaImageProps {
   messageId: number;
   caption?: string;
+  messageType?: string;
 }
 
 /**
  * Loads a WhatsApp image via JWT-authenticated backend endpoint so Meta CDN tokens stay
  * hidden and images remain viewable after Meta's temporary URLs expire.
  */
-export function WhatsAppMediaImage({ messageId, caption }: WhatsAppMediaImageProps) {
+export function WhatsAppMediaImage({ messageId, caption, messageType }: WhatsAppMediaImageProps) {
+  const type = (messageType || "image").toLowerCase();
+  const isVideo = type === "video";
+  const isAudio = type === "audio" || type === "voice";
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -77,6 +81,27 @@ export function WhatsAppMediaImage({ messageId, caption }: WhatsAppMediaImagePro
           <ImageOff className="h-4 w-4" aria-hidden />
           <span>Image unavailable</span>
         </div>
+      ) : isAudio ? (
+        <audio controls preload="metadata" src={blobUrl} className="max-w-full" aria-label="Voice message">
+          <track kind="captions" />
+        </audio>
+      ) : isVideo ? (
+        <video
+          controls
+          preload="metadata"
+          src={blobUrl}
+          className="max-h-64 max-w-[min(100%,320px)] rounded-md"
+        >
+          <track kind="captions" />
+        </video>
+      ) : type === "document" ? (
+        <a
+          href={blobUrl}
+          download
+          className="inline-flex items-center rounded-md border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50"
+        >
+          Download document
+        </a>
       ) : (
         <button
           type="button"

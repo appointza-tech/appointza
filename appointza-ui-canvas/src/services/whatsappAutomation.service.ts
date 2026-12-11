@@ -1,5 +1,6 @@
 import { ActionRes } from "@/models/actionres.model";
 import type {
+  WhatsAppAutomationEnsurePresetsResult,
   WhatsAppAutomationExecutionDto,
   WhatsAppAutomationRuleDto,
   WhatsAppAutomationRuleUpsertReq,
@@ -36,6 +37,15 @@ export class WhatsAppAutomationService {
       `${this.baseurl}${query ? `?${query}` : ""}`,
     );
     return resp.item ?? [];
+  }
+
+  async ensurePresets(): Promise<WhatsAppAutomationEnsurePresetsResult> {
+    const resp = await this.http.post<ActionRes<WhatsAppAutomationEnsurePresetsResult>>(
+      `${this.baseurl}/ensure-presets`,
+      {},
+    );
+    if (!resp.item) throw new Error("Failed to load automation presets.");
+    return resp.item;
   }
 
   async create(body: WhatsAppAutomationRuleUpsertReq): Promise<WhatsAppAutomationRuleDto> {

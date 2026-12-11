@@ -76,6 +76,8 @@ export default function CrmWhatsAppAutomations() {
   const [execRule, setExecRule] = useState<WhatsAppAutomationRuleDto | null>(null);
   const [executions, setExecutions] = useState<WhatsAppAutomationExecutionDto[]>([]);
   const [execLoading, setExecLoading] = useState(false);
+  const [presetsBusy, setPresetsBusy] = useState(false);
+  const [presetsMessage, setPresetsMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -92,6 +94,30 @@ export default function CrmWhatsAppAutomations() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const enableOrgPresets = async () => {
+    setPresetsBusy(true);
+    setPresetsMessage(null);
+    try {
+      const result = await api.ensurePresets();
+      setList(result.rules ?? []);
+      setPresetsMessage(
+        result.message ||
+          (result.created > 0
+            ? `Added ${result.created} disabled preset(s).`
+            : "No new presets were added."),
+      );
+      if ((result.missing_templates?.length ?? 0) > 0) {
+        setPresetsMessage(
+          `${result.message || ""} Missing templates for: ${result.missing_templates.join(", ")}`.trim(),
+        );
+      }
+    } catch (err) {
+      setPresetsMessage(apiError(err, "Could not enable presets."));
+    } finally {
+      setPresetsBusy(false);
+    }
+  };
 
   const openEditor = async (
     rule?: WhatsAppAutomationRuleDto,
@@ -258,6 +284,9 @@ export default function CrmWhatsAppAutomations() {
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+        {presetsMessage && (
+          <p className="mb-3 rounded-md bg-[#eef2ff] px-3 py-2 text-[12px] text-[#1e3a8a]">{presetsMessage}</p>
+        )}
         {loading && (
           <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-[#5b6572]">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -276,6 +305,19 @@ export default function CrmWhatsAppAutomations() {
               template are selected), or create a custom rule.
             </p>
             <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 bg-[#2a5af5] hover:bg-[#214ad1]"
+                disabled={presetsBusy}
+                onClick={() => void enableOrgPresets()}
+              >
+                {presetsBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  "Enable preset rules (disabled)"
+                )}
+              </Button>
               <Button
                 type="button"
                 size="sm"

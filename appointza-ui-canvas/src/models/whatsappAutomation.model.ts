@@ -16,6 +16,14 @@ export const AUTOMATION_TRIGGERS = [
   { value: "follow_up", label: "Follow-up (marketing)" },
 ] as const;
 
+export interface WhatsAppAutomationEnsurePresetsResult {
+  created: number;
+  skipped_existing: number;
+  missing_templates: string[];
+  message: string;
+  rules: WhatsAppAutomationRuleDto[];
+}
+
 export interface WhatsAppAutomationRuleDto {
   id: number;
   organisation_id: number;
