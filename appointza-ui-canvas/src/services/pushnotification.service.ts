@@ -556,8 +556,8 @@ class PushNotificationService {
       const notificationTitle = payload.notification?.title || 'Appointza';
       const notificationOptions: NotificationOptions = {
         body: payload.notification?.body || '',
-        icon: '/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png',
-        badge: '/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png',
+        icon: '/images/appointza-logo.png',
+        badge: '/images/appointza-logo.png',
         data: payload.data || {},
         tag: payload.data?.type || 'default',
         requireInteraction: false,

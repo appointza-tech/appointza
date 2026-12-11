@@ -14,6 +14,7 @@ import {
   X,
   ArrowLeft,
 } from "lucide-react";
+import { Seo } from "@/components/Seo";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import SuperAdminBadge from "./SuperAdminBadge";
@@ -67,6 +68,7 @@ export default function SuperAdminLayout() {
 
   return (
     <div className="org-razorpay-shell min-h-screen">
+      <Seo title="Super admin" description="Appointza super-admin console." noindex />
       <header className="fixed inset-x-0 top-0 z-50 flex h-12 items-center gap-3 bg-[#0d1117] px-3 sm:px-4">
         <button
           type="button"
@@ -77,7 +79,7 @@ export default function SuperAdminLayout() {
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
         <Link to="/super-admin" className="flex items-center gap-2 no-underline">
-          <img src="/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png" alt="" className="h-7 w-7 object-contain" />
+          <img src="/images/appointza-logo.png" alt="" className="h-7 w-7 object-contain" />
           <span className="text-[15px] font-semibold tracking-tight text-white">Appointza</span>
         </Link>
         <SuperAdminBadge />

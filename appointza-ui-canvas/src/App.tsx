@@ -99,9 +99,7 @@ const RoomBookingPage = lazy(() => import("./pages/RoomBookingPage"));
 const OrganizationAssets = lazy(() => import("./pages/organization/Assets"));
 const OrganizationLeads = lazy(() => import("./pages/organization/Leads"));
 const CrmLayout = lazy(() => import("./pages/organization/CrmLayout"));
-const CrmDashboard = lazy(() => import("./pages/organization/crm/CrmDashboard"));
 const CrmUnifiedInbox = lazy(() => import("./pages/organization/crm/CrmUnifiedInbox"));
-const CrmComingSoon = lazy(() => import("./pages/organization/crm/CrmComingSoon"));
 const CrmEmailCampaigns = lazy(() => import("./pages/organization/crm/CrmEmailCampaigns"));
 const CrmWhatsAppTemplates = lazy(() => import("./pages/organization/crm/CrmWhatsAppTemplates"));
 const CrmWhatsAppCampaigns = lazy(() => import("./pages/organization/crm/CrmWhatsAppCampaigns"));
@@ -387,10 +385,13 @@ const AppRoutes = () => {
             element={<Navigate to="/organization/appointments?kind=events" replace />}
           />
           <Route path="crm" element={<CrmLayout />}>
-            <Route index element={<CrmDashboard />} />
+            {/* BUG-49: CRM hub redirects to leads until KPI dashboard is ready */}
+            <Route index element={<Navigate to="/organization/crm/contacts" replace />} />
             <Route path="contacts" element={<OrganizationLeads />} />
             <Route path="leads" element={<Navigate to="/organization/crm/contacts" replace />} />
-            <Route path="pipeline" element={<CrmComingSoon title="Sales Pipeline" description="Track lead stages from new enquiry through conversion. This board is next to build." />} />
+            {/* BUG-46 / BUG-47: unfinished CRM boards → leads */}
+            <Route path="pipeline" element={<Navigate to="/organization/crm/contacts" replace />} />
+            <Route path="tasks" element={<Navigate to="/organization/crm/contacts" replace />} />
             <Route path="whatsapp/inbox" element={<CrmUnifiedInbox />} />
             <Route path="inbox" element={<Navigate to="/organization/crm/whatsapp/inbox" replace />} />
             <Route path="email-campaigns" element={<CrmEmailCampaigns />} />
@@ -398,7 +399,11 @@ const AppRoutes = () => {
             <Route path="whatsapp/automations" element={<CrmWhatsAppAutomations />} />
             <Route path="templates" element={<CrmWhatsAppTemplates />} />
             <Route path="whatsapp/templates" element={<Navigate to="/organization/crm/templates" replace />} />
-            <Route path="tasks" element={<CrmComingSoon title="Tasks & Follow-ups" description="Assign reminders and next steps on leads and conversations." />} />
+            {/* BUG-59: legacy / missing CRM deep links */}
+            <Route path="settings" element={<Navigate to="/organization/profile?tab=email" replace />} />
+            <Route path="segments" element={<Navigate to="/organization/crm/contacts" replace />} />
+            <Route path="whatsapp/settings" element={<Navigate to="/organization/profile?tab=whatsapp" replace />} />
+            <Route path="email/settings" element={<Navigate to="/organization/profile?tab=email" replace />} />
             <Route path="reports" element={<CrmWhatsAppCampaignReports />} />
             <Route path="business-profile" element={<CrmBusinessDiscovery />} />
             <Route path="catalogue" element={<CrmCatalogue />} />

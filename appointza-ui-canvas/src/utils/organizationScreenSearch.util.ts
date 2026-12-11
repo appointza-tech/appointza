@@ -1,3 +1,5 @@
+import { isCrmNavPathVisible } from "@/utils/crmFeatures.util";
+
 export type OrgScreenSearchItem = {
   id: string;
   label: string;
@@ -286,6 +288,15 @@ export const ORGANIZATION_SCREEN_SEARCH_ITEMS: OrgScreenSearchItem[] = [
 
 function normalizeQuery(q: string): string {
   return q.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/** CRM search entries filtered by feature flags (+ super-admin for Find businesses). */
+export function visibleOrganizationScreenSearchItems(opts: {
+  isSuperAdmin?: boolean;
+} = {}): OrgScreenSearchItem[] {
+  return ORGANIZATION_SCREEN_SEARCH_ITEMS.filter((item) =>
+    isCrmNavPathVisible(item.to.split("#")[0] || item.to, opts),
+  );
 }
 
 export function filterOrganizationScreens(

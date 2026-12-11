@@ -173,11 +173,28 @@ export function messagingContactLabel(c: {
   return formatWaId(c.phone || "") || "Unknown contact";
 }
 
+const MESSAGE_TYPE_LABELS: Record<string, string> = {
+  text: "Message",
+  image: "Photo",
+  document: "Document",
+  audio: "Audio",
+  voice: "Voice message",
+  video: "Video",
+  location: "Location",
+  sticker: "Sticker",
+  reaction: "Reaction",
+  interactive: "Interactive message",
+  button: "Button reply",
+  contacts: "Contact card",
+  unsupported: "Unsupported message",
+};
+
 export function messageBody(m: WhatsAppMessageDto): string {
   if ((m.message_type || "text") === "text" && (m.text_content || "").trim()) {
     return m.text_content;
   }
   if ((m.text_content || "").trim()) return m.text_content;
   const type = (m.message_type || "message").toLowerCase();
-  return `[${type}]`;
+  const label = MESSAGE_TYPE_LABELS[type] || type.replace(/_/g, " ");
+  return `[${label}]`;
 }

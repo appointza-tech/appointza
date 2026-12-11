@@ -262,6 +262,19 @@ namespace appointza.Services
             await UpdateMessageStatus(db, messageId, WhatsAppMessageStatuses.Sent, "", send.provider_message_id);
             await TouchConversation(db, conversation.id, text, now, incrementUnread: false);
 
+            // BUG-52: agent reply → mark linked CRM lead Contacted when still New.
+            if (conversation.enquiry_id is > 0)
+            {
+                try
+                {
+                    await MarkEnquiryContactedIfNew(db, orgId, conversation.enquiry_id.Value);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to mark enquiry {EnquiryId} contacted after WA reply", conversation.enquiry_id);
+                }
+            }
+
             // Always return a DTO so the inbox can render the bubble even if a follow-up read flakes.
             var saved = await GetMessage(db, orgId, messageId)
                 ?? BuildOutboundMessageDto(
@@ -2465,6 +2478,21 @@ namespace appointza.Services
             db.AddParameter(command, "id", DbTypes.Types.Long).Value = enquiryId;
             db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
             db.AddParameter(command, "name", DbTypes.Types.String).Value = profileName;
+            db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+            await db.ExecuteNonQuery(command);
+        }
+
+        private async Task MarkEnquiryContactedIfNew(IDb db, long organisationId, long enquiryId)
+        {
+            using var command = db.GetCommand(@"
+                UPDATE enquiries
+                SET status = 'contacted',
+                    updated_at = @updated_at
+                WHERE id = @id
+                  AND organisation_id = @organisation_id
+                  AND LOWER(COALESCE(status, 'new')) IN ('new', '');");
+            db.AddParameter(command, "id", DbTypes.Types.Long).Value = enquiryId;
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
             db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
             await db.ExecuteNonQuery(command);
         }

@@ -31,13 +31,14 @@ export class AxiosHelperUtils {
     url: string,
     skipAuthorization: boolean = false,
     headers: AxiosRequestHeaders = {},
-    config?: { signal?: AbortSignal },
+    config?: { signal?: AbortSignal; timeout?: number },
   ) {
     headers = this.createAuthorizationHeader(headers, skipAuthorization);
     try {
       let response = await axios.get<T>(url, {
         headers: headers,
         signal: config?.signal,
+        timeout: config?.timeout,
       });
       return response.data;
     } catch (error) {

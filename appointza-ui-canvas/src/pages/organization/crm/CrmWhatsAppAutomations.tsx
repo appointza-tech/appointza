@@ -69,6 +69,8 @@ export default function CrmWhatsAppAutomations() {
   const [reminderOffset, setReminderOffset] = useState(1440);
   const [purpose, setPurpose] = useState("utility");
   const [mappings, setMappings] = useState<WhatsAppCampaignVariableMap[]>([]);
+  /** New preset rules save disabled; edits keep existing enabled flag. */
+  const [ruleEnabled, setRuleEnabled] = useState(true);
 
   const [execOpen, setExecOpen] = useState(false);
   const [execRule, setExecRule] = useState<WhatsAppAutomationRuleDto | null>(null);
@@ -91,7 +93,10 @@ export default function CrmWhatsAppAutomations() {
     void load();
   }, [load]);
 
-  const openEditor = async (rule?: WhatsAppAutomationRuleDto) => {
+  const openEditor = async (
+    rule?: WhatsAppAutomationRuleDto,
+    preset?: { name?: string; trigger?: string; reminderOffset?: number },
+  ) => {
     setWizardError(null);
     setEditorOpen(true);
     try {
@@ -123,6 +128,7 @@ export default function CrmWhatsAppAutomations() {
       setDelayMinutes(rule.delay_minutes || 0);
       setReminderOffset(rule.reminder_offset_minutes || 1440);
       setPurpose(rule.purpose || "utility");
+      setRuleEnabled(!!rule.is_enabled);
       try {
         setMappings(JSON.parse(rule.variable_mapping || "[]"));
       } catch {
@@ -131,14 +137,15 @@ export default function CrmWhatsAppAutomations() {
     } else {
       setEditId(null);
       setVersion(1);
-      setName("");
-      setTrigger("booking_created");
+      setName(preset?.name ?? "");
+      setTrigger(preset?.trigger ?? "booking_created");
       setConnectionId(0);
       setTemplateId(0);
       setDelayMinutes(0);
-      setReminderOffset(1440);
+      setReminderOffset(preset?.reminderOffset ?? 1440);
       setPurpose("utility");
       setMappings([]);
+      setRuleEnabled(!preset);
     }
   };
 
@@ -177,7 +184,7 @@ export default function CrmWhatsAppAutomations() {
         trigger_type: trigger,
         whatsapp_connection_id: connectionId,
         message_template_id: templateId,
-        is_enabled: true,
+        is_enabled: ruleEnabled,
         purpose,
         delay_minutes: delayMinutes,
         reminder_offset_minutes: isReminder(trigger) ? reminderOffset : null,
@@ -261,12 +268,53 @@ export default function CrmWhatsAppAutomations() {
           <p className="rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</p>
         )}
         {!loading && !error && list.length === 0 && (
-          <div className="flex flex-col items-center gap-2 py-16 text-center">
+          <div className="flex flex-col items-center gap-3 py-16 text-center">
             <Workflow className="h-9 w-9 text-[#cfd6e0]" />
             <p className="text-[13px] font-medium text-[#1a1a1a]">No automation rules yet</p>
             <p className="max-w-sm text-[12px] text-[#5b6572]">
-              Connect WhatsApp under Profile, approve a template, then map a booking or event trigger.
+              Start from a preset (opens the editor — save as disabled until a connection and approved
+              template are selected), or create a custom rule.
             </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8"
+                onClick={() => void openEditor(undefined, {
+                  name: "Booking created thank-you",
+                  trigger: "booking_created",
+                })}
+              >
+                Booking created
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8"
+                onClick={() => void openEditor(undefined, {
+                  name: "Booking reminder (24h)",
+                  trigger: "booking_reminder",
+                  reminderOffset: 1440,
+                })}
+              >
+                Booking reminder
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8"
+                onClick={() => void openEditor(undefined, {
+                  name: "Event reminder (24h)",
+                  trigger: "event_reminder",
+                  reminderOffset: 1440,
+                })}
+              >
+                Event reminder
+              </Button>
+            </div>
           </div>
         )}
         <div className="space-y-2">

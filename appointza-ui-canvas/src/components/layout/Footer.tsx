@@ -11,7 +11,7 @@ const Footer = () => {
           <div className="col-span-1 md:col-span-2">
             <div className="flex items-center mb-4">
               <div className="mr-2">
-                <img src="/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png" alt="Appointza Logo" className="w-8 h-8" />
+                <img src="/images/appointza-logo.png" alt="Appointza Logo" className="w-8 h-8" />
               </div>
               <span className="text-xl font-bold">Appointza</span>
             </div>

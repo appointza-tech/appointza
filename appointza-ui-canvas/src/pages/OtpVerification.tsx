@@ -225,7 +225,7 @@ const OtpVerification = () => {
           <div className="mb-6 lg:hidden">
             <div className="flex items-center gap-2">
               <img
-                src="/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png"
+                src="/images/appointza-logo.png"
                 alt="Appointza"
                 className="h-9 w-9 object-contain"
               />
@@ -348,7 +348,7 @@ const OtpVerification = () => {
         <div className="pointer-events-none absolute -bottom-32 -right-32 hidden h-96 w-96 rounded-full bg-white/10 blur-3xl md:block" />
         <Link to="/" className="relative flex items-center gap-3">
           <img
-            src="/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png"
+            src="/images/appointza-logo.png"
             alt="Appointza"
             className="h-10 w-10 rounded-lg bg-white/10 p-1 object-contain backdrop-blur"
           />

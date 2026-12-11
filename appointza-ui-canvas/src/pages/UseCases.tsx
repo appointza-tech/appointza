@@ -1,7 +1,6 @@
-
-import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { Seo } from "@/components/Seo";
 import { 
   Stethoscope, 
   BookOpen, 
@@ -132,9 +131,11 @@ const UseCases = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Helmet>
-        <title>Use Cases - Appointza</title>
-      </Helmet>
+      <Seo
+        title="Use cases"
+        description="How salons, clinics, consultants, and venues use Appointza for bookings and stays."
+        canonical="https://appointza.com/use-cases"
+      />
       
       <Header />
       

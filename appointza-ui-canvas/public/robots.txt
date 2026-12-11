@@ -1,13 +1,15 @@
 User-agent: *
 Allow: /
 
-# Sitemap
-Sitemap: /sitemap.xml
-
-# Disallow admin and API routes
+# Authenticated / private app surfaces
 Disallow: /api/
 Disallow: /organization/
 Disallow: /user/
+Disallow: /super-admin/
 Disallow: /login
 Disallow: /register
 Disallow: /otp
+Disallow: /book
+Disallow: /book/
+
+Sitemap: https://appointza.com/sitemap.xml

@@ -2,15 +2,15 @@ import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import UserSidebar from "./UserSidebar";
 import UserBottomNav from "./UserBottomNav";
-
-interface UserLayoutProps {
-  children: React.ReactNode;
-}
-
+import { Seo } from "@/components/Seo";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSafeArea } from "@/hooks/useSafeArea";
 import { cn } from "@/lib/utils";
 import { Capacitor } from "@capacitor/core";
+
+interface UserLayoutProps {
+  children: React.ReactNode;
+}
 
 const UserLayout: React.FC<UserLayoutProps> = ({ children }) => {
   const isMobile = useIsMobile();
@@ -41,6 +41,7 @@ const UserLayout: React.FC<UserLayoutProps> = ({ children }) => {
   
   return (
     <div className="app-shell min-h-screen bg-[#f5f7f9] safe-area-sides">
+      <Seo title="My account" description="Appointza customer workspace." noindex />
       <UserSidebar />
       <div
         className={cn(

@@ -18,7 +18,7 @@ import {
 
 const Index = () => {
   const seoBaseUrl = getAppBaseUrl() || window.location.origin;
-  const seoImageUrl = `${seoBaseUrl}/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png`;
+  const seoImageUrl = `${seoBaseUrl}/images/appointza-logo.png`;
   const initialCustomDomain = extractOrganisationCustomSubdomain(window.location.host);
   const [isCustomDomain, setIsCustomDomain] = useState<boolean>(!!initialCustomDomain);
   const [isProcessingCustomDomain, setIsProcessingCustomDomain] = useState<boolean>(!!initialCustomDomain);

@@ -39,7 +39,10 @@ export class WhatsAppTemplateService {
       `${this.baseurl}${query ? `?${query}` : ""}`,
       false,
       {},
-      params?.signal ? { signal: params.signal } : undefined,
+      {
+        signal: params?.signal,
+        timeout: 25000,
+      },
     );
     return resp.item ?? [];
   }

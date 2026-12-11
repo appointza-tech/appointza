@@ -20,7 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
+import { filterCrmNavLinks } from "@/utils/crmFeatures.util";
 
 const crmNavTriggerClass =
   "relative flex h-auto w-full items-center justify-start gap-2.5 rounded-md px-3 py-2 text-left text-[13px] font-medium text-[#5b6572] no-underline shadow-none transition-colors hover:bg-[#f4f6f9] hover:text-[#1a1a1a]";
@@ -28,7 +30,7 @@ const crmNavTriggerClass =
 const crmNavActiveClass =
   "bg-[#eef2f7] text-[#1a1a1a] hover:bg-[#eef2f7] hover:text-[#1a1a1a] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-[#2a5af5]";
 
-const crmLinks = [
+const ALL_CRM_LINKS = [
   { to: "/organization/crm", label: "CRM Dashboard", icon: LayoutDashboard, end: true },
   {
     to: "/organization/crm/business-profile",
@@ -51,7 +53,7 @@ const crmLinks = [
     label: "WhatsApp Campaigns",
     icon: MessageCircle,
     end: false,
-  }, // Phase 5 campaign builder
+  },
   { to: "/organization/crm/templates", label: "WhatsApp Templates", icon: FileText, end: false },
   {
     to: "/organization/crm/whatsapp/automations",
@@ -77,12 +79,15 @@ function isCrmLinkActive(pathname: string, to: string, end: boolean): boolean {
 export default function CrmLayout() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { isSuperAdmin } = useAuth();
+
+  const crmLinks = filterCrmNavLinks(ALL_CRM_LINKS, { isSuperAdmin });
 
   const activePath =
     [...crmLinks]
       .reverse()
       .find((item) => isCrmLinkActive(location.pathname, item.to, item.end))?.to ??
-    "/organization/crm";
+    "/organization/crm/contacts";
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#f5f7f9] lg:flex-row">

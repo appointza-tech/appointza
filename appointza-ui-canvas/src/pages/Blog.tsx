@@ -1,7 +1,6 @@
-
-import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { Seo } from "@/components/Seo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -127,9 +126,11 @@ const Blog = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Helmet>
-        <title>Blog - Appointza</title>
-      </Helmet>
+      <Seo
+        title="Blog"
+        description="Appointza blog — booking tips, product updates, and business operations ideas."
+        canonical="https://appointza.com/blog"
+      />
       
       <Header />
       

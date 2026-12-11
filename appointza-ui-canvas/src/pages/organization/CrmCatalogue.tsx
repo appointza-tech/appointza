@@ -147,15 +147,22 @@ export default function CrmCatalogue() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-lg font-semibold text-appointza-navy md:text-xl">
-              Business Profile
+              Org catalogue
             </h1>
             <p className="mt-1 text-sm text-stone-500">
-              Read-only overview. Manage services at{" "}
+              Read-only overview. Edit offerings under{" "}
               <Link
                 to="/organization/services?kind=services"
                 className="font-medium text-blue-600 hover:underline"
               >
                 Services
+              </Link>
+              {" "}or{" "}
+              <Link
+                to="/organization/hospitality"
+                className="font-medium text-blue-600 hover:underline"
+              >
+                Hospitality
               </Link>
               .
             </p>

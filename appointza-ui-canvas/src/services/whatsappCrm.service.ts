@@ -58,7 +58,10 @@ export class WhatsAppCrmService {
       `${this.baseurl}/messaging-contacts${query ? `?${query}` : ""}`,
       false,
       {},
-      params?.signal ? { signal: params.signal } : undefined,
+      {
+        signal: params?.signal,
+        timeout: 25000,
+      },
     );
     return resp.item ?? [];
   }
@@ -107,7 +110,10 @@ export class WhatsAppCrmService {
       `${this.baseurl}/conversations${query ? `?${query}` : ""}`,
       false,
       {},
-      params?.signal ? { signal: params.signal } : undefined,
+      {
+        signal: params?.signal,
+        timeout: 25000,
+      },
     );
     return resp.item ?? [];
   }
@@ -131,7 +137,7 @@ export class WhatsAppCrmService {
       `${this.baseurl}/conversations/${conversationId}/messages?limit=${limit}`,
       false,
       {},
-      signal ? { signal } : undefined,
+      { signal, timeout: 25000 },
     );
     return resp.item ?? [];
   }

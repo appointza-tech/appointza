@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import {
   ExternalLink,
   Globe,
@@ -18,6 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import type { CrmDiscoveredPlace } from "@/models/crmLeadDiscovery.model";
 import { OrganisationCrmService } from "@/services/organisationCrm.service";
 import { environment } from "@/utils/environment";
+import { crmFeatures } from "@/utils/crmFeatures.util";
 import {
   loadGoogleMaps,
   type GoogleMapInstance,
@@ -39,10 +40,11 @@ function apiErrorMessage(err: unknown, fallback: string): string {
 }
 
 export default function CrmBusinessDiscovery() {
-  const { user } = useAuth();
+  const { user, isSuperAdmin } = useAuth();
   const { toast } = useToast();
   const service = useMemo(() => new OrganisationCrmService(), []);
   const organisationId = resolveOrganisationId(user?.organisationid);
+  const discoveryAllowed = crmFeatures.businessDiscovery || isSuperAdmin;
 
   const [query, setQuery] = useState("salon in Velachery");
   const [requirePhone, setRequirePhone] = useState(false);
@@ -299,6 +301,10 @@ export default function CrmBusinessDiscovery() {
       setSavingAll(false);
     }
   };
+
+  if (!discoveryAllowed) {
+    return <Navigate to="/organization/crm/contacts" replace />;
+  }
 
   return (
     <OrganizationPageShell className="box-border h-full min-h-0 overflow-hidden bg-[#f5f7f9] p-3 md:p-4">

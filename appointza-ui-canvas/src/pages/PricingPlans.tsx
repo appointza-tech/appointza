@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { Seo } from "@/components/Seo";
 import { Link } from "react-router-dom";
 import { PlanCards } from "@/components/subscription/PlanCards";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,11 @@ const PricingPlans = () => {
 
   return (
     <div className="min-h-screen bg-white">
+      <Seo
+        title="Plans & pricing"
+        description="Appointza pricing — free plan with monthly booking quota, clear paid tiers."
+        canonical="https://appointza.com/plans"
+      />
       <Header />
       <main>
         <section className="pt-32 pb-20 px-4 bg-appointza-light">

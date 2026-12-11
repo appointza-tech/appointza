@@ -336,7 +336,15 @@ export default function CrmUnifiedInbox() {
           return;
         }
         if (!append) {
-          setListError(err instanceof Error ? err.message : "Failed to load conversations.");
+          const code = (err as { code?: string })?.code;
+          const timedOut = code === "ECONNABORTED" || code === "ERR_CANCELED" || /timeout/i.test(String((err as Error)?.message || ""));
+          setListError(
+            timedOut
+              ? "Chats request timed out. Check your connection and try again."
+              : err instanceof Error
+                ? err.message
+                : "Failed to load conversations.",
+          );
           setConversations([]);
         }
       } finally {
@@ -446,7 +454,16 @@ export default function CrmUnifiedInbox() {
         return;
       }
       if (selectedIdRef.current === conversationId) {
-        setMessagesError(err instanceof Error ? err.message : "Failed to load messages.");
+        const code = (err as { code?: string })?.code;
+        const timedOut =
+          code === "ECONNABORTED" || /timeout/i.test(String((err as Error)?.message || ""));
+        setMessagesError(
+          timedOut
+            ? "Messages request timed out. Tap Retry."
+            : err instanceof Error
+              ? err.message
+              : "Failed to load messages.",
+        );
         setMessages([]);
       }
     } finally {
@@ -843,10 +860,14 @@ export default function CrmUnifiedInbox() {
               {connectionState !== "connected" && (
                 <span
                   className="inline-flex items-center gap-1 rounded-full bg-black/15 px-2 py-1 text-[10px]"
-                  title="Realtime connection unavailable — refreshing periodically"
+                  title={
+                    connectionState === "connecting"
+                      ? "Connecting to live updates… Chats still load over HTTP; list refreshes every 20s."
+                      : "Live updates unavailable (SignalR). Chats still load over HTTP; list refreshes every 20s. Check network or reconnect WhatsApp under Profile → WhatsApp."
+                  }
                 >
                   <WifiOff className="h-3 w-3" aria-hidden />
-                  Offline
+                  {connectionState === "connecting" ? "Connecting…" : "Live offline"}
                 </span>
               )}
               <button
@@ -1202,9 +1223,20 @@ export default function CrmUnifiedInbox() {
                   </div>
                 )}
                 {messagesError && (
-                  <p className="mx-auto max-w-sm rounded-lg bg-[#ffebee] px-3 py-2 text-center text-[12px] text-[#b71c1c] shadow-sm">
-                    {messagesError}
-                  </p>
+                  <div className="mx-auto flex max-w-sm flex-col items-center gap-2 rounded-lg bg-[#ffebee] px-3 py-2 text-center shadow-sm">
+                    <p className="text-[12px] text-[#b71c1c]">{messagesError}</p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8"
+                      onClick={() => {
+                        if (selectedId) void loadMessages(selectedId);
+                      }}
+                    >
+                      Retry
+                    </Button>
+                  </div>
                 )}
                 {!messagesLoading && !messagesError && messages.length === 0 && (
                   <div className="mx-auto mt-6 max-w-sm rounded-lg bg-[#ffeecd] px-3 py-2 text-center text-[12px] text-[#54656f] shadow-sm">

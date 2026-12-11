@@ -1,7 +1,6 @@
-
-import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { Seo } from "@/components/Seo";
 import { 
   Calendar, 
   Clock, 
@@ -98,9 +97,11 @@ const Features = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Helmet>
-        <title>Features - Appointza</title>
-      </Helmet>
+      <Seo
+        title="Features"
+        description="Appointza features for online booking, WhatsApp, payments, staff, and multi-location management."
+        canonical="https://appointza.com/features"
+      />
       
       <Header />
       

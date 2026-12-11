@@ -1,8 +1,8 @@
 
 import { useState } from "react";
-import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { Seo } from "@/components/Seo";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -92,9 +92,11 @@ const HelpCenter = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Helmet>
-        <title>Help Center - Appointza</title>
-      </Helmet>
+      <Seo
+        title="Help center"
+        description="Appointza help center — FAQs for booking, WhatsApp, payments, and organisation setup."
+        canonical="https://appointza.com/help"
+      />
       
       <Header />
       

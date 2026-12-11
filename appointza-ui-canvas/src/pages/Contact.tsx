@@ -1,8 +1,8 @@
 
 import { useState } from "react";
-import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { Seo } from "@/components/Seo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -91,9 +91,11 @@ const Contact = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Helmet>
-        <title>Contact Us - Appointza</title>
-      </Helmet>
+      <Seo
+        title="Contact"
+        description="Contact Appointza support and sales."
+        canonical="https://appointza.com/contact"
+      />
       
       <Header />
       

@@ -41,7 +41,7 @@ const Header = () => {
           {/* Logo */}
           <Link to="/" className="flex items-center flex-shrink-0">
             <div className="mr-1 sm:mr-2">
-              <img src="/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png" alt="Appointza Logo" className="w-6 h-6 sm:w-8 sm:h-8" />
+              <img src="/images/appointza-logo.png" alt="Appointza Logo" className="w-6 h-6 sm:w-8 sm:h-8" />
             </div>
             <span className={`text-base sm:text-lg md:text-xl font-bold ${isScrolled ? 'text-appointza-navy' : 'text-appointza-navy'}`}>
               Appointza

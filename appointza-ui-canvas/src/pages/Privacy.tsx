@@ -1,14 +1,15 @@
-
-import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { Seo } from "@/components/Seo";
 
 const Privacy = () => {
   return (
     <div className="min-h-screen bg-gray-50">
-      <Helmet>
-        <title>Privacy Policy - Appointza</title>
-      </Helmet>
+      <Seo
+        title="Privacy Policy"
+        description="Appointza privacy policy."
+        canonical="https://appointza.com/privacy"
+      />
       
       <Header />
       

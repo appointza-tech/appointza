@@ -1,14 +1,15 @@
-
-import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { Seo } from "@/components/Seo";
 
 const Terms = () => {
   return (
     <div className="min-h-screen bg-gray-50">
-      <Helmet>
-        <title>Terms of Service - Appointza</title>
-      </Helmet>
+      <Seo
+        title="Terms of Service"
+        description="Appointza terms and conditions."
+        canonical="https://appointza.com/terms"
+      />
       
       <Header />
       

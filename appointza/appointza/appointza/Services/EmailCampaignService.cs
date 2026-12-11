@@ -308,6 +308,48 @@ namespace appointza.Services
                 return count;
             }
 
+            // BUG-58: booked customers with email (users linked via appointments/events).
+            if (mode == "customers_with_email")
+            {
+                string customerSql = @"
+                    SELECT DISTINCT u.id,
+                           COALESCE(u.name, '') AS name,
+                           COALESCE(u.email, '') AS email
+                    FROM users u
+                    WHERE u.email IS NOT NULL AND btrim(u.email) <> ''
+                      AND (
+                        EXISTS (
+                            SELECT 1 FROM appoinment a
+                            WHERE a.userid = u.id
+                              AND a.organisationid = @organisation_id
+                              AND a.isactive = TRUE
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM event_bookings eb
+                            INNER JOIN events e ON e.id = eb.event_id
+                            WHERE eb.user_id = u.id
+                              AND e.organisation_id = @organisation_id
+                              AND eb.isactive = TRUE
+                              AND e.isactive = TRUE
+                        )
+                      )
+                    ORDER BY u.id DESC
+                    LIMIT 500;";
+                using var customerCmd = db.GetCommand(customerSql);
+                db.AddParameter(customerCmd, "organisation_id", DbTypes.Types.Long).Value = orgId;
+                using var customerReader = await db.Execute(customerCmd);
+                var customerSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                while (await customerReader.ReadAsync())
+                {
+                    var email = (customerReader["email"]?.ToString() ?? "").Trim();
+                    var name = customerReader["name"]?.ToString() ?? "";
+                    if (!LooksLikeEmail(email) || !customerSeen.Add(email)) continue;
+                    if (await InsertRecipient(db, orgId, campaignId, null, name, email)) count++;
+                }
+                return count;
+            }
+
             string sql = @"
                 SELECT id, COALESCE(name, '') AS name, COALESCE(email, '') AS email
                 FROM enquiries

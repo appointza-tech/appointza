@@ -1,4 +1,3 @@
-
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import {
   ORG_SIDEBAR_OFFSET_CLASS,
@@ -10,6 +9,7 @@ import OrganizationSidebar from "./OrganizationSidebar";
 import OnboardingSidebar from "./OnboardingSidebar";
 import OrganizationTopBar from "./OrganizationTopBar";
 import DashboardSwitcher from "./DashboardSwitcher";
+import { Seo } from "@/components/Seo";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
@@ -294,6 +294,7 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
 
   return (
     <OrgTemplateAssetsProvider>
+    <Seo title="Organisation" description="Appointza organisation workspace." noindex />
     <div
       className={cn(
         "app-shell h-dvh overflow-hidden safe-area-sides",

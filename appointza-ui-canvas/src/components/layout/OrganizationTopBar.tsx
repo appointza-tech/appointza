@@ -61,7 +61,7 @@ export default function OrganizationTopBar({ className }: { className?: string }
     >
       <Link to="/organization/dashboard" className="flex min-w-0 shrink-0 items-center gap-2.5 no-underline">
         <img
-          src="/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png"
+          src="/images/appointza-logo.png"
           alt=""
           className="h-7 w-7 object-contain"
         />

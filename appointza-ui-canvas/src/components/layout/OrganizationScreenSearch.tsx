@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import {
   filterOrganizationScreens,
   groupOrganizationScreens,
+  visibleOrganizationScreenSearchItems,
   type OrgScreenSearchItem,
 } from "@/utils/organizationScreenSearch.util";
 
@@ -19,6 +21,7 @@ export default function OrganizationScreenSearch({
   focusToken = 0,
 }: OrganizationScreenSearchProps) {
   const navigate = useNavigate();
+  const { isSuperAdmin } = useAuth();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -26,7 +29,14 @@ export default function OrganizationScreenSearch({
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const results = useMemo(() => filterOrganizationScreens(query), [query]);
+  const searchableItems = useMemo(
+    () => visibleOrganizationScreenSearchItems({ isSuperAdmin }),
+    [isSuperAdmin],
+  );
+  const results = useMemo(
+    () => filterOrganizationScreens(query, searchableItems),
+    [query, searchableItems],
+  );
   const groups = useMemo(() => groupOrganizationScreens(results), [results]);
 
   useEffect(() => {

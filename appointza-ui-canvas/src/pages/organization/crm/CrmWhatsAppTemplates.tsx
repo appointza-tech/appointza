@@ -144,7 +144,16 @@ export default function CrmWhatsAppTemplates() {
       } catch (err: unknown) {
         if ((err as { code?: string })?.code === "ERR_CANCELED") return;
         if (!append) {
-          setError(err instanceof Error ? err.message : "Failed to load templates.");
+          const code = (err as { code?: string })?.code;
+          const timedOut =
+            code === "ECONNABORTED" || /timeout/i.test(String((err as Error)?.message || ""));
+          setError(
+            timedOut
+              ? "Templates request timed out (25s). Check WhatsApp connection under Profile, then Retry."
+              : err instanceof Error
+                ? err.message
+                : "Failed to load templates.",
+          );
           setTemplates([]);
         }
       } finally {
@@ -373,9 +382,10 @@ export default function CrmWhatsAppTemplates() {
             {!loading && !error && templates.length === 0 && (
               <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
                 <FileText className="h-8 w-8 text-[#cfd6e0]" />
-                <p className="text-[13px] font-medium text-[#1a1a1a]">No templates yet</p>
+                <p className="text-[13px] font-medium text-[#1a1a1a]">No templates found</p>
                 <p className="text-[12px] text-[#5b6572]">
-                  Synchronize from Meta or create a template. Connect WhatsApp under Profile if this fails.
+                  This list is empty — not stuck loading. Synchronize from Meta or create a template.
+                  Connect WhatsApp under Profile → WhatsApp if sync fails.
                 </p>
               </div>
             )}

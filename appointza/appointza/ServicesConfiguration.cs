@@ -109,7 +109,11 @@ namespace appointza
             services.AddScoped<ReportParameterOptionsService>();
             services.AddScoped<ReportExecutionService>();
             services.AddScoped<ReportExportService>();
-            services.AddHttpClient<WhatsAppCloudApiClient>();
+            // BUG-67: bound Meta Graph calls so template sync / send cannot hang forever.
+            services.AddHttpClient<WhatsAppCloudApiClient>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(30);
+            });
             services.AddSingleton<WhatsAppCrmRealtimePublisher>();
             services.AddScoped<WhatsAppOutboundGuard>();
             services.AddScoped<WhatsAppCrmService>();

@@ -474,7 +474,7 @@ const Login = () => {
 
         <Link to="/" className="relative z-10 flex items-center gap-2.5">
           <img
-            src="/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png"
+            src="/images/appointza-logo.png"
             alt="Appointza"
             className="h-9 w-9 object-contain"
           />

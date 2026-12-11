@@ -122,7 +122,7 @@ function normalizeStatus(status?: string) {
 }
 
 export default function OrganizationLeads() {
-  const { user } = useAuth();
+  const { user, isSuperAdmin } = useAuth();
   const { toast } = useToast();
   const enquiryService = useMemo(() => new EnquiryService(), []);
   const referenceTypeService = useMemo(() => new ReferenceTypeService(), []);
@@ -141,6 +141,8 @@ export default function OrganizationLeads() {
   const [isLoading, setIsLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
   const [form, setForm] = useState<LeadFormState>(emptyLeadForm);
   const [leadTypes, setLeadTypes] = useState<ReferenceValue[]>([]);
   const [leadSources, setLeadSources] = useState<ReferenceValue[]>([]);
@@ -307,6 +309,14 @@ export default function OrganizationLeads() {
       if (statusTab !== "all" && status !== statusTab) return false;
       if (filterType !== "all" && (lead.lead_type || "") !== filterType) return false;
       if (filterSource !== "all" && (lead.source || "") !== filterSource) return false;
+      // BUG-48: hide map-imported leads from the default "all sources" view for normal orgs.
+      if (
+        !isSuperAdmin &&
+        filterSource === "all" &&
+        (lead.source || "").trim().toLowerCase() === "google places"
+      ) {
+        return false;
+      }
       if (filterCategory !== "all" && (lead.category || "") !== filterCategory) return false;
 
       if (!query) return true;
@@ -330,11 +340,61 @@ export default function OrganizationLeads() {
       };
       return haystacks[searchField].includes(query);
     });
-  }, [leads, search, searchField, statusTab, filterType, filterSource, filterCategory]);
+  }, [
+    leads,
+    search,
+    searchField,
+    statusTab,
+    filterType,
+    filterSource,
+    filterCategory,
+    isSuperAdmin,
+  ]);
 
   useEffect(() => {
     setPage(1);
+    setSelectedIds(new Set());
   }, [search, searchField, statusTab, filterType, filterSource, filterCategory, pageSize]);
+
+  const updateLeadStatus = async (lead: Enquiry, nextStatus: string) => {
+    try {
+      await enquiryService.update({ ...lead, status: nextStatus });
+      setLeads((prev) =>
+        prev.map((row) => (row.id === lead.id ? { ...row, status: nextStatus } : row)),
+      );
+      toast({ title: `Marked as ${nextStatus}` });
+    } catch {
+      toast({ title: "Could not update status", variant: "destructive" });
+    }
+  };
+
+  const bulkUpdateStatus = async (nextStatus: string) => {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    let ok = 0;
+    try {
+      for (const id of ids) {
+        const lead = leads.find((l) => l.id === id);
+        if (!lead) continue;
+        try {
+          await enquiryService.update({ ...lead, status: nextStatus });
+          ok += 1;
+        } catch {
+          // continue remaining
+        }
+      }
+      setLeads((prev) =>
+        prev.map((row) => (selectedIds.has(row.id) ? { ...row, status: nextStatus } : row)),
+      );
+      setSelectedIds(new Set());
+      toast({
+        title: ok === ids.length ? `Updated ${ok} leads` : `Updated ${ok} of ${ids.length} leads`,
+      });
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const totalPages = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
   const pagedLeads = useMemo(() => {
@@ -480,6 +540,54 @@ export default function OrganizationLeads() {
           </Select>
         </div>
 
+        {selectedIds.size > 0 && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#eef1f5] bg-[#f8fafc] px-4 py-2">
+            <span className="text-[12px] font-medium text-[#344054]">
+              {selectedIds.size} selected
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7"
+              disabled={bulkBusy}
+              onClick={() => void bulkUpdateStatus("contacted")}
+            >
+              Mark contacted
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7"
+              disabled={bulkBusy}
+              onClick={() => void bulkUpdateStatus("converted")}
+            >
+              Mark converted
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7"
+              disabled={bulkBusy}
+              onClick={() => void bulkUpdateStatus("closed")}
+            >
+              Close
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7"
+              disabled={bulkBusy}
+              onClick={() => setSelectedIds(new Set())}
+            >
+              Clear
+            </Button>
+          </div>
+        )}
+
         <p className="shrink-0 px-4 py-2 text-[12px] text-[#667085]">
           Showing{" "}
           <span className="font-medium text-[#344054]">
@@ -521,6 +629,28 @@ export default function OrganizationLeads() {
               <Table className="min-w-[980px]">
                 <TableHeader className="sticky top-0 z-10 bg-white">
                   <TableRow className="border-[#eef1f5] hover:bg-transparent">
+                    <TableHead className="h-9 w-10 px-3">
+                      <input
+                        type="checkbox"
+                        className="h-3.5 w-3.5"
+                        aria-label="Select all on page"
+                        checked={
+                          pagedLeads.length > 0 &&
+                          pagedLeads.every((l) => selectedIds.has(l.id))
+                        }
+                        onChange={(e) => {
+                          setSelectedIds((prev) => {
+                            const next = new Set(prev);
+                            if (e.target.checked) {
+                              for (const l of pagedLeads) next.add(l.id);
+                            } else {
+                              for (const l of pagedLeads) next.delete(l.id);
+                            }
+                            return next;
+                          });
+                        }}
+                      />
+                    </TableHead>
                     <TableHead className="h-9 px-4 text-[12px] font-medium text-[#667085]">
                       Contact
                     </TableHead>
@@ -565,6 +695,22 @@ export default function OrganizationLeads() {
                         key={lead.id}
                         className="border-[#eef1f5] hover:bg-[#fafbfc]"
                       >
+                        <TableCell className="px-3 py-3 align-middle">
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5"
+                            aria-label={`Select ${primaryContact}`}
+                            checked={selectedIds.has(lead.id)}
+                            onChange={(e) => {
+                              setSelectedIds((prev) => {
+                                const next = new Set(prev);
+                                if (e.target.checked) next.add(lead.id);
+                                else next.delete(lead.id);
+                                return next;
+                              });
+                            }}
+                          />
+                        </TableCell>
                         <TableCell className="px-4 py-3 align-top">
                           <p className="text-[13px] font-medium text-[#1a1a1a]">
                             {primaryContact}
@@ -638,13 +784,17 @@ export default function OrganizationLeads() {
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem
-                                  className="text-[#b42318] focus:text-[#b42318]"
-                                  onClick={() =>
-                                    toast({
-                                      title: "Coming soon",
-                                      description: "Lead close / archive will be available next.",
-                                    })
-                                  }
+                                  onClick={() => void updateLeadStatus(lead, "contacted")}
+                                >
+                                  Mark contacted
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => void updateLeadStatus(lead, "converted")}
+                                >
+                                  Mark converted
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => void updateLeadStatus(lead, "closed")}
                                 >
                                   Close lead
                                 </DropdownMenuItem>

@@ -45,7 +45,7 @@ export function PublicBrowseShell({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <Link to="/" className="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity w-fit">
             <img
-              src="/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png"
+              src="/images/appointza-logo.png"
               alt=""
               width={32}
               height={32}

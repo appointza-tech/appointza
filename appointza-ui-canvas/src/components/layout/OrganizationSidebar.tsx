@@ -46,7 +46,7 @@ const SidebarLink = ({
   const location = useLocation();
   const pathOnly = to.split("?")[0];
   const isActive =
-    pathOnly === '/organization/crm'
+    pathOnly === '/organization/crm' || pathOnly.startsWith('/organization/crm/')
       ? location.pathname === '/organization/crm' ||
         location.pathname.startsWith('/organization/crm/')
       : location.pathname === pathOnly ||
@@ -217,7 +217,7 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
             </SidebarLink>
           )}
           {hasClientsAccess && (
-            <SidebarLink to="/organization/crm" icon={ContactRound} collapsed={isCollapsed}>
+            <SidebarLink to="/organization/crm/contacts" icon={ContactRound} collapsed={isCollapsed}>
               CRM
             </SidebarLink>
           )}

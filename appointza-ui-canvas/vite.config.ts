@@ -93,6 +93,8 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: wwwrootOutDir,
       emptyOutDir: true,
+      // BUG-65: do not publish browser sourcemaps in production builds.
+      sourcemap: false,
     },
     esbuild:
       mode === "production"

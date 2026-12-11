@@ -102,7 +102,7 @@ const OrganizationBottomNav = () => {
     },
     {
       id: 'crm',
-      to: '/organization/crm',
+      to: '/organization/crm/contacts',
       icon: ContactRound,
       label: 'CRM',
       shortLabel: 'CRM',

@@ -301,6 +301,9 @@ export default function CrmEmailCampaigns() {
                   <SelectItem value="leads_with_email">
                     CRM leads with email
                   </SelectItem>
+                  <SelectItem value="customers_with_email">
+                    Customers with email
+                  </SelectItem>
                   <SelectItem value="manual">Manual email list</SelectItem>
                 </SelectContent>
               </Select>
@@ -318,7 +321,9 @@ export default function CrmEmailCampaigns() {
             ) : (
               <div className="flex items-end">
                 <p className="text-[12px] text-stone-500">
-                  Sends to active leads/contacts that have an email on file (max 500).
+                  {audienceMode === "customers_with_email"
+                    ? "Sends to booked customers (users) with an email on file for this organisation (max 500). Not fully merged with CRM leads yet."
+                    : "Sends to active leads/contacts that have an email on file (max 500)."}
                 </p>
               </div>
             )}

@@ -95,3 +95,76 @@ Also set a billing alert on the Maps key.
 - [ ] `/health/ready` → 200 when DB is up
 - [ ] Security headers present on HTML and API
 - [ ] GCP Maps / Firebase / VAPID restrictions reviewed manually
+
+---
+
+# P4 CRM + P5 SEO / hosting (BUG-46 … BUG-69)
+
+Ship the UI + API build that includes CRM feature gates, WhatsApp UX timeouts, email audience `customers_with_email`, SEO static files, and nginx updates. **Do not auto-run SQL migrations** below — apply manually after review.
+
+## 8. CRM feature gates (BUG-46 … BUG-50, BUG-59)
+
+- No server step. UI hides Pipeline / Tasks / CRM Dashboard / Find businesses (super-admin only for discovery).
+- Routes redirect: `/organization/crm` → contacts; `pipeline` / `tasks` → contacts; `settings` / `segments` / `whatsapp/settings` → profile or contacts.
+- Confirm after deploy: org CRM menu no longer shows Pipeline / Tasks / Find businesses (unless logged in as super-admin).
+
+## 9. Optional DB migrations — do not run from CI (BUG-51, BUG-66)
+
+Files (owner applies):
+
+| File | Purpose |
+|------|---------|
+| `appointza/appointza/Database/migrations/add_enquiries_client_user_id_link.sql` | `enquiries.user_id` link to `users` (Customers↔CRM Partial) |
+| `appointza/appointza/Database/migrations/idx_room_bookings_customers_performance.sql` | Hospitality / appointment / phone indexes |
+| `appointza/appointza/Database/whatsapp_automation_presets_seed.sql` | Optional disabled automation presets (commented; prefer UI presets) |
+
+```bash
+# Example only — review first
+psql "$DATABASE_URL" -f appointza/appointza/Database/migrations/add_enquiries_client_user_id_link.sql
+psql "$DATABASE_URL" -f appointza/appointza/Database/migrations/idx_room_bookings_customers_performance.sql
+```
+
+After `enquiries.user_id` exists, a follow-up can wire booking create → upsert; that is **not** in this release.
+
+## 10. WhatsApp / Graph timeouts (BUG-53, BUG-55, BUG-67)
+
+- Frontend: 25s axios timeouts + Retry on inbox chats/messages and templates.
+- Backend: `WhatsAppCloudApiClient` HttpClient timeout = 30s (`ServicesConfiguration`).
+- No Redis/memory cache for Graph metadata in this pass — measure latency first (BUG-68).
+
+## 11. nginx SEO + caching (BUG-60, BUG-61, BUG-63, BUG-64, BUG-65)
+
+1. Re-install/adapt `deploy/nginx/appointza.conf` (www→apex already present; gzip + `/assets/` immutable; `/lovable-uploads/` → `/images/appointza-logo.png`; robots/sitemap locations).
+2. `sudo nginx -t && sudo systemctl reload nginx`
+3. Confirm:
+   - `curl -sI https://www.appointza.com/` → `301` to apex
+   - `curl -sI https://appointza.com/assets/…` → `Cache-Control: … immutable` (when fingerprinted assets are hit)
+   - `curl -s https://appointza.com/robots.txt` contains absolute `Sitemap: https://appointza.com/sitemap.xml`
+   - `curl -sI https://appointza.com/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png` → `301` to `/images/appointza-logo.png`
+4. **Brotli:** leave `brotli on;` commented unless `ngx_brotli` is installed.
+5. **Real 404s / prerender (BUG-60 Partial):** SPA still soft-404s unknown public paths via Kestrel `MapFallbackToFile`. Full `vite-react-ssg` was **not** wired (not in package.json / high risk). Options later:
+   - Serve `wwwroot` from nginx `root` + `try_files $uri $uri/ =404` for non-app prefixes, or
+   - Add a prerender/SSG pipeline and known-route allowlist.
+   - Static `public/404.html` is in the UI build for hosts that can point `error_page 404` at it when using static root.
+
+## 12. SEO content (BUG-61, BUG-62)
+
+- Vite copies `public/robots.txt`, `public/sitemap.xml`, `public/404.html`, `public/images/appointza-logo.png` into wwwroot.
+- App shells set `noindex` via `Seo`. Marketing pages use `Seo` with canonicals.
+- `index.html` default title is neutral (`Appointza`); meta keywords removed.
+
+## 13. Perf measurement (BUG-68, BUG-69)
+
+- React Query already uses `staleTime: 30000`.
+- After deploy, capture: CRM leads load time, WhatsApp inbox list + messages P95, template sync duration, Meta Graph call latency.
+- Apply SQL indexes only if EXPLAIN shows sequential scans on large tables.
+
+## P4/P5 checklist
+
+- [ ] UI + API build deployed
+- [ ] nginx conf reloaded; www→apex, gzip, assets cache, lovable 301
+- [ ] `/robots.txt` + `/sitemap.xml` publicly reachable
+- [ ] Optional SQL migrations reviewed (not auto-run)
+- [ ] Spot-check CRM menu gates + WhatsApp inbox timeout/retry
+- [ ] Email campaign audience “Customers with email” smoke-tested
+- [ ] Soft-404 strategy accepted or scheduled (prerender / static try_files)

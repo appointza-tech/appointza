@@ -345,7 +345,7 @@ const Register = () => {
         <div className="pointer-events-none absolute -right-16 bottom-1/3 h-64 w-64 rounded-full bg-[#93c5fd]/30 blur-3xl" />
         <Link to="/" className="relative z-10 flex items-center gap-2.5">
               <img
-                src="/lovable-uploads/6205c671-a6b9-4927-8268-bd1fa436cd0b.png"
+                src="/images/appointza-logo.png"
                 alt="Appointza"
                 className="h-9 w-9 object-contain"
               />

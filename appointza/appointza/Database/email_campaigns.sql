@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS email_campaigns (
     status VARCHAR(40) NOT NULL DEFAULT 'draft',
     -- draft | sending | sent | sent_with_errors | failed
     audience_mode VARCHAR(40) NOT NULL DEFAULT 'leads_with_email',
-    -- leads_with_email | manual
+    -- leads_with_email | customers_with_email | manual
     selected_count INT NOT NULL DEFAULT 0,
     sent_count INT NOT NULL DEFAULT 0,
     failed_count INT NOT NULL DEFAULT 0,
