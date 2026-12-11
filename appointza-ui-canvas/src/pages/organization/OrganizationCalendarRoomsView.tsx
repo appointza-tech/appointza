@@ -44,7 +44,11 @@ import {
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
 import { OrganisationRoom, ROOM_STATUSES } from "@/models/hospitality.model";
-import { parseDateOnlyLocal, roomAvailabilityClassName } from "@/utils/roomAmenities.util";
+import {
+  formatRoomTypeLabel,
+  parseDateOnlyLocal,
+  roomAvailabilityClassName,
+} from "@/utils/roomAmenities.util";
 import { resolveRoomStay, roomGuestName, roomGuestPhone } from "@/utils/roomBooking.util";
 import { Link } from "react-router-dom";
 
@@ -218,7 +222,7 @@ export function OrganizationCalendarRoomsView({
                         Room {room.room_number}
                       </p>
                       <p className="text-[13px] text-[#667085]">
-                        {room.room_name || room.room_type} · Floor {room.floor_number}
+                        {room.room_name || formatRoomTypeLabel(room.room_type)} · Floor {room.floor_number}
                       </p>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">

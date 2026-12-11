@@ -21,6 +21,18 @@ import {
   tdCls,
   thCls,
 } from "@/components/superadmin/ui";
+import { enumLabel } from "@/utils/enumLabel.util";
+
+function ownerSecondaryLine(ownerName: string | null | undefined, ownerEmail: string | null | undefined, ownerMobile: string | null | undefined): string {
+  const name = (ownerName || "").trim().toLowerCase();
+  const email = (ownerEmail || "").trim();
+  const mobile = (ownerMobile || "").trim();
+  const emailLooksValid = email.includes("@") && email.length > 3;
+  if (emailLooksValid && email.toLowerCase() !== name) return email;
+  if (mobile && mobile.toLowerCase() !== name) return mobile;
+  if (!emailLooksValid) return "No email";
+  return "No email";
+}
 
 const PAGE_SIZE = 20;
 
@@ -128,9 +140,16 @@ export default function SuperAdminOrganisations() {
                   </td>
                   <td className={tdCls}>
                     <div>{o.ownername || "-"}</div>
-                    <div className="text-xs text-[#7a8494]">{o.owneremail || o.ownermobile}</div>
+                    <div className="text-xs text-[#7a8494]">
+                      {ownerSecondaryLine(o.ownername, o.owneremail, o.ownermobile)}
+                    </div>
                   </td>
-                  <td className={tdCls}>{[o.primarytypecode, o.secondarytypecode].filter(Boolean).join(" / ") || "-"}</td>
+                  <td className={tdCls}>
+                    {[o.primarytypecode, o.secondarytypecode]
+                      .filter(Boolean)
+                      .map((code) => enumLabel(code))
+                      .join(" / ") || "—"}
+                  </td>
                   <td className={tdCls}>{o.locationcount}</td>
                   <td className={tdCls}>{o.usercount}</td>
                   <td className={tdCls}>

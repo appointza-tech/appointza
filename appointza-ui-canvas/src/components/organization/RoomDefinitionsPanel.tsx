@@ -11,7 +11,7 @@ import { hospitalityService } from "@/services/hospitality.service";
 import { organisationRoomsQueryKey, useOrganisationRooms } from "@/hooks/useOrganisationRooms";
 import { RoomEditorForm } from "@/components/organization/RoomEditorForm";
 import { ResponsiveEditSheet } from "@/components/organization/ResponsiveEditSheet";
-import { cloneRoom, defaultRoomCode } from "@/utils/roomAmenities.util";
+import { cloneRoom, defaultRoomCode, formatRoomTypeLabel } from "@/utils/roomAmenities.util";
 import {
   getActiveStayOnDate,
   getNextUpcomingStay,
@@ -362,7 +362,7 @@ export function RoomDefinitionsPanel({
               >
                 <p className="text-[14px] font-semibold text-[#1a1a1a]">Room {room.room_number}</p>
                 <p className="mt-0.5 text-[12px] capitalize text-[#667085]">
-                  {room.room_name || room.room_type} · Floor {room.floor_number}
+                  {room.room_name || formatRoomTypeLabel(room.room_type)} · Floor {room.floor_number}
                 </p>
                 {activeToday?.guest?.name ? (
                   <p className="mt-2 text-[12px] text-[#667085]">

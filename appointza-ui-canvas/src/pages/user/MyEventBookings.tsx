@@ -63,6 +63,7 @@ const MyEventBookings: React.FC = () => {
   const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [roomToCancel, setRoomToCancel] = useState<GuestHospitalityBookingMineItem | null>(null);
+  const [roomCancelReason, setRoomCancelReason] = useState("");
   const [roomDetails, setRoomDetails] = useState<GuestHospitalityBookingMineItem | null>(null);
   const [roomToModify, setRoomToModify] = useState<GuestHospitalityBookingMineItem | null>(null);
   const [modifyCheckIn, setModifyCheckIn] = useState("");
@@ -293,12 +294,8 @@ const MyEventBookings: React.FC = () => {
   }, [bookings]);
 
   const formatDate = (date: Date | string | null): string => {
-    if (!date) return 'N/A';
-    return new Date(date).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
+    if (!date) return "N/A";
+    return formatAppointzaDate(date) || "N/A";
   };
 
   /** Pills — same styling as organization Event bookings card view */
@@ -352,6 +349,14 @@ const MyEventBookings: React.FC = () => {
 
   const handleCancelRoom = async () => {
     if (!roomToCancel) return;
+    if (!roomCancelReason.trim()) {
+      toast({
+        title: "Reason required",
+        description: "Enter a cancellation reason to confirm.",
+        variant: "destructive",
+      });
+      return;
+    }
     const cancelling = roomToCancel;
     setIsRoomActionBusy(true);
     try {
@@ -360,6 +365,7 @@ const MyEventBookings: React.FC = () => {
         room_id: cancelling.room_id,
         booking_id: cancelling.booking_id,
         booking_guid: cancelling.booking_guid,
+        reason: roomCancelReason.trim(),
       });
       setRoomBookings((prev) =>
         prev.map((item) => {
@@ -382,6 +388,7 @@ const MyEventBookings: React.FC = () => {
       );
       toast({ title: "Booking cancelled" });
       setRoomToCancel(null);
+      setRoomCancelReason("");
       await fetchBookings();
     } catch (error) {
       toast({
@@ -735,8 +742,10 @@ const MyEventBookings: React.FC = () => {
                       if (item.kind === "room") {
                         const room = item.room;
                         const place = [room.city, room.state].filter(Boolean).join(", ");
-                        const checkInFormatted = formatAppointzaDate(room.check_in) || room.check_in;
-                        const checkOutFormatted = formatAppointzaDate(room.check_out) || room.check_out;
+                        const checkInFormatted =
+                          formatAppointzaDate(room.check_in?.slice(0, 10)) || room.check_in;
+                        const checkOutFormatted =
+                          formatAppointzaDate(room.check_out?.slice(0, 10)) || room.check_out;
                         const stayLabel = [checkInFormatted, checkOutFormatted].filter(Boolean).join(" → ");
                         const todayKey = todayIstIso();
                         const stayState = resolveNormalizedRoomStayState(room, todayKey);
@@ -1088,7 +1097,15 @@ const MyEventBookings: React.FC = () => {
           </AlertDialogContent>
         </AlertDialog>
 
-        <AlertDialog open={Boolean(roomToCancel)} onOpenChange={(open) => !open && setRoomToCancel(null)}>
+        <AlertDialog
+          open={Boolean(roomToCancel)}
+          onOpenChange={(open) => {
+            if (!open) {
+              setRoomToCancel(null);
+              setRoomCancelReason("");
+            }
+          }}
+        >
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Cancel room booking</AlertDialogTitle>
@@ -1099,11 +1116,29 @@ const MyEventBookings: React.FC = () => {
                   : "Free cancellation is typically allowed up to 24 hours before check-in."}
               </AlertDialogDescription>
             </AlertDialogHeader>
+            <div className="space-y-1.5 py-1">
+              <Label htmlFor="room-cancel-reason" className="text-sm font-medium">
+                Reason <span className="text-red-600">*</span>
+              </Label>
+              <Input
+                id="room-cancel-reason"
+                value={roomCancelReason}
+                onChange={(e) => setRoomCancelReason(e.target.value)}
+                placeholder="Why are you cancelling?"
+                required
+                aria-required="true"
+              />
+              {!roomCancelReason.trim() ? (
+                <p className="text-xs text-stone-500">
+                  Enter a cancellation reason to enable Confirm.
+                </p>
+              ) : null}
+            </div>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={isRoomActionBusy}>Keep booking</AlertDialogCancel>
               <AlertDialogAction
                 onClick={() => void handleCancelRoom()}
-                disabled={isRoomActionBusy}
+                disabled={isRoomActionBusy || !roomCancelReason.trim()}
                 className="bg-red-600 hover:bg-red-700"
               >
                 {isRoomActionBusy ? "Cancelling…" : "Cancel booking"}
@@ -1121,33 +1156,59 @@ const MyEventBookings: React.FC = () => {
               </DialogDescription>
             </DialogHeader>
             {roomDetails ? (
-              <div className="space-y-2 text-sm">
-                <p>
-                  {roomDetails.room_name || `Room ${roomDetails.room_number}`}
-                  {roomDetails.room_number ? ` · #${roomDetails.room_number}` : ""}
-                </p>
-                <p>
-                  {formatAppointzaDate(roomDetails.check_in) || roomDetails.check_in}
-                  {" → "}
-                  {formatAppointzaDate(roomDetails.check_out) || roomDetails.check_out}
-                  {roomDetails.nights > 0 ? ` · ${roomDetails.nights} night(s)` : ""}
-                </p>
-                {roomDetails.persons ? <p>Guests: {roomDetails.persons}</p> : null}
-                <p>Status: {formatRoomStayStatus(roomDetails.status, roomDetails.closed)}</p>
-                {roomDetails.pay_at_property ? (
-                  <p>Payment: Pay at property</p>
-                ) : roomDetails.total > 0 ? (
-                  <p>
-                    Amount: ₹{roomDetails.total.toLocaleString("en-IN")}
-                    {roomDetails.balance > 0
-                      ? ` · ₹${roomDetails.balance.toLocaleString("en-IN")} due`
-                      : " · Paid"}
-                  </p>
+              <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                <div className="space-y-0.5 sm:col-span-2">
+                  <dt className="text-xs font-medium text-stone-500">Room</dt>
+                  <dd className="font-medium text-stone-900">
+                    {roomDetails.room_name || `Room ${roomDetails.room_number}`}
+                    {roomDetails.room_number ? ` · #${roomDetails.room_number}` : ""}
+                  </dd>
+                </div>
+                <div className="space-y-0.5">
+                  <dt className="text-xs font-medium text-stone-500">Check-in</dt>
+                  <dd>{formatAppointzaDate(roomDetails.check_in) || roomDetails.check_in}</dd>
+                </div>
+                <div className="space-y-0.5">
+                  <dt className="text-xs font-medium text-stone-500">Check-out</dt>
+                  <dd>{formatAppointzaDate(roomDetails.check_out) || roomDetails.check_out}</dd>
+                </div>
+                {roomDetails.nights > 0 ? (
+                  <div className="space-y-0.5">
+                    <dt className="text-xs font-medium text-stone-500">Nights</dt>
+                    <dd>{roomDetails.nights}</dd>
+                  </div>
                 ) : null}
+                {roomDetails.persons ? (
+                  <div className="space-y-0.5">
+                    <dt className="text-xs font-medium text-stone-500">Guests</dt>
+                    <dd>{roomDetails.persons}</dd>
+                  </div>
+                ) : null}
+                <div className="space-y-0.5">
+                  <dt className="text-xs font-medium text-stone-500">Status</dt>
+                  <dd>{formatRoomStayStatus(roomDetails.status, roomDetails.closed)}</dd>
+                </div>
+                <div className="space-y-0.5 sm:col-span-2">
+                  <dt className="text-xs font-medium text-stone-500">Payment</dt>
+                  <dd>
+                    {roomDetails.pay_at_property
+                      ? "Pay at property"
+                      : roomDetails.total > 0
+                        ? `₹${roomDetails.total.toLocaleString("en-IN")}${
+                            roomDetails.balance > 0
+                              ? ` · ₹${roomDetails.balance.toLocaleString("en-IN")} due`
+                              : " · Paid"
+                          }`
+                        : "—"}
+                  </dd>
+                </div>
                 {roomDetails.cancellation_policy ? (
-                  <p className="text-xs text-zinc-500">{roomDetails.cancellation_policy}</p>
+                  <div className="space-y-0.5 sm:col-span-2">
+                    <dt className="text-xs font-medium text-stone-500">Cancellation policy</dt>
+                    <dd className="text-xs text-zinc-500">{roomDetails.cancellation_policy}</dd>
+                  </div>
                 ) : null}
-              </div>
+              </dl>
             ) : null}
           </DialogContent>
         </Dialog>

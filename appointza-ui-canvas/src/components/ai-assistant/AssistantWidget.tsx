@@ -399,8 +399,10 @@ export function AssistantWidget() {
         aria-label={open ? "Close assistant" : "Open Appointza assistant"}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "fixed bottom-6 right-4 z-[9999] flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl transition hover:scale-[1.03]",
+          "fixed right-4 z-[9999] flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl transition hover:scale-[1.03]",
           "bg-[#2a5af5] hover:bg-[#1f4ad4]",
+          // Sit above mobile bottom nav; desktop keeps a simple offset.
+          "bottom-[calc(1.5rem+var(--bottom-nav-height,4rem)+var(--safe-area-bottom,0px))] md:bottom-6",
         )}
       >
         {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-6 w-6" />}
@@ -409,8 +411,9 @@ export function AssistantWidget() {
       {open ? (
         <div
           className={cn(
-            "fixed bottom-24 right-4 z-[9999] flex w-[min(100vw-2rem,380px)] flex-col overflow-hidden rounded-2xl border border-[#e6eaf0] bg-white shadow-2xl",
+            "fixed right-4 z-[9999] flex w-[min(100vw-2rem,380px)] flex-col overflow-hidden rounded-2xl border border-[#e6eaf0] bg-white shadow-2xl",
             "h-[min(70vh,520px)]",
+            "bottom-[calc(5.5rem+var(--bottom-nav-height,4rem)+var(--safe-area-bottom,0px))] md:bottom-24",
           )}
           role="dialog"
           aria-label="Appointza Assistant"

@@ -98,6 +98,9 @@
     --safe-area-bottom: max(var(--safe-area-inset-bottom), env(safe-area-inset-bottom, 0px));
     --safe-area-left: max(var(--safe-area-inset-left), env(safe-area-inset-left, 0px));
     --safe-area-right: max(var(--safe-area-inset-right), env(safe-area-inset-right, 0px));
+
+    /* Mobile bottom tab bar (UserBottomNav / OrganizationBottomNav) */
+    --bottom-nav-height: 4rem;
   }
 
   html {

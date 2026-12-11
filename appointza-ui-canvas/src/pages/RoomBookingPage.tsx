@@ -935,38 +935,26 @@ export default function RoomBookingPage() {
                   ) : null}
                   {(quote.room_total ?? 0) > 0 ? (
                     <div className="space-y-1">
-                      <div className="flex justify-between">
-                        <span>Room</span>
-                        <span>{formatInr(quote.room_total ?? 0)}</span>
-                      </div>
-                      {quote.booking_type !== "hourly" &&
-                      ((quote.weekday_nights ?? 0) > 0 || (quote.weekend_nights ?? 0) > 0) ? (
-                        <div className="space-y-0.5 pl-2 text-xs text-stone-500">
-                          {(quote.weekday_nights ?? 0) > 0 ? (
-                            <div className="flex justify-between">
-                              <span>
-                                {quote.weekday_nights} weekday night
-                                {quote.weekday_nights === 1 ? "" : "s"} ×{" "}
-                                {formatInr(quote.weekday_rate ?? 0)}
-                              </span>
-                              <span>{formatInr(quote.weekday_room_total ?? 0)}</span>
-                            </div>
-                          ) : null}
-                          {(quote.weekend_nights ?? 0) > 0 ? (
-                            <div className="flex justify-between gap-2">
-                              <span>
-                                {quote.weekend_nights} weekend night
-                                {quote.weekend_nights === 1 ? "" : "s"} ×{" "}
-                                {formatInr(quote.weekend_rate ?? 0)}
-                                {quote.weekend_rate_fallback
-                                  ? " (weekday rate, no weekend rate set)"
-                                  : " (Fri–Sun)"}
-                              </span>
-                              <span className="shrink-0">{formatInr(quote.weekend_room_total ?? 0)}</span>
-                            </div>
-                          ) : null}
+                      {quote.booking_type !== "hourly" && (quote.nights ?? 0) > 0 ? (
+                        <div className="flex justify-between gap-2">
+                          <span>
+                            {quote.nights} night{quote.nights === 1 ? "" : "s"} ×{" "}
+                            {formatInr(
+                              Math.round(
+                                ((quote.room_total ?? 0) / Math.max(quote.nights ?? 1, 1)) * 100,
+                              ) / 100,
+                            )}
+                          </span>
+                          <span className="shrink-0 font-medium">
+                            = {formatInr(quote.room_total ?? 0)}
+                          </span>
                         </div>
-                      ) : null}
+                      ) : (
+                        <div className="flex justify-between">
+                          <span>Room</span>
+                          <span>{formatInr(quote.room_total ?? 0)}</span>
+                        </div>
+                      )}
                     </div>
                   ) : null}
                   {(quote.extra_bed_total ?? 0) > 0 ? (

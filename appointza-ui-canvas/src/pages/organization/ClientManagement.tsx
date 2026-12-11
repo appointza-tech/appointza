@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { formatAppointzaDate } from "@/utils/appointzaFormatters";
+import { Seo } from "@/components/Seo";
 import { useToast } from "@/hooks/use-toast";
 import ClientServiceHistory from "@/components/organization/ClientServiceHistory";
 import TodayAppointmentCard from "@/components/organization/TodayAppointmentCard";
@@ -503,10 +504,15 @@ const ClientManagement = () => {
 
         let nextStats = stats;
         const preferredStay = getLatestNonCancelledRoomStay(roomStays);
-        if (stats.totalAppointments === 0 && preferredStay) {
-          const preferredDate = getRoomBookingStartDate(preferredStay);
-          if (preferredDate) {
-            nextStats = { ...stats, lastVisit: preferredDate };
+        if (preferredStay) {
+          const checkInDay = preferredStay.booking?.check_in?.trim().slice(0, 10);
+          if (checkInDay) {
+            nextStats = { ...stats, lastVisit: checkInDay as unknown as Date };
+          } else {
+            const preferredDate = getRoomBookingStartDate(preferredStay);
+            if (preferredDate && stats.totalAppointments === 0) {
+              nextStats = { ...stats, lastVisit: preferredDate };
+            }
           }
         }
 
@@ -535,7 +541,9 @@ const ClientManagement = () => {
         const latestStay = getLatestNonCancelledRoomStay(fallbackRoomStays) ?? fallbackRoomStays[0];
         const guestName = latestStay.guest?.name?.trim() || "Room guest";
         const guestEmail = latestStay.guest?.email?.trim() || "";
-        const latestDate = getRoomBookingStartDate(latestStay);
+        const latestCheckIn =
+          latestStay.booking?.check_in?.trim().slice(0, 10) ||
+          getRoomBookingStartDate(latestStay);
         const roomSpend = fallbackRoomStays
           .filter((s) => (s.status || "").trim().toLowerCase() !== "cancelled")
           .reduce((sum, r) => sum + (r.payment?.total ?? 0), 0);
@@ -552,7 +560,7 @@ const ClientManagement = () => {
           name: guestName,
           mobile: digits,
           email: guestEmail,
-          lastVisit: latestDate ?? new Date(),
+          lastVisit: (latestCheckIn ?? new Date()) as Date,
           latestStayStatus: roomStatusDisplay(latestStay),
           totalAppointments: 0,
           totalSpent: roomSpend,
@@ -630,6 +638,7 @@ const ClientManagement = () => {
 
   return (
     <div className={cn(org.page, "flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#f8fafc]")}>
+      <Seo title="Customers" description="Find customers, view stays, appointments, and booking history." />
       <header className={cn("shrink-0 border-b border-[#e6eaf0] bg-white py-3", pagePad)}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
           <div className="min-w-0 flex-1">
@@ -794,7 +803,16 @@ const ClientManagement = () => {
                     {selectedClient.isRoomCustomer ? "Latest stay" : "Last visit"}
                   </p>
                   <p className="mt-0.5 text-[15px] font-semibold text-[#1a1a1a]">
-                    {formatAppointzaDate(selectedClient.lastVisit) || format(selectedClient.lastVisit, "MMM d, yyyy")}
+                    {selectedClient.isRoomCustomer
+                      ? formatAppointzaDate(
+                          typeof selectedClient.lastVisit === "string"
+                            ? String(selectedClient.lastVisit).slice(0, 10)
+                            : selectedClient.lastVisit,
+                        ) || "—"
+                      : formatAppointzaDate(selectedClient.lastVisit) ||
+                        (selectedClient.lastVisit
+                          ? format(selectedClient.lastVisit, "EEE, d MMM yyyy")
+                          : "—")}
                     {selectedClient.latestStayStatus ? (
                       <span className="ml-1.5 text-[11px] font-medium text-[#5b6572]">
                         · {selectedClient.latestStayStatus}
@@ -1037,9 +1055,11 @@ const ClientManagement = () => {
                                   {roomBookingLabel(room)}
                                 </p>
                                 <p className="mt-0.5 text-[12px] text-[#5b6572]">
-                                  {checkIn ? formatAppointzaDate(checkIn) : "—"}
+                                  {formatAppointzaDate(room.booking?.check_in?.slice(0, 10)) ||
+                                    (checkIn ? formatAppointzaDate(checkIn) : "—")}
                                   {" → "}
-                                  {checkOut ? formatAppointzaDate(checkOut) : "—"}
+                                  {formatAppointzaDate(room.booking?.check_out?.slice(0, 10)) ||
+                                    (checkOut ? formatAppointzaDate(checkOut) : "—")}
                                   <span className="text-[#cfd6e0]"> · </span>
                                   Ref {roomBookingReference(room)}
                                 </p>
@@ -1254,7 +1274,10 @@ const ClientManagement = () => {
                                   void loadLoyaltyForClient(userId, displayName, digits);
                                 }
                                 const preferredStay = getLatestNonCancelledRoomStay(roomStays);
-                                const preferredDate = preferredStay ? getRoomBookingStartDate(preferredStay) : null;
+                                const preferredCheckIn =
+                                  preferredStay?.booking?.check_in?.trim().slice(0, 10) ||
+                                  (preferredStay ? getRoomBookingStartDate(preferredStay) : null) ||
+                                  null;
                                 setClientRoomStays(roomStays);
                                 setCrmTab(stats.totalAppointments === 0 ? "rooms" : "today");
                                 setSelectedClient({
@@ -1262,7 +1285,7 @@ const ClientManagement = () => {
                                   name: displayName,
                                   mobile: client.mobile || digits,
                                   email: (client as { guest_email?: string }).guest_email || "",
-                                  lastVisit: preferredDate ?? stats.lastVisit ?? new Date(),
+                                  lastVisit: (preferredCheckIn ?? stats.lastVisit ?? new Date()) as Date,
                                   latestStayStatus: preferredStay ? roomStatusDisplay(preferredStay) : undefined,
                                   totalAppointments: stats.totalAppointments,
                                   totalSpent:

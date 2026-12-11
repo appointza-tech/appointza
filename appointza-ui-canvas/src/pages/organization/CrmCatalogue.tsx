@@ -27,6 +27,7 @@ import { OrganisationCrmService } from "@/services/organisationCrm.service";
 import { resolveOrganisationId } from "@/utils/organisationContext.util";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
+import { formatRoomTypeLabel } from "@/utils/roomAmenities.util";
 
 function formatMoney(value: number): string {
   if (!value && value !== 0) return "—";
@@ -385,8 +386,8 @@ export default function CrmCatalogue() {
                       <TableCell className="font-medium text-appointza-navy">
                         {[r.room_number, r.room_name].filter(Boolean).join(" · ") || "—"}
                       </TableCell>
-                      <TableCell className="capitalize text-stone-600">
-                        {r.room_type || "—"}
+                      <TableCell className="text-stone-600">
+                        {r.room_type ? formatRoomTypeLabel(r.room_type) : "—"}
                       </TableCell>
                       <TableCell>
                         <Badge variant="outline" className="capitalize">

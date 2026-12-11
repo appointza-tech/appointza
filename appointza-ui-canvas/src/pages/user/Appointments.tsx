@@ -735,15 +735,22 @@ const UserAppointments = () => {
 
                 <div>
                   <Label htmlFor="cancel-reason" className="text-sm font-medium text-gray-700">
-                    Reason
+                    Reason <span className="text-red-600">*</span>
                   </Label>
                   <Input
                     id="cancel-reason"
                     value={cancelReason}
                     onChange={(e) => setCancelReason(e.target.value)}
                     placeholder="Why are you cancelling?"
+                    required
+                    aria-required="true"
                     className="mt-1.5 h-11 rounded-2xl border-gray-200"
                   />
+                  {!cancelReason.trim() ? (
+                    <p className="mt-1.5 text-xs text-muted-foreground text-stone-500">
+                      Enter a cancellation reason to enable Confirm.
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4">

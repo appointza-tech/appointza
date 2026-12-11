@@ -131,7 +131,17 @@ export default function SuperAdminOrganisationDetailPage() {
             <dt className="text-[#7a8494]">Owner</dt>
             <dd>
               {o.ownername || "-"}
-              <div className="text-xs text-[#7a8494]">{[o.owneremail, o.ownermobile].filter(Boolean).join(" | ")}</div>
+              <div className="text-xs text-[#7a8494]">
+                {(() => {
+                  const name = (o.ownername || "").trim().toLowerCase();
+                  const email = (o.owneremail || "").trim();
+                  const mobile = (o.ownermobile || "").trim();
+                  const emailOk = email.includes("@") && email.length > 3;
+                  if (emailOk && email.toLowerCase() !== name) return email;
+                  if (mobile && mobile.toLowerCase() !== name) return mobile;
+                  return "No email";
+                })()}
+              </div>
             </dd>
             <dt className="text-[#7a8494]">Created</dt>
             <dd>{formatDate(o.createdon)}</dd>

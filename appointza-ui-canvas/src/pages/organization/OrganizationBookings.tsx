@@ -748,7 +748,7 @@ const OrganizationBookings = () => {
   const selectedDayBookings = appointments;
 
   const calendarControls = (
-    <div className={cn(org.segmentGroup, "w-full")}>
+    <div className={cn(org.segmentGroup, "w-full overflow-x-auto overflow-y-hidden")}>
       {offersServices ? (
         <button
           type="button"

@@ -27,7 +27,7 @@ export const org = {
     "min-h-9 min-w-0 flex-1 rounded-md border border-[#e6eaf0] bg-white px-2 py-1.5 text-[12px] font-medium text-[#5b6572] shadow-none transition-colors data-[state=active]:border-transparent data-[state=active]:bg-[#eef4ff] data-[state=active]:text-[#528ff0] sm:min-h-9 sm:px-3 sm:text-[13px]",
   segmentActive: "bg-[#528ff0] text-white",
   segmentInactive: "bg-white text-[#5b6572] hover:bg-[#f4f6f9]",
-  segmentGroup: "flex overflow-hidden rounded-md border border-[#e6eaf0]",
+  segmentGroup: "flex overflow-x-auto overflow-y-hidden rounded-md border border-[#e6eaf0]",
   selectTrigger:
     "h-9 w-full rounded-md border-[#e6eaf0] bg-white text-[13px] focus:ring-[#528ff0]/20",
   input:

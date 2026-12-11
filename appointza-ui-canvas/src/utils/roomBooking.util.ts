@@ -100,14 +100,21 @@ export function getLatestNonCancelledRoomStay(roomStays: OrganisationRoom[]): Or
 export function getRoomBookingStartDate(room: OrganisationRoom): Date | null {
   const checkIn = room.booking?.check_in?.trim();
   if (!checkIn) return null;
-  const date = new Date(`${checkIn}T12:00:00`);
+  // Calendar date only — UTC noon avoids local timezone day shift for yyyy-MM-dd.
+  const isoDay = checkIn.slice(0, 10);
+  const match = isoDay.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0));
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
 export function getRoomBookingEndDate(room: OrganisationRoom): Date | null {
   const checkOut = room.booking?.check_out?.trim();
   if (!checkOut) return null;
-  const date = new Date(`${checkOut}T12:00:00`);
+  const isoDay = checkOut.slice(0, 10);
+  const match = isoDay.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0));
   return Number.isNaN(date.getTime()) ? null : date;
 }
 

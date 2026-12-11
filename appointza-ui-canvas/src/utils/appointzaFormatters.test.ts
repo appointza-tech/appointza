@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   formatAppointzaDate,
   formatAppointzaDateTime,
+  formatAppointzaDayMonth,
   formatAppointzaInr,
   formatAppointzaTime,
+  formatAppointzaWeekdayDay,
 } from "@/utils/appointzaFormatters";
 
 describe("appointzaFormatters", () => {
@@ -12,6 +14,14 @@ describe("appointzaFormatters", () => {
     expect(formatted).toBe("Thu, 19 Nov 2026");
     expect(formatted).toMatch(/Nov,? 2026/);
     expect(formatted).toMatch(/19/);
+  });
+
+  it("formats date-only yyyy-MM-dd without timezone wobble", () => {
+    expect(formatAppointzaDate("2026-12-08")).toBe("Tue, 8 Dec 2026");
+    expect(formatAppointzaDayMonth("2026-12-08")).toMatch(/8/);
+    expect(formatAppointzaDayMonth("2026-12-08")).toMatch(/Dec/);
+    expect(formatAppointzaWeekdayDay("2026-12-08")).toMatch(/Tue/);
+    expect(formatAppointzaWeekdayDay("2026-12-08")).toMatch(/8/);
   });
 
   it("converts 24h time strings to 12h", () => {

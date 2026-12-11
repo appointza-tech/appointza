@@ -41,6 +41,7 @@ import {
   toAppointmentStatusBucket,
 } from "@/utils/appointmentStatus.util";
 import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
+import { Seo } from "@/components/Seo";
 import {
   computeCustomerDashboardCounts,
   resolveNormalizedRoomStayState,
@@ -342,6 +343,7 @@ const UserDashboard = () => {
 
   return (
     <div className="space-y-6">
+        <Seo title="My dashboard" description="Your appointments, room stays, and recent activity." />
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>

@@ -13,7 +13,7 @@ const SegmentTabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "mb-5 flex w-full overflow-hidden rounded-xl border border-stone-200 bg-white p-1 shadow-none sm:mb-8",
+      "mb-5 flex w-full overflow-x-auto overflow-y-hidden rounded-xl border border-stone-200 bg-white p-1 shadow-none sm:mb-8",
       className,
     )}
     {...props}

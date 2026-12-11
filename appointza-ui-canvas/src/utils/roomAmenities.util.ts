@@ -4,6 +4,7 @@ import {
   RoomCapacityData,
   RoomPricingData,
 } from "@/models/hospitality.model";
+import { enumLabel } from "@/utils/enumLabel.util";
 
 export type RoomAmenityOption = {
   id: string;
@@ -107,7 +108,7 @@ export const ROOM_STATUS_EMOJI: Record<string, string> = {
 
 export function formatRoomTypeLabel(type: string): string {
   if (!type) return "Room";
-  return type.charAt(0).toUpperCase() + type.slice(1);
+  return enumLabel(type, "Room");
 }
 
 export function amenityLabels(ids: string[]): string[] {

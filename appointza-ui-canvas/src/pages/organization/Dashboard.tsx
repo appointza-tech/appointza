@@ -30,6 +30,13 @@ import {
 } from "@/utils/orgPublicSiteUrl.util";
 import { normalizeCustomUrlSlug } from "@/utils/slug.util";
 import { getAppointmentStatusPresentation } from "@/utils/appointmentStatus.util";
+import {
+  formatAppointzaDate,
+  formatAppointzaDayMonth,
+  formatAppointzaTime,
+  formatAppointzaWeekdayDay,
+} from "@/utils/appointzaFormatters";
+import { Seo } from "@/components/Seo";
 
 const DashboardChartsPanel = lazy(
   () => import("@/components/organization/DashboardChartsPanel"),
@@ -450,14 +457,23 @@ const OrganizationDashboard = () => {
   const bookedValue = dashboardStats.booked_value ?? totalRevenue;
   const outstandingDue = dashboardStats.outstanding_due ?? Math.max(0, bookedValue - totalRevenue);
 
-  const trendChartData = useMemo(
-    () =>
-      (dashboardStats.trend_last_7_days ?? []).map((point) => ({
-        name: point.name,
+  const trendChartData = useMemo(() => {
+    const points = dashboardStats.trend_last_7_days ?? [];
+    // Month-length ranges repeat weekday names (Mon…Mon); use d MMM. Short weeks keep EEE d.
+    const useMonthTicks = points.length > 10;
+    return points.map((point) => {
+      const dateKey = (point.date || "").slice(0, 10);
+      const tick = dateKey
+        ? useMonthTicks
+          ? formatAppointzaDayMonth(dateKey)
+          : formatAppointzaWeekdayDay(dateKey)
+        : point.name;
+      return {
+        name: tick || point.name,
         appointments: point.appointments,
-      })),
-    [dashboardStats.trend_last_7_days],
-  );
+      };
+    });
+  }, [dashboardStats.trend_last_7_days]);
 
   const statusChartData = dashboardStats.status_breakdown ?? [];
 
@@ -552,6 +568,7 @@ const OrganizationDashboard = () => {
 
   return (
     <div className={cn(org.page, "bg-white")}>
+      <Seo title="Dashboard" description="Organisation dashboard — appointments, revenue, and booking activity." />
       <div className={cn(org.pageSection, "space-y-4 pb-6 pt-0")}>
         <OnboardingChecklist />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -721,7 +738,7 @@ const OrganizationDashboard = () => {
                   <Button
                     type="button"
                     variant="outline"
-                    className={cn(org.btnOutline, "h-10 min-w-0 flex-1 border-stone-200 bg-white shadow-none sm:flex-none")}
+                    className={cn(org.btnOutline, "h-10 shrink-0 border-stone-200 bg-white shadow-none")}
                     onClick={() => copyPublicBookingUrl("slug")}
                   >
                     {copiedUrlField === "slug" ? (
@@ -734,7 +751,7 @@ const OrganizationDashboard = () => {
                   <Button
                     type="button"
                     variant="outline"
-                    className={cn(org.btnOutline, "h-10 min-w-0 flex-1 border-stone-200 bg-white shadow-none sm:flex-none")}
+                    className={cn(org.btnOutline, "h-10 shrink-0 border-stone-200 bg-white shadow-none")}
                     onClick={() => copyPublicBookingUrl("full")}
                   >
                     {copiedUrlField === "full" ? (
@@ -746,7 +763,7 @@ const OrganizationDashboard = () => {
                   </Button>
                   <Button
                     type="button"
-                    className={cn(org.btnPrimary, "h-10 min-w-0 flex-1 bg-none bg-blue-600 shadow-none hover:bg-blue-700 sm:flex-none")}
+                    className={cn(org.btnPrimary, "h-10 shrink-0 bg-none bg-blue-600 shadow-none hover:bg-blue-700")}
                     onClick={() => window.open(publicSiteUrl, "_blank", "noopener,noreferrer")}
                   >
                     <ExternalLink className="mr-2 h-4 w-4" />
@@ -1018,15 +1035,14 @@ const OrganizationDashboard = () => {
                           <div className="rounded-xl border border-stone-200 bg-white p-3">
                             <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Date & time</span>
                             <p className="mt-1 font-medium text-zinc-900">
-                              {new Date(appointment.appoinmentdate).toLocaleDateString('en-US', {
-                                weekday: 'long',
-                                month: 'long',
-                                day: 'numeric',
-                                year: 'numeric'
-                              })}
+                              {formatAppointzaDate(appointment.appoinmentdate) || String(appointment.appoinmentdate)}
                             </p>
                             <p className="text-zinc-600">
-                              {appointment.fromtime?.toString().substring(0, 5)} – {appointment.totime?.toString().substring(0, 5)}
+                              {formatAppointzaTime(appointment.fromtime?.toString()) ||
+                                appointment.fromtime?.toString().substring(0, 5)}
+                              {" – "}
+                              {formatAppointzaTime(appointment.totime?.toString()) ||
+                                appointment.totime?.toString().substring(0, 5)}
                             </p>
                           </div>
                           <div className="rounded-xl border border-stone-200 bg-white p-3">

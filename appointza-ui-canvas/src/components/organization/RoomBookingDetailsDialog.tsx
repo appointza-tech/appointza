@@ -411,18 +411,18 @@ export default function RoomBookingDetailsDialog({
 
           <section className="space-y-2">
             <h3 className="font-semibold text-appointza-navy">Guest</h3>
-            <dl className="grid gap-1.5 sm:grid-cols-2">
-              <div>
-                <dt className="text-stone-500">Name</dt>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium text-stone-500">Name</dt>
                 <dd className="font-medium">{roomGuestName(displayRoom)}</dd>
               </div>
-              <div>
-                <dt className="text-stone-500">Phone</dt>
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium text-stone-500">Phone</dt>
                 <dd>{roomGuestPhone(displayRoom)}</dd>
               </div>
               {effectiveGuest?.email?.trim() ? (
-                <div className="sm:col-span-2">
-                  <dt className="text-stone-500">Email</dt>
+                <div className="space-y-0.5 sm:col-span-2">
+                  <dt className="text-xs font-medium text-stone-500">Email</dt>
                   <dd>{effectiveGuest.email}</dd>
                 </div>
               ) : null}
@@ -431,27 +431,27 @@ export default function RoomBookingDetailsDialog({
 
           <section className="space-y-2">
             <h3 className="font-semibold text-appointza-navy">Room</h3>
-            <dl className="grid gap-1.5 sm:grid-cols-2">
-              <div>
-                <dt className="text-stone-500">Room number</dt>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium text-stone-500">Room number</dt>
                 <dd>{room.room_number || "—"}</dd>
               </div>
-              <div>
-                <dt className="text-stone-500">Type</dt>
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium text-stone-500">Type</dt>
                 <dd>{formatRoomTypeLabel(room.room_type)}</dd>
               </div>
               {room.room_name?.trim() ? (
-                <div className="sm:col-span-2">
-                  <dt className="text-stone-500">Name</dt>
+                <div className="space-y-0.5 sm:col-span-2">
+                  <dt className="text-xs font-medium text-stone-500">Name</dt>
                   <dd>{room.room_name}</dd>
                 </div>
               ) : null}
-              <div>
-                <dt className="text-stone-500">Floor</dt>
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium text-stone-500">Floor</dt>
                 <dd>{room.floor_number ?? "—"}</dd>
               </div>
-              <div>
-                <dt className="text-stone-500">Capacity</dt>
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium text-stone-500">Capacity</dt>
                 <dd>{room.capacity?.total_guests ?? "—"} guests</dd>
               </div>
             </dl>
@@ -459,13 +459,13 @@ export default function RoomBookingDetailsDialog({
 
           <section className="space-y-2">
             <h3 className="font-semibold text-appointza-navy">Stay</h3>
-            <dl className="grid gap-1.5 sm:grid-cols-2">
-              <div>
-                <dt className="text-stone-500">Check-in</dt>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium text-stone-500">Check-in</dt>
                 <dd>
                   {effectiveCheckIn
                     ? [
-                        formatAppointzaDate(`${effectiveCheckIn.slice(0, 10)}T12:00:00`) || effectiveCheckIn,
+                        formatAppointzaDate(effectiveCheckIn.slice(0, 10)) || effectiveCheckIn,
                         activeStay?.check_in_time
                           ? formatAppointzaTime(activeStay.check_in_time)
                           : "",
@@ -475,12 +475,12 @@ export default function RoomBookingDetailsDialog({
                     : "—"}
                 </dd>
               </div>
-              <div>
-                <dt className="text-stone-500">Check-out</dt>
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium text-stone-500">Check-out</dt>
                 <dd>
                   {effectiveCheckOut
                     ? [
-                        formatAppointzaDate(`${effectiveCheckOut.slice(0, 10)}T12:00:00`) || effectiveCheckOut,
+                        formatAppointzaDate(effectiveCheckOut.slice(0, 10)) || effectiveCheckOut,
                         activeStay?.check_out_time
                           ? formatAppointzaTime(activeStay.check_out_time)
                           : "",
@@ -491,25 +491,30 @@ export default function RoomBookingDetailsDialog({
                 </dd>
               </div>
               {effectiveNights > 0 ? (
-                <div>
-                  <dt className="text-stone-500">Nights</dt>
+                <div className="space-y-0.5">
+                  <dt className="text-xs font-medium text-stone-500">Nights</dt>
                   <dd>{effectiveNights}</dd>
                 </div>
               ) : null}
               {(activeStay?.persons ?? 0) > 0 ? (
-                <div>
-                  <dt className="text-stone-500">Booked guests</dt>
+                <div className="space-y-0.5">
+                  <dt className="text-xs font-medium text-stone-500">Booked guests</dt>
                   <dd>{activeStay!.persons}</dd>
                 </div>
               ) : null}
             </dl>
             {(room.booking?.stays ?? []).length > 1 ? (
+              <div className="space-y-2 pt-2">
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-semibold text-appointza-navy">Other stays in this room</h4>
+                  <div className="h-px flex-1 bg-stone-200" aria-hidden />
+                </div>
               <ul className="space-y-2 rounded-xl border border-stone-100 bg-stone-50/80 p-3 text-sm">
                 {(room.booking?.stays ?? []).map((stay) => {
                   const isFocused =
                     Boolean(effectiveBookingId) &&
                     (stay.booking_id || "").trim().toLowerCase() === effectiveBookingId.toLowerCase();
-                  const stayDates = `${formatAppointzaDate(`${stay.check_in?.slice(0, 10)}T12:00:00`) || stay.check_in} → ${formatAppointzaDate(`${stay.check_out?.slice(0, 10)}T12:00:00`) || stay.check_out}`;
+                  const stayDates = `${formatAppointzaDate(stay.check_in?.slice(0, 10) || "") || stay.check_in} → ${formatAppointzaDate(stay.check_out?.slice(0, 10) || "") || stay.check_out}`;
                   return (
                     <li
                       key={`${stay.booking_id}-${stay.check_in}`}
@@ -541,18 +546,19 @@ export default function RoomBookingDetailsDialog({
                   );
                 })}
               </ul>
+              </div>
             ) : null}
           </section>
 
           <section className="space-y-2">
             <h3 className="font-semibold text-appointza-navy">Payment</h3>
-            <dl className="grid gap-1.5 sm:grid-cols-2">
-              <div>
-                <dt className="text-stone-500">Status</dt>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium text-stone-500">Status</dt>
                 <dd>{paid ? "Paid" : "Balance due"}</dd>
               </div>
-              <div>
-                <dt className="text-stone-500">Summary</dt>
+              <div className="space-y-0.5">
+                <dt className="text-xs font-medium text-stone-500">Summary</dt>
                 <dd>{roomPaymentSummary(displayRoom)}</dd>
               </div>
               {total > 0 ? (

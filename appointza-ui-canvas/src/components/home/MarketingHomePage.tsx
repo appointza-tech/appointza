@@ -263,7 +263,7 @@ const MarketingHomePage = () => {
     );
 
   return (
-    <div className="bg-white text-[#1a1a1a] antialiased">
+    <div className="overflow-x-hidden bg-white text-[#1a1a1a] antialiased">
 
       {/* ── Navbar ───────────────────────────────────────────────────────────── */}
       <nav className="bg-white/95 backdrop-blur-md border-b border-[#e6eaf0] sticky top-0 z-50 shadow-sm">
@@ -322,11 +322,11 @@ const MarketingHomePage = () => {
         <div className="relative max-w-7xl mx-auto px-6">
           {/* headline block */}
           <div className="text-center max-w-4xl mx-auto mb-16">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[#528ff0]/30 bg-[#528ff0]/10 text-[#528ff0] text-xs font-semibold mb-6 tracking-wide">
-              <Sparkles className="size-3.5" aria-hidden />
-              50 free bookings to get started — no credit card required
+            <div className="mx-auto mb-6 inline-flex max-w-full items-center gap-2 rounded-full border border-[#528ff0]/30 bg-[#528ff0]/10 px-3 py-1.5 text-center text-[11px] font-semibold tracking-wide text-[#528ff0] sm:px-4 sm:text-xs">
+              <Sparkles className="size-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0 text-balance">50 free bookings to get started — no credit card required</span>
             </div>
-            <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold leading-tight mb-6">
+            <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold leading-tight mb-6 text-balance break-words">
               Free Business Website &amp; Online Booking Software{" "}
               <span className="bg-gradient-to-r from-[#528ff0] via-[#2f80ed] to-[#3d7ae8] bg-clip-text text-transparent">
                 for Every Service Business
