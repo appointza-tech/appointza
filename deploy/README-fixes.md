@@ -212,3 +212,5 @@ After `enquiries.user_id` exists, a follow-up can wire booking create → upsert
 3. Confirm `ApplicationSettings:firebase:server_key` is an FCM legacy/`AAAA…` secret (or migrate to HTTP v1) — not the VAPID public key from `config.js`.
 4. Browser Maps/VAPID can be edited in server-side `public/config.js` after deploy without a UI rebuild.
 5. Wait ~5 minutes after Console changes; verify foreign-referrer Maps fails and server geocoding still works.
+
+Follow-up (commit 6f8019a): booking reference reservation is savepoint-protected and checks existing stays, so no extra server step. The registry table is created by HospitalitySchemaBootstrap on the first hospitality request after deploy.
