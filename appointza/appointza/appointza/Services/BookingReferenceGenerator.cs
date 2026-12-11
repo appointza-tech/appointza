@@ -83,21 +83,39 @@ namespace appointza.Services
 
                 if (registryAvailable != false)
                 {
+                    bool? inserted = null;
+                    // SAVEPOINT so a missing registry table (or any registry error) does not abort
+                    // the caller's booking transaction in PostgreSQL.
+                    await ExecTransaction(db, "SAVEPOINT bug17_ref_registry");
                     try
                     {
-                        var inserted = await TryInsertRegistryTransaction(
+                        inserted = await TryInsertRegistryTransaction(
                             db, reference, guid, organisationId, organisationLocationId, organisationRoomId);
+                        await ExecTransaction(db, "RELEASE SAVEPOINT bug17_ref_registry");
                         registryAvailable = true;
-                        if (inserted)
-                            return reference;
-                        continue;
                     }
-                    catch (Exception ex) when (IsUndefinedTable(ex))
+                    catch (Exception ex)
                     {
+                        await ExecTransaction(db, "ROLLBACK TO SAVEPOINT bug17_ref_registry");
+                        await ExecTransaction(db, "RELEASE SAVEPOINT bug17_ref_registry");
                         registryAvailable = false;
                         logger?.LogWarning(
                             ex,
-                            "BUG-17: hospitality_booking_references missing; falling back to in-transaction stay/event uniqueness check");
+                            "BUG-17: hospitality_booking_references unavailable; falling back to in-transaction stay/event uniqueness check");
+                    }
+
+                    if (inserted == false)
+                        continue; // already reserved by another booking
+
+                    if (inserted == true)
+                    {
+                        // The registry starts empty, so also reject codes already used by existing stays/events.
+                        if (await ReferenceExistsInStaysOrEventsTransaction(db, reference))
+                        {
+                            await DeleteRegistryTransaction(db, reference);
+                            continue;
+                        }
+                        return reference;
                     }
                 }
 
@@ -107,7 +125,16 @@ namespace appointza.Services
                 return reference;
             }
 
-            // Extremely unlikely; last resort with Guid fragment.
+            // Extremely unlikely; last resort with a 6-digit code that is not already used.
+            for (var i = 0; i < 50; i++)
+            {
+                var last = Format(now, rng.Next(0, 1_000_000), WideDigits);
+                if (!await ReferenceExistsInStaysOrEventsTransaction(db, last))
+                {
+                    logger?.LogWarning("BUG-17: exhausted booking reference retries; using {Reference}", last);
+                    return last;
+                }
+            }
             var fallback = Format(now, rng.Next(0, 1_000_000), WideDigits);
             logger?.LogWarning("BUG-17: exhausted booking reference retries; using {Reference}", fallback);
             return fallback;
@@ -173,6 +200,19 @@ namespace appointza.Services
             return await reader.ReadAsync();
         }
 
+        static async Task ExecTransaction(IDb db, string sql)
+        {
+            using DbCommand command = db.GetCommand(sql);
+            await db.ExecuteNonQuery(command);
+        }
+
+        static async Task DeleteRegistryTransaction(IDb db, string reference)
+        {
+            using DbCommand command = db.GetCommand(
+                "DELETE FROM hospitality_booking_references WHERE reference = @reference");
+            db.AddParameter(command, "reference", DbTypes.Types.String).Value = reference;
+            await db.ExecuteNonQuery(command);
+        }
         static bool IsUndefinedTable(Exception ex)
         {
             for (Exception? e = ex; e != null; e = e.InnerException)
