@@ -1,4 +1,5 @@
 using appointza.Utils;
+using Microsoft.Extensions.Hosting;
 using System.Net;
 using System.Text.Json;
 
@@ -28,18 +29,23 @@ namespace appointza.Middlewares
 
                 switch (error)
                 {
+                    case UnauthorizedAccessException:
+                        _logger.LogWarning("Unauthorized request {Path}", context.Request.Path);
+                        response.StatusCode = (int)HttpStatusCode.Unauthorized;
+                        await response.WriteAsync(JsonSerializer.Serialize(new { message = "Unauthorized" }));
+                        break;
                     case AppException e:
-                        // custom application error
-                        _logger.LogError("[ HANDLED EXCEPTION ] {1}", e.ToString());
+                        _logger.LogError("[ HANDLED EXCEPTION ] {1}", e.Message);
                         response.StatusCode = (int)HttpStatusCode.BadRequest;
-                        await response.WriteAsync(error.ToString());
+                        await response.WriteAsync(JsonSerializer.Serialize(new { message = e.Message }));
                         break;
                     default:
-                        //// unhandled error
-                        //response.StatusCode = (int)HttpStatusCode.InternalServerError;
-                        //await response.WriteAsync(JsonSerializer.Serialize(new { message = error?.Message }));
-                        _logger.LogError("[ UNHANDLED EXCEPTION ] {1}", error.ToString());
-                        throw error;
+                        _logger.LogError(error, "[ UNHANDLED EXCEPTION ]");
+                        response.StatusCode = (int)HttpStatusCode.InternalServerError;
+                        var message = context.RequestServices.GetService(typeof(IHostEnvironment)) is IHostEnvironment env && env.IsDevelopment()
+                            ? error.Message
+                            : "An unexpected error occurred.";
+                        await response.WriteAsync(JsonSerializer.Serialize(new { message }));
                         break;
                 }
             }

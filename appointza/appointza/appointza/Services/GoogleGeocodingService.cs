@@ -13,7 +13,9 @@ namespace appointza.Services
         {
             _httpClient = httpClient;
             _logger = logger;
-            _apiKey = configuration["GoogleMapsApiKey"] ?? "AIzaSyCpgFKWRzhotWFPW5smIfAAXxPGGHQMsHQ";
+            _apiKey = configuration["ApplicationSettings:GoogleMapsApiKey"]
+                ?? configuration["GoogleMapsApiKey"]
+                ?? "";
         }
 
         public async Task<GeocodingResult> GeocodeAddressAsync(string address1, string address2, string pincode, string city = "", string state = "", string country = "India")
@@ -21,6 +23,12 @@ namespace appointza.Services
             try
             {
                 // Construct the full address
+                if (string.IsNullOrWhiteSpace(_apiKey))
+                {
+                    _logger.LogWarning("GoogleMapsApiKey is not configured.");
+                    return new GeocodingResult { Success = false, ErrorMessage = "Google Maps API key is not configured." };
+                }
+
                 var fullAddress = BuildFullAddress(address1, address2, pincode, city, state, country);
                 
                 // Encode the address for URL

@@ -1,3 +1,5 @@
+using appointza.Authentication.Utils;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using appointza.Models;
 using appointza.Services;
@@ -6,6 +8,7 @@ namespace appointza.ApiControllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Authenticate]
     public class PaymentGatewayCredentialsController : ControllerBase
     {
         private readonly PaymentGatewayCredentialsService _service;
@@ -43,6 +46,22 @@ namespace appointza.ApiControllers
             
             result.item = safeCredentials;
             return Ok(result);
+        }
+
+        /// <summary>
+        /// Public checkout probe. Returns whether a gateway is active. No keys or secrets.
+        /// </summary>
+        [AllowAnonymous]
+        [HttpPost("PublicStatus")]
+        public async Task<ActionResult<ActionRes<PaymentGatewayPublicStatus>>> PublicStatus(ActionReq<PaymentGatewayCredentialsSelectReq> req)
+        {
+            var active = await _service.HasActiveGateway(
+                req?.item?.organization_id ?? 0,
+                req?.item?.gateway_name ?? "");
+            return Ok(new ActionRes<PaymentGatewayPublicStatus>
+            {
+                item = new PaymentGatewayPublicStatus { is_active = active }
+            });
         }
 
         /// <summary>

@@ -100,6 +100,9 @@ namespace appointza.Utils
                 return (bool)_ismobile;
             }
         }
+        public string RemoteIp =>
+            _accessor.HttpContext?.Connection.RemoteIpAddress?.ToString() ?? "";
+
         public String GetBaseUrl()
         {
             return _accessor.HttpContext != null ? $"{_accessor.HttpContext.Request.Scheme}://{_accessor.HttpContext.Request.Host}" : "";

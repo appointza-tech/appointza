@@ -368,6 +368,18 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
                 await db.Connect();
                 result = await this.SelectTimingSlotTransaction(db, req);
             }
+            foreach (var slot in result)
+            {
+                slot.userid = 0;
+                slot.notes = "";
+                slot.staffid = 0;
+                slot.staffname = "";
+                slot.createdby = 0;
+                slot.modifiedby = 0;
+                slot.attributes_json = "null";
+                slot.fileid_json = "null";
+                slot.tasklist_json = "null";
+            }
             return result;
         }
         public async Task<string> Bookappoinment(Appoinment appoinment)
@@ -377,7 +389,24 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
-                (result, notificationContext) = await this.BookappoinmentTransaction(db, appoinment);
+                await db.BeginTransaction();
+                try
+                {
+                    (result, notificationContext) = await this.BookappoinmentTransaction(db, appoinment);
+                    if (result != null && result.StartsWith("Successfully booked.", StringComparison.Ordinal))
+                    {
+                        await db.CommitTransaction();
+                    }
+                    else
+                    {
+                        await db.RollbackTransaction();
+                    }
+                }
+                catch
+                {
+                    try { await db.RollbackTransaction(); } catch { /* already closed */ }
+                    throw;
+                }
             }
 
             if (notificationContext != null &&
@@ -497,7 +526,7 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
 
                     long openBefore = slotOpenBefore;
                     bool withinWindow = openBefore <= 0
-                        || organisationServiceTiming.appointmentdate.Date <= DateTime.Today.AddDays(openBefore);
+                        || organisationServiceTiming.appointmentdate.Date <= IndiaClock.Today(DateTime.UtcNow).AddDays(openBefore);
 
                     availableSlots.Add(new Appoinment
                     {
@@ -636,7 +665,11 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
             
         public async Task<(string message, PostBookingNotificationContext? notificationContext)> BookappoinmentTransaction(IDb db, Appoinment appoinment)
         {
-            DateTime today = DateTime.Today;
+            DateTime today = IndiaClock.Today(DateTime.UtcNow);
+            if (IndiaClock.IsPastSlot(appoinment.appoinmentdate, appoinment.fromtime, DateTime.UtcNow))
+            {
+                return ("That time has already passed.", null);
+            }
             
             // Debug logging
             Console.WriteLine($"Booking appointment for date: {appoinment.appoinmentdate:yyyy-MM-dd}");

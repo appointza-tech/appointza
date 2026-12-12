@@ -15,23 +15,38 @@ namespace appointza.Services
         RequestState requeststate;
         ApplicationEnvironment applicationenvironment;
         AwsS3Service awss3service;
-        public FilesService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, IOptions<ApplicationEnvironment> applicationenvironment, AwsS3Service awss3service)
+        TenantAccessService tenantAccess;
+        public FilesService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, IOptions<ApplicationEnvironment> applicationenvironment, AwsS3Service awss3service, TenantAccessService tenantAccess)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
             this.requeststate = requeststate;
             this.applicationenvironment = applicationenvironment.Value;
             this.awss3service = awss3service;
+            this.tenantAccess = tenantAccess;
         }
         public async Task<List<Files>> Select(FilesSelectReq req)
         {
-            List<Files> result = null;
+            var scope = await tenantAccess.GetAsync();
+            scope.RequireUser();
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
-                result = await this.SelectTransaction(db, req);
+                var rows = await this.SelectTransaction(db, req ?? new FilesSelectReq());
+                var visible = new List<Files>();
+                foreach (var file in rows)
+                {
+                    if (file.createdby == scope.UserId)
+                    {
+                        visible.Add(file);
+                    }
+                    else if (scope.IsOrgOperator && await IsReferencedAsync(db, file.id, scope.OrganisationId))
+                    {
+                        visible.Add(file);
+                    }
+                }
+                return visible;
             }
-            return result;
         }
         public async Task<List<Files>> SelectTransaction(IDb db, FilesSelectReq req)
         {
@@ -261,29 +276,73 @@ namespace appointza.Services
         }
         public async Task<Files> Get(long id)
         {
-            Files file;
-            try
+            using var db = await dbprovider.GetDb();
+            await db.Connect();
+            var fileList = await this.SelectTransaction(db, new FilesSelectReq() { id = id });
+            if (fileList.Count == 0)
             {
-                var fileList = await this.Select(new FilesSelectReq() { id = id });
-                if (fileList.Count == 0)
-                {
-                    throw new AppException(AppException.ErrorCodes.FileNotFound);
-                }
-                file = fileList[0];
-
-
-                if (file.content.Length == 0 && applicationenvironment.awss3config.iss3enabled)
-                {
-                    file.content = await awss3service.GetObj(file.id.ToString());
-                }
+                throw new AppException(AppException.ErrorCodes.FileNotFound);
             }
-            catch (Exception)
-            {
 
-                throw;
+            var file = fileList[0];
+            var scope = await tenantAccess.GetAsync();
+            var allowed = (scope.IsAuthenticated && file.createdby == scope.UserId)
+                || await IsReferencedAsync(db, file.id, 0)
+                || (scope.IsOrgOperator && await IsReferencedAsync(db, file.id, scope.OrganisationId));
+            if (!allowed)
+            {
+                throw new UnauthorizedAccessException("Unauthorized");
+            }
+
+            if (file.content.Length == 0 && applicationenvironment.awss3config.iss3enabled)
+            {
+                file.content = await awss3service.GetObj(file.id.ToString());
             }
 
             return file;
+        }
+
+        async Task<bool> IsReferencedAsync(IDb db, long id, long organisationId)
+        {
+            const string sql = @"
+                SELECT 1
+                WHERE EXISTS (
+                    SELECT 1 FROM organisation o
+                    WHERE (o.imageid = @id OR o.organisationlogo = @id)
+                      AND (@org = 0 OR o.id = @org)
+                )
+                OR EXISTS (
+                    SELECT 1 FROM organisationlocation ol
+                    WHERE COALESCE(ol.images::text, '') ~ @pattern
+                      AND (@org = 0 OR ol.organisationid = @org)
+                )
+                OR EXISTS (
+                    SELECT 1 FROM organisationservices s
+                    WHERE COALESCE(s.attributes::text, '') ~ @pattern
+                      AND (@org = 0 OR s.organisationid = @org)
+                )
+                OR EXISTS (
+                    SELECT 1 FROM events e
+                    WHERE COALESCE(e.images::text, '') ~ @pattern
+                      AND (@org = 0 OR e.organisation_id = @org)
+                )
+                OR (
+                    @org > 0 AND EXISTS (
+                        SELECT 1 FROM appoinment a
+                        WHERE a.organisationid = @org
+                          AND (
+                            COALESCE(a.fileid::text, '') ~ @pattern
+                            OR COALESCE(a.attributes::text, '') ~ @pattern
+                          )
+                    )
+                )
+                LIMIT 1";
+            var command = db.GetCommand(sql);
+            db.AddParameter(command, "id", DbTypes.Types.Long).Value = id;
+            db.AddParameter(command, "org", DbTypes.Types.Long).Value = organisationId;
+            db.AddParameter(command, "pattern", DbTypes.Types.String).Value = "(^|[^0-9])" + id + "([^0-9]|$)";
+            using var reader = await db.Execute(command);
+            return await reader.ReadAsync();
         }
     }
 }

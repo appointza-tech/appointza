@@ -1,11 +1,14 @@
+using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace appointza.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authenticate]
     public class FilesController : ControllerBase
     {
         ILogger<FilesController> logger;
@@ -81,6 +84,7 @@ namespace appointza.Controllers
             response.item = await filesService.Upload(files);
             return Ok(response);
         }
+        [AllowAnonymous]
         [HttpGet("Get")]
         public async Task<IActionResult> Get(int id)
         {

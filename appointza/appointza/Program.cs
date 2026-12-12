@@ -99,9 +99,12 @@ app.Use(async (context, next) =>
     await next();
 });
 
-// SWAGGER / STATIC FILES
-app.UseSwagger();
-app.UseSwaggerUI();
+// SWAGGER is a development tool. Production keeps the API description off the public host.
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 
 // Prefer the wwwroot next to the published exe (no machine-specific paths).
 var staticPathCandidates = new[]
@@ -209,13 +212,20 @@ if (multiPortRootSpa)
 {
     // Multi-port deploy: Appointza UI at wwwroot root (e.g. http://localhost:5000/)
     // Must use the same FileProvider as UseStaticFiles — default WebRoot is not our build output.
-    app.MapFallbackToFile(
-        "index.html",
-        new StaticFileOptions
+    app.MapFallback(async context =>
+    {
+        if (!PublicSpaPaths.IsAllowed(context.Request.Path.Value))
         {
-            FileProvider = wwwrootProvider,
-            RequestPath = "",
-        });
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-store";
+            await context.Response.WriteAsync(PublicSpaPaths.NotFoundHtml);
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(Path.Combine(wwwrootPath, "index.html"));
+    });
     Console.WriteLine("✅ Multi-port SPA: Appointza UI at / (wwwroot/index.html)");
 }
 else

@@ -4,6 +4,7 @@ using appointza.Services;
 using appointza.Authentication.Models;
 using appointza.Sms.Services;
 using appointza.Sms.Models;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -30,6 +31,7 @@ namespace appointza.Authentication.Services
         private readonly OrganisationReferralService organisationReferralService;
         private readonly UserProductProfileService productProfileService;
         private readonly NapzService napzService;
+        private readonly IMemoryCache otpCache;
 
         public AuthService(
             IDbProvider dbprovider,
@@ -45,7 +47,8 @@ namespace appointza.Authentication.Services
             UsersService usersService,
             OrganisationReferralService organisationReferralService,
             UserProductProfileService productProfileService,
-            NapzService napzService)
+            NapzService napzService,
+            IMemoryCache otpCache)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -61,6 +64,7 @@ namespace appointza.Authentication.Services
             this.organisationReferralService = organisationReferralService;
             this.productProfileService = productProfileService;
             this.napzService = napzService;
+            this.otpCache = otpCache;
         }
 
         public UsersContext JwtTokenToUserContext(string token)
@@ -229,9 +233,15 @@ namespace appointza.Authentication.Services
 
         public string GenerateRandomNumber()
         {
-            Random random = new Random();
-            int randomNumber = random.Next(100000, 1000000);
-            return randomNumber.ToString();
+            return OtpGuard.CreateCode();
+        }
+
+        async Task ClearUserOtp(IDb db, long userId)
+        {
+            var command = db.GetCommand("UPDATE Users SET otp = '', otpexpirationtime = @now WHERE id = @id");
+            db.AddParameter(command, "now", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+            db.AddParameter(command, "id", DbTypes.Types.Long).Value = userId;
+            await db.ExecuteNonQuery(command);
         }
 
         /// <summary>Digits only, last 10 (strips leading 91 / country code for Indian numbers).</summary>
@@ -332,6 +342,10 @@ namespace appointza.Authentication.Services
             if (normalizedMobile.Length != 10)
             {
                 throw new AppException(AppException.ErrorCodes.BadRequest, "Enter a valid 10-digit mobile number.");
+            }
+            if (!OtpGuard.TryBeginSend(otpCache, normalizedMobile, requeststate.RemoteIp, DateTime.UtcNow))
+            {
+                throw new AppException(AppException.ErrorCodes.BadRequest, "Too many OTP requests. Try again later.");
             }
             req.usermobile = normalizedMobile;
 
@@ -568,6 +582,11 @@ namespace appointza.Authentication.Services
                 throw new AppException(AppException.ErrorCodes.BadRequest, "Enter a valid 10-digit mobile number.");
             }
 
+            if (!OtpGuard.TryBeginSend(otpCache, mobile, requeststate.RemoteIp, DateTime.UtcNow))
+            {
+                throw new AppException(AppException.ErrorCodes.BadRequest, "Too many OTP requests. Try again later.");
+            }
+
             var user = await FindUserByMobileTransaction(db, mobile);
 
             if (user == null)
@@ -649,14 +668,21 @@ namespace appointza.Authentication.Services
             {
                 throw new AppException(AppException.ErrorCodes.UsersNotFound);
             }
-            if (user.otpexpirationtime.CompareTo(DateTime.UtcNow) < 0)
+            if (user.otpexpirationtime.CompareTo(DateTime.UtcNow) < 0 || OtpGuard.IsLocked(otpCache, mobile))
             {
                 throw new AppException(AppException.ErrorCodes.OtpExpired);
             }
-            if (user.otp != req.otp)
+            if (!B2BClientAuthenticator.FixedEquals(user.otp, req.otp))
             {
+                if (OtpGuard.RegisterFailure(otpCache, mobile, DateTime.UtcNow))
+                {
+                    await ClearUserOtp(db, user.id);
+                }
                 throw new AppException(AppException.ErrorCodes.OtpInvalid);
             }
+
+            OtpGuard.Clear(otpCache, mobile);
+            await ClearUserOtp(db, user.id);
 
             var organisation = new Organisation();
             if (user.organisationid > 0)

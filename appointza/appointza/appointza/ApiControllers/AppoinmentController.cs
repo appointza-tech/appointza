@@ -1,3 +1,4 @@
+using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -6,6 +7,7 @@ namespace appointza.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authenticate]
     public class AppoinmentController : ControllerBase
     {
         ILogger<AppoinmentController> logger;
