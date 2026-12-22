@@ -65,6 +65,7 @@ const HelpCenter = lazy(() => import("./pages/HelpCenter"));
 const Blog = lazy(() => import("./pages/Blog"));
 const Terms = lazy(() => import("./pages/Terms"));
 const Privacy = lazy(() => import("./pages/Privacy"));
+const DeleteAccount = lazy(() => import("./pages/DeleteAccount"));
 const OrganizationDashboard = lazy(() => import("./pages/organization/Dashboard"));
 const TimingScreen = lazy(() => import("./pages/organization/Timing"));
 const OrganizationServices = lazy(() => import("./pages/organization/Services"));
@@ -309,6 +310,8 @@ const AppRoutes = () => {
         <Route path="/blog" element={<Blog />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/privacy" element={<Privacy />} />
+        <Route path="/delete-account" element={<DeleteAccount />} />
+        <Route path="/deleteaccount" element={<Navigate to="/delete-account" replace />} />
 
         {/* Top-level legacy shortcuts */}
         <Route path="/bookings" element={<DashboardRedirect />} />
@@ -478,13 +481,11 @@ function NativeBootstrap({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const { GoogleAuth } = await import("@codetrix-studio/capacitor-google-auth");
+        const { initializeNativeGoogleAuth } = await import("@/utils/capacitorGoogleAuth.util");
         if (cancelled) return;
-        await GoogleAuth.initialize({
-          scopes: ["openid", "profile", "email"],
-        });
+        await initializeNativeGoogleAuth();
       } catch (e) {
-        console.warn("GoogleAuth.initialize:", e);
+        console.warn("Native GoogleAuth initialize:", e);
       }
     })();
     return () => {

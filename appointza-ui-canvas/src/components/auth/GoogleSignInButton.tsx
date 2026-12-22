@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import type { CredentialResponse } from "@react-oauth/google";
 import { GoogleLogin, useGoogleOAuth } from "@react-oauth/google";
 import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { org } from "@/lib/orgTheme";
 import { cn } from "@/lib/utils";
+import { signInNativeGoogle } from "@/utils/capacitorGoogleAuth.util";
 
-function GoogleMark({ className }: { className?: string }) {
+export function GoogleMark({ className }: { className?: string }) {
   return (
     <svg className={cn("h-5 w-5 shrink-0", className)} viewBox="0 0 24 24" aria-hidden>
       <path
@@ -31,6 +34,7 @@ function GoogleMark({ className }: { className?: string }) {
 type GoogleSignInButtonProps = {
   onSuccess: (credentialResponse: CredentialResponse) => void;
   onError?: () => void;
+  onNativeError?: (message: string) => void;
   disabled?: boolean;
   loading?: boolean;
   label?: string;
@@ -38,22 +42,26 @@ type GoogleSignInButtonProps = {
 };
 
 /**
- * Custom-styled Google sign-in that keeps full GIS behavior.
- * The real Google button sits on top at opacity 0.01 (opacity 0 blocks iframe clicks).
+ * Custom-styled Google sign-in supporting both Web (GIS) and Native Capacitor (Android/iOS).
+ * On Web, the real Google button sits on top at opacity 0.01 (opacity 0 blocks iframe clicks).
  */
 export function GoogleSignInButton({
   onSuccess,
   onError,
+  onNativeError,
   disabled = false,
   loading = false,
   label = "Sign in with Google",
   className,
 }: GoogleSignInButtonProps) {
+  const isNative = Capacitor.isNativePlatform();
   const containerRef = useRef<HTMLDivElement>(null);
   const { scriptLoadedSuccessfully } = useGoogleOAuth();
   const [buttonWidth, setButtonWidth] = useState<number>();
+  const [nativeLoading, setNativeLoading] = useState(false);
 
   useEffect(() => {
+    if (isNative) return;
     const container = containerRef.current;
     if (!container) return;
 
@@ -65,7 +73,53 @@ export function GoogleSignInButton({
     const observer = new ResizeObserver(updateWidth);
     observer.observe(container);
     return () => observer.disconnect();
-  }, []);
+  }, [isNative]);
+
+  const handleNativeClick = async () => {
+    setNativeLoading(true);
+    try {
+      const { idToken } = await signInNativeGoogle();
+      onSuccess({ credential: idToken, select_by: "btn" });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Google Sign-In failed.";
+      if (onNativeError) {
+        onNativeError(message);
+      } else {
+        onError?.();
+      }
+    } finally {
+      setNativeLoading(false);
+    }
+  };
+
+  if (isNative) {
+    const busy = loading || nativeLoading;
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        disabled={disabled || busy}
+        onClick={() => void handleNativeClick()}
+        className={cn(
+          org.btnOutline,
+          "flex min-h-11 w-full touch-manipulation items-center justify-center gap-2.5",
+          className,
+        )}
+      >
+        {busy ? (
+          <>
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#E85D4C]" />
+            <span>Signing in…</span>
+          </>
+        ) : (
+          <>
+            <GoogleMark />
+            <span>{label}</span>
+          </>
+        )}
+      </Button>
+    );
+  }
 
   const canSignIn = scriptLoadedSuccessfully && buttonWidth && !disabled && !loading;
 

@@ -18,6 +18,7 @@ import {
   extractHospitalityFromSite,
 } from "@/utils/hospitalityTemplate.util";
 import { formatAppointzaTime } from "@/utils/appointzaFormatters";
+import { normalizeGoogleMapsHref } from "@/utils/googleMapsHref.util";
 
 /** Number-only INR formatting — templates usually already include the ₹ prefix. */
 const formatInrAmount = (amount: unknown): string => {
@@ -242,7 +243,22 @@ export const renderSiteTemplateHtml = (
   html = replaceToken(html, "locationdetail.pincode", siteData.locationdetail?.pincode);
   html = replaceToken(html, "locationdetail.latitude", siteData.locationdetail?.latitude);
   html = replaceToken(html, "locationdetail.longitude", siteData.locationdetail?.longitude);
-  html = replaceToken(html, "locationdetail.googlelocation", siteData.locationdetail?.googlelocation);
+  const locationMapsHref = normalizeGoogleMapsHref({
+    googlelocation: siteData.locationdetail?.googlelocation,
+    geolocation_url: (siteData.locationdetail as { geolocation_url?: string } | undefined)
+      ?.geolocation_url,
+    latitude: siteData.locationdetail?.latitude,
+    longitude: siteData.locationdetail?.longitude,
+    addressline1: siteData.locationdetail?.addressline1,
+    addressline2: siteData.locationdetail?.addressline2,
+    city: siteData.locationdetail?.city,
+    state: siteData.locationdetail?.state,
+    country: siteData.locationdetail?.country,
+    pincode: siteData.locationdetail?.pincode,
+  });
+  // Templates use googlelocation as <a href> — always emit an absolute Google Maps URL.
+  html = replaceToken(html, "locationdetail.googlelocation", locationMapsHref);
+  html = replaceToken(html, "locationdetail.geolocation_url", locationMapsHref);
   const locationPhone = String(
     (siteData.locationdetail as unknown as { whatsapp_mobile?: string; mobile?: string })
       ?.whatsapp_mobile ||
@@ -262,7 +278,7 @@ export const renderSiteTemplateHtml = (
   html = applyConditionalSection(html, "{{#hasabout}}", "{{/hasabout}}", hasRealAbout);
 
   // Resolve conditional blocks BEFORE stripping any markers so they render correctly.
-  const hasGoogleMapsLink = !!siteData.locationdetail?.googlelocation;
+  const hasGoogleMapsLink = !!locationMapsHref;
   const hasCoordinates =
     (siteData.locationdetail?.latitude ?? 0) !== 0 ||
     (siteData.locationdetail?.longitude ?? 0) !== 0;

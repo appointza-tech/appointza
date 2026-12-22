@@ -251,15 +251,8 @@ const Register = () => {
 
     setGoogleLoading(true);
     try {
-      const base64Url = credentialResponse.credential.split(".")[1];
-      const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-      const jsonPayload = decodeURIComponent(
-        atob(base64)
-          .split("")
-          .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-          .join(""),
-      );
-      const userInfo = JSON.parse(jsonPayload) as {
+      const { decodeGoogleJwtPayload } = await import("@/utils/capacitorGoogleAuth.util");
+      const userInfo = decodeGoogleJwtPayload(credentialResponse.credential) as {
         name?: string;
         given_name?: string;
         email?: string;
@@ -420,6 +413,14 @@ const Register = () => {
             <TabsContent value="user" className="mt-6 space-y-4 focus-visible:outline-none">
               <GoogleSignInButton
                 onSuccess={handleGoogleSuccess}
+                onNativeError={(message) =>
+                  toast({
+                    title: "Google Sign-Up Failed",
+                    description: message,
+                    variant: "destructive",
+                    duration: 6000,
+                  })
+                }
                 disabled={loading || googleLoading}
                 loading={googleLoading}
                 label="Continue with Google"
@@ -506,6 +507,14 @@ const Register = () => {
             <TabsContent value="organization" className="mt-6 space-y-4 focus-visible:outline-none">
               <GoogleSignInButton
                 onSuccess={handleGoogleSuccess}
+                onNativeError={(message) =>
+                  toast({
+                    title: "Google Sign-Up Failed",
+                    description: message,
+                    variant: "destructive",
+                    duration: 6000,
+                  })
+                }
                 disabled={loading || googleLoading}
                 loading={googleLoading}
                 label="Continue with Google"

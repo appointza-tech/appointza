@@ -22,8 +22,8 @@ export function smtpPresetForProvider(provider: EmailProvider | string): SmtpPre
         port: 587,
         tls_mode: "starttls",
         passwordHint:
-          "Create an App password in Google Account → Security → 2-Step Verification → App passwords.",
-        passwordLabel: "App password",
+          "Google Account → Security → 2-Step Verification → App passwords. Create one named Appointza, then paste the 16-character code here (spaces are removed automatically).",
+        passwordLabel: "Gmail app password (16 characters)",
       };
     case "microsoft365":
       return {

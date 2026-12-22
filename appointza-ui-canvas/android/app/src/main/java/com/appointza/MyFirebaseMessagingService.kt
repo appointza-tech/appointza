@@ -5,10 +5,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.capacitorjs.plugins.pushnotifications.PushNotificationsPlugin
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -16,15 +16,16 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         private const val TAG = "MyFirebaseMessagingService"
-        private const val CHANNEL_ID = "fcm_default_channel"
+        private const val CHANNEL_ID = MainApplication.DEFAULT_NOTIFICATION_CHANNEL_ID
         private const val CHANNEL_NAME = "Default Notifications"
         private const val EXTRA_NOTIFICATION_OPEN = "notification_open"
     }
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        Log.d(TAG, "New FCM token: $token")
-        sendRegistrationTokenToServer(token)
+        Log.d(TAG, "New FCM token obtained")
+        // Forward token to Capacitor PushNotifications plugin so JS registration listeners fire
+        PushNotificationsPlugin.onNewToken(token)
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
@@ -47,17 +48,24 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         }
 
         val appointmentId = remoteMessage.data["appointmentId"]
-        val userId = remoteMessage.data["userId"]
 
         if (MainApplication.isAppInForeground() &&
             NotificationOpenModule.shouldSuppressNotification(appointmentId ?: "")) {
-            Log.d(TAG, "App is in active appointment view, skipping system notification")
+            Log.d(TAG, "App is in active appointment view, skipping notification")
             return
         }
-        
-        val title = remoteMessage.notification?.title ?: remoteMessage.data["title"].orEmpty()
-        val messageBody = remoteMessage.notification?.body ?: remoteMessage.data["body"].orEmpty()
-        sendNotification(title, messageBody, remoteMessage.data)
+
+        // Forward to Capacitor PushNotifications plugin so JS listeners receive foreground/data pushes
+        PushNotificationsPlugin.sendRemoteMessage(remoteMessage)
+
+        // When Capacitor handles a notification payload in foreground, presentationOptions already posts it.
+        // Display via NotificationManager for data-only messages or when the Capacitor bridge is inactive.
+        val bridgeActive = PushNotificationsPlugin.getPushNotificationsInstance() != null
+        if (!hasNotificationPayload || !bridgeActive) {
+            val title = remoteMessage.notification?.title ?: remoteMessage.data["title"].orEmpty()
+            val messageBody = remoteMessage.notification?.body ?: remoteMessage.data["body"].orEmpty()
+            sendNotification(title, messageBody, remoteMessage.data)
+        }
     }
 
     private fun sendNotification(title: String, messageBody: String, data: Map<String, String>) {
@@ -77,21 +85,23 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Appointment Notifications"
+            if (notificationManager.getNotificationChannel(CHANNEL_ID) == null) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    CHANNEL_NAME,
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Appointment Notifications"
+                }
+                notificationManager.createNotificationChannel(channel)
             }
-            notificationManager.createNotificationChannel(channel)
         }
 
         val safeTitle = if (title.isNotBlank()) title else getString(R.string.app_name)
         val safeMessage = if (messageBody.isNotBlank()) messageBody else "You have a new notification"
 
         val notificationBuilder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(safeTitle)
             .setContentText(safeMessage)
             .setContentIntent(pendingIntent)
@@ -100,9 +110,5 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
         val notificationId = System.currentTimeMillis().toInt()
         notificationManager.notify(notificationId, notificationBuilder.build())
-    }
-
-    private fun sendRegistrationTokenToServer(token: String) {
-        Log.d(TAG, "FCM token: $token")
     }
 }

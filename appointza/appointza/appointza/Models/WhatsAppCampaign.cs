@@ -133,10 +133,22 @@ namespace appointza.Models
         public string search { get; set; } = string.Empty;
         public string lead_status { get; set; } = string.Empty;
         public string lead_tag { get; set; } = string.Empty;
+        public string lead_category { get; set; } = string.Empty;
+        public string lead_city { get; set; } = string.Empty;
+        public string lead_area { get; set; } = string.Empty;
         public DateTime? booking_from { get; set; }
         public DateTime? booking_to { get; set; }
         public long? event_id { get; set; }
         public long? service_id { get; set; }
+        /// <summary>When set, only these CRM enquiry/lead ids are included (lead source).</summary>
+        public List<long> enquiry_ids { get; set; } = new();
+        /// <summary>When set, only these customer/user ids are included (client source).</summary>
+        public List<long> customer_ids { get; set; } = new();
+        /// <summary>
+        /// When true, marketing sends may include numbers without a prior opted_in row
+        /// (user attested permission in the CRM UI). Opted-out numbers still blocked.
+        /// </summary>
+        public bool attested_marketing_consent { get; set; }
         public int limit { get; set; } = 5000;
     }
 
@@ -174,6 +186,7 @@ namespace appointza.Models
         public string source_type { get; set; } = string.Empty;
         public string eligibility_status { get; set; } = string.Empty;
         public string exclusion_reason { get; set; } = string.Empty;
+        public long? enquiry_id { get; set; }
     }
 
     public class WhatsAppCampaignValidateResult
@@ -237,5 +250,6 @@ namespace appointza.Models
         public DateTime? failed_at { get; set; }
         public DateTime? last_attempt_at { get; set; }
         public DateTime? next_attempt_at { get; set; }
+        public long? enquiry_id { get; set; }
     }
 }

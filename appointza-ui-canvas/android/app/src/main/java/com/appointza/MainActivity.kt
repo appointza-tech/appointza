@@ -8,6 +8,7 @@ import com.appointza.NotificationOpenModule
 class MainActivity : BridgeActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    registerPlugin(AppointzaGoogleAuthPlugin::class.java)
     super.onCreate(savedInstanceState)
     handleIntent(intent)
   }

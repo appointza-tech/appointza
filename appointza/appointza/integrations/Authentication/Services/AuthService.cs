@@ -467,7 +467,10 @@ namespace appointza.Authentication.Services
                     {
                         latitude = geocodingResult.Latitude;
                         longitude = geocodingResult.Longitude;
-                        googlelocation = geocodingResult.GoogleMapsLink;
+                        // Keep googlelocation as address text; maps URL goes on geolocation_url below.
+                        googlelocation = string.IsNullOrWhiteSpace(geocodingResult.FormattedAddress)
+                            ? (req.googlelocation ?? $"{req.locationcity}, {req.locationstate}, {req.locationcountry}")
+                            : geocodingResult.FormattedAddress;
                     }
                     else
                     {
@@ -498,6 +501,9 @@ namespace appointza.Authentication.Services
                 longitude = longitude,
                 latitude = latitude,
                 googlelocation = googlelocation,
+                geolocation_url = (latitude != 0 || longitude != 0)
+                    ? $"https://www.google.com/maps?q={latitude.ToString(System.Globalization.CultureInfo.InvariantCulture)},{longitude.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+                    : "",
                 templateid = 0
             };
                 await organisationlocationservice.InsertTransaction(db, organisationlocation);

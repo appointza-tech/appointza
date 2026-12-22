@@ -4,6 +4,6 @@
     <string name="server_client_id">1029193730608-vd43iqlt8bi3nc5mv76ot7j1do8035ma.apps.googleusercontent.com</string>
     <string name="app_name">Appointza</string>
     <string name="title_activity_main">Appointza</string>
-    <string name="package_name">com.apppointza</string>
-    <string name="custom_url_scheme">com.apppointza</string>
+    <string name="package_name">com.appointza</string>
+    <string name="custom_url_scheme">com.appointza</string>
 </resources>

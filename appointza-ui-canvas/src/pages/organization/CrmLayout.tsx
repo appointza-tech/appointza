@@ -50,7 +50,7 @@ const ALL_CRM_LINKS = [
   { to: "/organization/crm/email-campaigns", label: "Email Campaigns", icon: Mail, end: false },
   {
     to: "/organization/crm/whatsapp-campaigns",
-    label: "WhatsApp Campaigns",
+    label: "Send WhatsApp",
     icon: MessageCircle,
     end: false,
   },

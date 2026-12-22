@@ -887,7 +887,9 @@ namespace appointza.Services
                 return;
             }
 
-            var vars = ResolveVariables(mappings, recipient.display_name, phone, orgName);
+            var leadFields = await LoadLeadFieldsForRecipient(db, campaign.organisation_id, recipient);
+            var vars = WhatsAppCampaignVariableResolver.Resolve(
+                mappings, leadFields, recipient.display_name, phone, orgName);
             var (headerParams, bodyParams, unresolved) = BuildTemplateParameters(template.components_json, vars, mappings);
             if (unresolved.Count > 0)
             {
@@ -1670,7 +1672,8 @@ namespace appointza.Services
                 SELECT id, campaign_id, source_type, display_name, phone_normalized, eligibility_status, exclusion_reason,
                        processing_status, provider_status, provider_message_id, attempt_count,
                        error_category, error_code, error_message,
-                       accepted_at, delivered_at, read_at, failed_at, last_attempt_at, next_attempt_at
+                       accepted_at, delivered_at, read_at, failed_at, last_attempt_at, next_attempt_at,
+                       enquiry_id
                 FROM whatsapp_campaign_recipients
                 WHERE id = @id AND organisation_id = @organisation_id AND campaign_id = @campaign_id
                 LIMIT 1;");
@@ -1680,6 +1683,39 @@ namespace appointza.Services
             using var reader = await db.Execute(command);
             if (!await reader.ReadAsync()) return null;
             return ReadRecipient(reader);
+        }
+
+        private async Task<Dictionary<string, string>> LoadLeadFieldsForRecipient(
+            IDb db,
+            long organisationId,
+            WhatsAppCampaignRecipientDto recipient)
+        {
+            if (recipient.enquiry_id is > 0)
+            {
+                using var command = db.GetCommand(@"
+                    SELECT name, owner_name, business_name, city, area, category, website, mobile
+                    FROM enquiries
+                    WHERE id = @id AND organisation_id = @organisation_id
+                    LIMIT 1;");
+                db.AddParameter(command, "id", DbTypes.Types.Long).Value = recipient.enquiry_id.Value;
+                db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+                using var reader = await db.Execute(command);
+                if (await reader.ReadAsync())
+                {
+                    return WhatsAppCampaignVariableResolver.LeadFieldBag(
+                        reader["name"]?.ToString(),
+                        reader["owner_name"]?.ToString(),
+                        reader["business_name"]?.ToString(),
+                        reader["city"]?.ToString(),
+                        reader["area"]?.ToString(),
+                        reader["category"]?.ToString(),
+                        reader["website"]?.ToString(),
+                        reader["mobile"]?.ToString());
+                }
+            }
+
+            return WhatsAppCampaignVariableResolver.LeadFieldBag(
+                recipient.display_name, null, null, null, null, null, null, recipient.phone_normalized);
         }
 
         private static (List<string> header, List<string> body, List<string> unresolved) BuildTemplateParameters(
@@ -1876,6 +1912,7 @@ namespace appointza.Services
             failed_at = HasColumn(reader, "failed_at") && reader["failed_at"] != DBNull.Value ? Convert.ToDateTime(reader["failed_at"]) : null,
             last_attempt_at = HasColumn(reader, "last_attempt_at") && reader["last_attempt_at"] != DBNull.Value ? Convert.ToDateTime(reader["last_attempt_at"]) : null,
             next_attempt_at = HasColumn(reader, "next_attempt_at") && reader["next_attempt_at"] != DBNull.Value ? Convert.ToDateTime(reader["next_attempt_at"]) : null,
+            enquiry_id = HasColumn(reader, "enquiry_id") && reader["enquiry_id"] != DBNull.Value ? Convert.ToInt64(reader["enquiry_id"]) : null,
         };
 
         private static string MaskPhoneForApi(string phone)

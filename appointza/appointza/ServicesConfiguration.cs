@@ -21,6 +21,7 @@ namespace appointza
         public static void AddCustomServices(this IServiceCollection services)
         {
             services.AddSingleton<UserSocketService>();
+            services.AddSingleton<RequestResponseFileLogger>();
             services.AddSingleton<IQueryBuilderProvider, QueryBuilderProvider>();
             services.AddTransient<CustomCryptography>();
 
@@ -35,16 +36,9 @@ namespace appointza
             });
             services.AddScoped<Razorpay.RazorpayService>();
             
-            // HTTP Client for Firebase Notifications
-            services.AddHttpClient<FirebaseNotificationService>(client =>
-            {
-                client.Timeout = TimeSpan.FromSeconds(30);
-                client.DefaultRequestHeaders.Add("User-Agent", "appointza/1.0");
-            });
-            services.AddScoped<FirebaseNotificationService>();
-            
-            // Firebase Admin SDK for Notifications
+            // Firebase Admin SDK (FCM HTTP v1) and compatibility notification facade
             services.AddScoped<FirebaseAdminNotificationService>();
+            services.AddScoped<FirebaseNotificationService>();
 
             // HTTP Client for WhatsApp API
             services.AddHttpClient<WhatsAppMsg.Services.WhatsAppService>(client =>
@@ -120,10 +114,12 @@ namespace appointza
             services.AddScoped<WhatsAppTemplateService>();
             services.AddScoped<WhatsAppCampaignService>();
             services.AddScoped<WhatsAppCampaignDispatchService>();
+            services.AddScoped<WhatsAppDripSequenceService>();
             services.AddScoped<WhatsAppAutomationService>();
             services.AddSingleton<WhatsAppAutomationPublisher>();
             services.AddHostedService<WhatsAppWebhookWorker>();
             services.AddHostedService<WhatsAppCampaignWorker>();
+            services.AddHostedService<WhatsAppDripSequenceWorker>();
             services.AddHostedService<WhatsAppAutomationWorker>();
             services.AddSignalR();
             services.AddScoped<OrganisationCrmCatalogueService>();

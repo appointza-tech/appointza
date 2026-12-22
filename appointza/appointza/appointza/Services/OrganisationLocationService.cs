@@ -1735,9 +1735,31 @@ CROSS JOIN revenue_total rt";
                     {
                         location.latitude = geocodingResult.Latitude;
                         location.longitude = geocodingResult.Longitude;
-                        location.googlelocation = geocodingResult.GoogleMapsLink;
-                        // Generate geolocation URL from coordinates
-                        location.geolocation_url = $"https://www.google.com/maps?q={geocodingResult.Latitude},{geocodingResult.Longitude}";
+                        // googlelocation = human address / place label (not a relative /maps path).
+                        // geolocation_url = absolute Google Maps link used by "View on map".
+                        if (string.IsNullOrWhiteSpace(location.googlelocation) ||
+                            location.googlelocation.Contains("/maps/", StringComparison.OrdinalIgnoreCase) ||
+                            location.googlelocation.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                        {
+                            location.googlelocation = string.IsNullOrWhiteSpace(geocodingResult.FormattedAddress)
+                                ? string.Join(", ", new[]
+                                {
+                                    location.addressline1,
+                                    location.addressline2,
+                                    location.city,
+                                    location.state,
+                                    location.pincode,
+                                    location.country,
+                                }.Where(s => !string.IsNullOrWhiteSpace(s)))
+                                : geocodingResult.FormattedAddress;
+                        }
+                        location.geolocation_url = string.IsNullOrWhiteSpace(geocodingResult.GoogleMapsLink)
+                            ? $"https://www.google.com/maps?q={geocodingResult.Latitude},{geocodingResult.Longitude}"
+                            : geocodingResult.GoogleMapsLink;
+                        if (location.geolocation_url.StartsWith("/maps/", StringComparison.OrdinalIgnoreCase))
+                        {
+                            location.geolocation_url = "https://www.google.com" + location.geolocation_url;
+                        }
                         
                         Console.WriteLine($"✅ Geocoding successful: {location.latitude}, {location.longitude}");
                         Console.WriteLine($"🔗 Google Maps link: {location.googlelocation}");

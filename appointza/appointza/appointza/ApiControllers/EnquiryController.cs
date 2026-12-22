@@ -115,6 +115,40 @@ namespace appointza.Controllers
 
             return Ok(result);
         }
+
+        [HttpPost("BulkImport")]
+        public async Task<ActionResult<ActionRes<EnquiryBulkImportRes>>> BulkImport(ActionReq<EnquiryBulkImportReq> req)
+        {
+            ActionRes<EnquiryBulkImportRes> result = new ActionRes<EnquiryBulkImportRes>();
+            EnquiryBulkImportReq request = req?.item ?? new EnquiryBulkImportReq();
+
+            if (request.items == null || request.items.Count == 0)
+            {
+                return BadRequest(new { message = "No contacts to import" });
+            }
+
+            if (request.items.Count > 500)
+            {
+                return BadRequest(new { message = "You can import up to 500 contacts at a time" });
+            }
+
+            if (request.organisation_id <= 0)
+            {
+                return BadRequest(new { message = "Organisation is required" });
+            }
+
+            try
+            {
+                result.item = await enquiryService.BulkImport(request);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Error bulk importing enquiries: {Message}", ex.Message);
+                return BadRequest(new { error = ApiErrorResponse.MessageOrSafe(ex, "Request failed."), message = "Failed to import contacts. Please try again." });
+            }
+
+            return Ok(result);
+        }
     }
 }
 

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, RotateCcw, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Copy, ExternalLink, RotateCcw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,6 +33,28 @@ import {
 } from "@/utils/templateBuilder/aiSiteGenerator";
 import { generateTemplateHtml } from "@/utils/templateBuilder/html";
 
+const GROK_CHAT_URL = "https://grok.com/";
+
+async function copyTextReliable(text: string, selectEl?: HTMLTextAreaElement | null): Promise<boolean> {
+  if (selectEl) {
+    selectEl.focus();
+    selectEl.select();
+  }
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through */
+  }
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  }
+}
+
 function pageFromServerDraft(pageJson: string | undefined | null): TemplateBuilderPage | null {
   if (!pageJson) return null;
   try {
@@ -52,6 +74,7 @@ export default function TemplateVariablesCopyDialog({
   locationId,
   locationName,
   onUseDesign,
+  onPasteHtml,
 }: {
   triggerClassName?: string;
   triggerLabel?: string;
@@ -59,11 +82,13 @@ export default function TemplateVariablesCopyDialog({
   locationName?: string;
   /** Called when the owner accepts a generated design — nothing goes live until they Save. */
   onUseDesign?: (page: TemplateBuilderPage) => void;
+  /** Apply HTML returned from Grok / external AI into Advanced (HTML) mode. */
+  onPasteHtml?: (html: string) => void;
 }) {
   const { toast } = useToast();
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
-  const [promptMode, setPromptMode] = useState<PromptMode>("blocks");
+  const [promptMode, setPromptMode] = useState<PromptMode>("html");
   const [organisationLogoId, setOrganisationLogoId] = useState(0);
   const [organisationName, setOrganisationName] = useState("");
   const [theme, setTheme] = useState("");
@@ -71,8 +96,10 @@ export default function TemplateVariablesCopyDialog({
   const [selectedChips, setSelectedChips] = useState<AiSiteChip[]>([]);
   const [draftPage, setDraftPage] = useState<TemplateBuilderPage | null>(null);
   const [history, setHistory] = useState<TemplateBuilderPage[]>([]);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [returnedHtml, setReturnedHtml] = useState("");
+  const promptTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (!open || !user?.organisationid) {
@@ -222,23 +249,68 @@ export default function TemplateVariablesCopyDialog({
   );
 
   const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(aiPromptText);
+    const ok = await copyTextReliable(aiPromptText, promptTextareaRef.current);
+    if (ok) {
       toast({
-        title: "Copied",
+        title: "Prompt copied",
         description:
           promptMode === "blocks"
-            ? "Blocks AI prompt copied — paste into ChatGPT/Claude, then paste the JSON into Advanced."
-            : "HTML AI prompt copied — paste into ChatGPT/Claude, then paste the HTML into Advanced.",
+            ? "Paste into Grok, then paste the JSON back below."
+            : "Paste into Grok, then paste the HTML it returns into step 3 below.",
       });
-    } catch {
+      return;
+    }
+    toast({
+      title: "Select & copy manually",
+      description: "Clipboard blocked — the prompt is selected in the box; press Ctrl+C / Cmd+C.",
+      variant: "destructive",
+    });
+  }, [aiPromptText, promptMode, toast]);
+
+  const handleOpenGrok = useCallback(async () => {
+    await handleCopy();
+    window.open(GROK_CHAT_URL, "_blank", "noopener,noreferrer");
+  }, [handleCopy]);
+
+  const handleApplyReturnedHtml = useCallback(() => {
+    const raw = returnedHtml.trim();
+    if (!raw) {
       toast({
-        title: "Copy failed",
-        description: "Could not copy to clipboard.",
+        title: "Paste the HTML from Grok first",
         variant: "destructive",
       });
+      return;
     }
-  }, [aiPromptText, promptMode, toast]);
+    if (raw.startsWith("{") && raw.includes('"builderVersion"')) {
+      // Blocks JSON from Blocks AI mode
+      try {
+        const parsed = JSON.parse(raw) as {
+          builderVersion?: number;
+          pages?: Record<string, TemplateBuilderPage>;
+        };
+        const home =
+          parsed.pages?.home ??
+          (parsed.pages ? Object.values(parsed.pages)[0] : null);
+        if (parsed.builderVersion === 2 && home?.blocks?.length) {
+          onUseDesign?.(clonePageSnapshot({ ...home, id: home.id || "home" }));
+          toast({
+            title: "Blocks design applied",
+            description: "Review the preview, then Save to publish.",
+          });
+          setOpen(false);
+          return;
+        }
+      } catch {
+        /* treat as HTML below */
+      }
+    }
+    onPasteHtml?.(raw);
+    toast({
+      title: "HTML applied",
+      description: "Switched to Advanced HTML mode. Review, then Save.",
+    });
+    setOpen(false);
+  }, [returnedHtml, onPasteHtml, onUseDesign, toast]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -360,16 +432,25 @@ export default function TemplateVariablesCopyDialog({
               className="text-left text-xs font-semibold text-stone-500 underline-offset-2 hover:underline"
               onClick={() => setShowAdvanced((v) => !v)}
             >
-              {showAdvanced ? "Hide advanced (HTML / external AI)" : "Advanced (HTML / external AI)"}
+              {showAdvanced ? "Hide Grok / external AI prompt" : "Use Grok AI prompt (copy → paste HTML)"}
             </button>
 
             {showAdvanced ? (
-              <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/80 p-3">
+              <div className="space-y-3 rounded-xl border border-orange-200 bg-orange-50/60 p-3">
+                <div>
+                  <p className="text-sm font-semibold text-appointza-navy">Grok flow</p>
+                  <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[12px] text-stone-700">
+                    <li>Copy the prompt below (or tap Open Grok — copies first).</li>
+                    <li>Paste it into Grok and ask it to return full HTML.</li>
+                    <li>Paste Grok’s HTML into step 3, then Apply.</li>
+                  </ol>
+                </div>
+
                 <div className="flex shrink-0 gap-1 rounded-lg border border-stone-200 bg-stone-100 p-1">
                   {(
                     [
-                      { id: "html" as const, label: "HTML AI" },
-                      { id: "blocks" as const, label: "Blocks AI" },
+                      { id: "html" as const, label: "1. HTML prompt (recommended)" },
+                      { id: "blocks" as const, label: "Blocks JSON prompt" },
                     ] as const
                   ).map((tab) => (
                     <button
@@ -377,7 +458,7 @@ export default function TemplateVariablesCopyDialog({
                       type="button"
                       onClick={() => setPromptMode(tab.id)}
                       className={cn(
-                        "flex-1 rounded-md px-3 py-2 text-sm font-semibold transition",
+                        "flex-1 rounded-md px-2 py-2 text-[11px] font-semibold transition sm:text-sm",
                         promptMode === tab.id
                           ? "bg-white text-appointza-navy shadow-sm"
                           : "text-stone-500 hover:text-stone-800",
@@ -387,13 +468,70 @@ export default function TemplateVariablesCopyDialog({
                     </button>
                   ))}
                 </div>
-                <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white p-3 font-mono text-[11px] text-stone-700">
-                  {aiPromptText}
-                </pre>
-                <Button type="button" variant="outline" className="w-full" onClick={() => void handleCopy()}>
-                  <Copy className="mr-2 h-4 w-4" />
-                  Copy external AI prompt
-                </Button>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="ai-external-prompt" className="text-xs text-stone-600">
+                    Step 1 — Prompt (editable before copy)
+                  </Label>
+                  <Textarea
+                    id="ai-external-prompt"
+                    ref={promptTextareaRef}
+                    readOnly
+                    value={aiPromptText}
+                    onFocus={(e) => e.currentTarget.select()}
+                    rows={8}
+                    className="rounded-lg border-stone-200 bg-white font-mono text-[11px] text-stone-700"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Button type="button" variant="outline" className="w-full" onClick={() => void handleCopy()}>
+                    <Copy className="mr-2 h-4 w-4" />
+                    Copy prompt
+                  </Button>
+                  <Button
+                    type="button"
+                    className="w-full bg-stone-900 text-white hover:bg-stone-800"
+                    onClick={() => void handleOpenGrok()}
+                  >
+                    <ExternalLink className="mr-2 h-4 w-4" />
+                    Open Grok
+                  </Button>
+                </div>
+                <p className="text-[11px] text-stone-500">
+                  Opens{" "}
+                  <a
+                    href={GROK_CHAT_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-appointza-navy underline"
+                  >
+                    grok.com
+                  </a>{" "}
+                  and copies the prompt so you can paste it there.
+                </p>
+
+                <div className="space-y-1.5 border-t border-orange-200/80 pt-3">
+                  <Label htmlFor="ai-returned-html" className="text-xs text-stone-600">
+                    Step 3 — Paste HTML from Grok here
+                  </Label>
+                  <Textarea
+                    id="ai-returned-html"
+                    value={returnedHtml}
+                    onChange={(e) => setReturnedHtml(e.target.value)}
+                    placeholder="Paste the full HTML (or blocks JSON) that Grok returns…"
+                    rows={6}
+                    className="rounded-lg border-stone-200 bg-white font-mono text-[11px] text-stone-700"
+                  />
+                  <Button
+                    type="button"
+                    className="w-full bg-orange-600 text-white hover:bg-orange-700"
+                    onClick={handleApplyReturnedHtml}
+                    disabled={!returnedHtml.trim()}
+                  >
+                    Apply HTML to template builder
+                  </Button>
+                </div>
               </div>
             ) : null}
           </div>

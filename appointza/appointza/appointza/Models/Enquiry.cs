@@ -54,4 +54,32 @@ namespace appointza.Models
     {
         public long id { get; set; }
     }
+
+    public class EnquiryBulkImportReq
+    {
+        public long organisation_id { get; set; }
+        /// <summary>skip | update — when mobile already exists for the organisation.</summary>
+        public string duplicate_mode { get; set; } = "skip";
+        public List<Enquiry> items { get; set; } = new();
+    }
+
+    public class EnquiryBulkImportRowResult
+    {
+        public int row { get; set; }
+        public bool success { get; set; }
+        public long id { get; set; }
+        public string name { get; set; } = "";
+        public string error { get; set; } = "";
+        public string action { get; set; } = ""; // imported | updated | skipped | failed
+    }
+
+    public class EnquiryBulkImportRes
+    {
+        public int total { get; set; }
+        public int imported { get; set; }
+        public int updated { get; set; }
+        public int skipped { get; set; }
+        public int failed { get; set; }
+        public List<EnquiryBulkImportRowResult> results { get; set; } = new();
+    }
 }

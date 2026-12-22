@@ -6,6 +6,7 @@ import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { pushNotificationService } from "@/services/pushnotification.service";
 import { NotificationHandler } from "@/components/notifications/NotificationHandler";
 import { isPublicBookingPagePath } from "@/utils/publicBookingRoute.util";
+import { useAuth } from "@/contexts/AuthContext";
 
 /**
  * Loaded only when Firebase / push are required (authenticated app routes).
@@ -23,6 +24,7 @@ const NOTIF_SNOOZE_DAYS = 30;
 
 /** Web-only prompt to enable notifications when permission is not granted. */
 const PushNotificationPrompt = () => {
+  const { user } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
   const [dismissed, setDismissed] = useState(false);
@@ -65,7 +67,10 @@ const PushNotificationPrompt = () => {
   const handleEnable = async () => {
     setIsLoading(true);
     try {
-      await pushNotificationService.initialize();
+      const token = await pushNotificationService.initialize();
+      if (token && user?.id) {
+        await pushNotificationService.saveTokenToServer(user.id);
+      }
     } finally {
       setIsLoading(false);
     }

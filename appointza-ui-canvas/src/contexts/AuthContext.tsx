@@ -169,6 +169,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
   }, []);
 
+  const clearPushSyncSessionCache = useCallback(() => {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i += 1) {
+        const key = sessionStorage.key(i);
+        if (key && key.startsWith('appointza:push_token_sync:')) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((key) => sessionStorage.removeItem(key));
+    } catch {
+      // ignore storage errors
+    }
+    void import('@/services/pushnotification.service')
+      .then(({ pushNotificationService }) => pushNotificationService.clearSyncedToken())
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     const handler = (evt: Event) => {
       const now = Date.now();
@@ -179,6 +197,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const from =
         custom.detail?.returnPath || `${window.location.pathname}${window.location.search}`;
 
+      clearPushSyncSessionCache();
       localStorage.removeItem('auth_token');
       localStorage.removeItem('refresh_token');
       localStorage.removeItem('user_context');
@@ -199,7 +218,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     window.addEventListener('appointza:session-expired', handler);
     return () => window.removeEventListener('appointza:session-expired', handler);
-  }, [navigate]);
+  }, [clearPushSyncSessionCache, navigate]);
 
   // Confirm the super admin flag with the server (users.isfactory) once per token. Old sessions created
   // before the flag existed pick it up here; a revoked flag is dropped here too. Plain axios is used on
@@ -291,6 +310,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = useCallback(() => {
     console.log('AuthContext: Logging out');
+    clearPushSyncSessionCache();
     try {
       localStorage.removeItem('superadmin_return_session');
       localStorage.removeItem('superadmin_assuming_org');
@@ -305,7 +325,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setCanSwitchMode(false);
     setSuperAdminVerified(null);
     navigate('/');
-  }, [navigate]);
+  }, [clearPushSyncSessionCache, navigate]);
 
   const contextValue = useMemo(() => ({
     isAuthenticated,

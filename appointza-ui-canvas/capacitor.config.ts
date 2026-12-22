@@ -32,7 +32,9 @@ const config: CapacitorConfig = {
       presentationOptions: ['badge', 'sound', 'alert'],
     },
     GoogleAuth: {
-      scopes: ['openid', 'profile', 'email'],
+      scopes: ['profile', 'email'],
+      clientId: GOOGLE_WEB_CLIENT_ID,
+      androidClientId: GOOGLE_WEB_CLIENT_ID,
       serverClientId: GOOGLE_WEB_CLIENT_ID,
     },
   },

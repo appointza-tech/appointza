@@ -121,9 +121,15 @@ export const NotificationHandler = () => {
       unsubscribeOnMessage = onMessage(messaging, (payload) => {
         console.log('🔔 Foreground message received (web):', payload);
 
-        const title = payload.notification?.title || 'Appointza';
-        const body = payload.notification?.body || '';
         const data = (payload.data || {}) as Record<string, unknown>;
+        const title =
+          payload.notification?.title ||
+          (typeof data.title === 'string' && data.title) ||
+          'Appointza';
+        const body =
+          payload.notification?.body ||
+          (typeof data.body === 'string' && data.body) ||
+          '';
 
         toastRef.current({
           title,

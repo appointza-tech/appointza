@@ -9,11 +9,7 @@ namespace appointza.Services
     public class WhatsAppCampaignService
     {
         private static readonly Regex PlaceholderRegex = new(@"\{\{(\d+)\}\}", RegexOptions.Compiled);
-        private static readonly HashSet<string> AllowedFieldKeys = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "customer_name", "organisation_name", "booking_datetime", "service_name",
-            "event_name", "booking_reference", "phone",
-        };
+        private static readonly HashSet<string> AllowedFieldKeys = WhatsAppCampaignVariableResolver.AllowedFieldKeys;
 
         private readonly IDbProvider _dbProvider;
         private readonly RequestState _requestState;
@@ -330,10 +326,13 @@ namespace appointza.Services
             var samples = new List<WhatsAppCampaignMessagePreview>();
             foreach (var r in recipients)
             {
-                var resolved = ResolveVariables(mappings, r.display_name, r.phone_normalized, orgName);
+                var leadFields = await LoadLeadFieldsForRecipient(db, orgId, r);
+                var resolved = WhatsAppCampaignVariableResolver.Resolve(
+                    mappings, leadFields, r.display_name, r.phone_normalized, orgName);
                 var unresolved = mappings
                     .Where(m => !m.allow_empty &&
-                                string.IsNullOrWhiteSpace(resolved.GetValueOrDefault(NormalizePlaceholder(m.placeholder))))
+                                string.IsNullOrWhiteSpace(resolved.GetValueOrDefault(
+                                    WhatsAppCampaignVariableResolver.NormalizePlaceholder(m.placeholder))))
                     .Select(m => m.placeholder)
                     .ToList();
 
@@ -495,8 +494,11 @@ namespace appointza.Services
                     continue;
                 }
 
-                // Marketing requires explicit opted_in. Utility/transactional allow unknown with valid phone.
-                if (IsMarketingPurpose(purpose) && consent != WhatsAppConsentStatuses.OptedIn)
+                // Marketing requires opted_in unless the org user attested permission in CRM UI.
+                // Opted-out is always blocked. Utility/transactional allow unknown with valid phone.
+                if (IsMarketingPurpose(purpose)
+                    && consent != WhatsAppConsentStatuses.OptedIn
+                    && !config.attested_marketing_consent)
                 {
                     result.excluded_count++;
                     Bump(result.exclusion_reasons, "missing_consent");
@@ -554,7 +556,9 @@ namespace appointza.Services
                         eligibility = "excluded";
                         reason = "opted_out";
                     }
-                    else if (IsMarketingPurpose(purpose) && consent != WhatsAppConsentStatuses.OptedIn)
+                    else if (IsMarketingPurpose(purpose)
+                        && consent != WhatsAppConsentStatuses.OptedIn
+                        && !config.attested_marketing_consent)
                     {
                         eligibility = "excluded";
                         reason = "missing_consent";
@@ -563,6 +567,12 @@ namespace appointza.Services
                     {
                         eligibility = "eligible";
                         reason = "";
+                        if (config.attested_marketing_consent
+                            && IsMarketingPurpose(purpose)
+                            && consent != WhatsAppConsentStatuses.OptedIn)
+                        {
+                            await UpsertMarketingConsentAttested(db, organisationId, phone);
+                        }
                     }
                 }
 
@@ -597,6 +607,36 @@ namespace appointza.Services
             }
         }
 
+        private async Task UpsertMarketingConsentAttested(IDb db, long organisationId, string phone)
+        {
+            using var command = db.GetCommand(@"
+                INSERT INTO whatsapp_communication_consent (
+                    organisation_id, phone_normalized, purpose, status, source,
+                    consented_at, withdrawn_at, notes, created_at, updated_at
+                ) VALUES (
+                    @organisation_id, @phone_normalized, @purpose, @status, @source,
+                    @consented_at, NULL, @notes, @now, @now
+                )
+                ON CONFLICT (organisation_id, phone_normalized, purpose) DO UPDATE SET
+                    status = EXCLUDED.status,
+                    source = EXCLUDED.source,
+                    consented_at = COALESCE(whatsapp_communication_consent.consented_at, EXCLUDED.consented_at),
+                    withdrawn_at = NULL,
+                    notes = EXCLUDED.notes,
+                    updated_at = EXCLUDED.updated_at
+                WHERE whatsapp_communication_consent.status IS DISTINCT FROM @opted_out;");
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+            db.AddParameter(command, "phone_normalized", DbTypes.Types.String).Value = phone;
+            db.AddParameter(command, "purpose", DbTypes.Types.String).Value = WhatsAppConsentPurposes.Marketing;
+            db.AddParameter(command, "status", DbTypes.Types.String).Value = WhatsAppConsentStatuses.OptedIn;
+            db.AddParameter(command, "source", DbTypes.Types.String).Value = "crm_attested";
+            db.AddParameter(command, "consented_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+            db.AddParameter(command, "notes", DbTypes.Types.String).Value = "Attested by org user in CRM Send WhatsApp";
+            db.AddParameter(command, "now", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+            db.AddParameter(command, "opted_out", DbTypes.Types.String).Value = WhatsAppConsentStatuses.OptedOut;
+            await db.ExecuteNonQuery(command);
+        }
+
         private async Task<List<AudienceCandidate>> CollectCandidates(
             IDb db,
             long organisationId,
@@ -613,7 +653,11 @@ namespace appointza.Services
             var list = new List<AudienceCandidate>();
             var search = (config.search ?? "").Trim();
 
-            if (sources.Contains("client") || sources.Contains("booking"))
+            var enquiryIds = (config.enquiry_ids ?? new List<long>()).Where(id => id > 0).Distinct().Take(2000).ToList();
+            var customerIds = (config.customer_ids ?? new List<long>()).Where(id => id > 0).Distinct().Take(2000).ToList();
+            var hasPickedPeople = enquiryIds.Count > 0 || customerIds.Count > 0;
+
+            if ((sources.Contains("client") || sources.Contains("booking")) && enquiryIds.Count == 0)
             {
                 var sql = @"
                     SELECT DISTINCT u.id AS customer_id, u.name, u.mobile
@@ -623,9 +667,11 @@ namespace appointza.Services
                       AND a.isactive = TRUE
                       AND COALESCE(u.mobile, '') <> ''
                 ";
+                if (customerIds.Count > 0)
+                    sql += $" AND u.id IN ({string.Join(",", customerIds)})";
                 if (config.booking_from.HasValue) sql += " AND a.appoinmentdate >= @booking_from";
                 if (config.booking_to.HasValue) sql += " AND a.appoinmentdate <= @booking_to";
-                if (!string.IsNullOrEmpty(search))
+                if (!string.IsNullOrEmpty(search) && customerIds.Count == 0)
                     sql += " AND (u.name ILIKE @search OR u.mobile ILIKE @search)";
                 sql += " LIMIT @limit;";
 
@@ -636,7 +682,7 @@ namespace appointza.Services
                     db.AddParameter(command, "booking_from", DbTypes.Types.DateTime).Value = config.booking_from.Value;
                 if (config.booking_to.HasValue)
                     db.AddParameter(command, "booking_to", DbTypes.Types.DateTime).Value = config.booking_to.Value;
-                if (!string.IsNullOrEmpty(search))
+                if (!string.IsNullOrEmpty(search) && customerIds.Count == 0)
                     db.AddParameter(command, "search", DbTypes.Types.String).Value = "%" + search + "%";
 
                 using var reader = await db.Execute(command);
@@ -653,31 +699,47 @@ namespace appointza.Services
                 }
             }
 
-            if (sources.Contains("lead"))
+            if (sources.Contains("lead") || enquiryIds.Count > 0)
             {
                 var sql = @"
-                    SELECT id, COALESCE(NULLIF(owner_name, ''), NULLIF(name, ''), business_name, '') AS display_name, mobile, tags, status
+                    SELECT id,
+                           COALESCE(NULLIF(owner_name, ''), NULLIF(name, ''), business_name, '') AS display_name,
+                           name, owner_name, business_name, mobile, tags, status, category, city, area, website
                     FROM enquiries
                     WHERE organisation_id = @organisation_id
                       AND is_active = TRUE
                       AND COALESCE(mobile, '') <> ''
                 ";
-                if (!string.IsNullOrEmpty(config.lead_status))
-                    sql += " AND status = @lead_status";
-                if (!string.IsNullOrEmpty(config.lead_tag))
+                if (enquiryIds.Count > 0)
+                    sql += $" AND id IN ({string.Join(",", enquiryIds)})";
+                if (!string.IsNullOrEmpty(config.lead_status) && enquiryIds.Count == 0)
+                    sql += " AND LOWER(status) = LOWER(@lead_status)";
+                if (!string.IsNullOrEmpty(config.lead_tag) && enquiryIds.Count == 0)
                     sql += " AND tags ILIKE @lead_tag";
-                if (!string.IsNullOrEmpty(search))
-                    sql += " AND (name ILIKE @search OR mobile ILIKE @search OR owner_name ILIKE @search)";
+                if (!string.IsNullOrEmpty(config.lead_category) && enquiryIds.Count == 0)
+                    sql += " AND category ILIKE @lead_category";
+                if (!string.IsNullOrEmpty(config.lead_city) && enquiryIds.Count == 0)
+                    sql += " AND city ILIKE @lead_city";
+                if (!string.IsNullOrEmpty(config.lead_area) && enquiryIds.Count == 0)
+                    sql += " AND area ILIKE @lead_area";
+                if (!string.IsNullOrEmpty(search) && enquiryIds.Count == 0)
+                    sql += " AND (name ILIKE @search OR mobile ILIKE @search OR owner_name ILIKE @search OR business_name ILIKE @search)";
                 sql += " LIMIT @limit;";
 
                 using var command = db.GetCommand(sql);
                 db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
                 db.AddParameter(command, "limit", DbTypes.Types.Integer).Value = limit;
-                if (!string.IsNullOrEmpty(config.lead_status))
+                if (!string.IsNullOrEmpty(config.lead_status) && enquiryIds.Count == 0)
                     db.AddParameter(command, "lead_status", DbTypes.Types.String).Value = config.lead_status;
-                if (!string.IsNullOrEmpty(config.lead_tag))
+                if (!string.IsNullOrEmpty(config.lead_tag) && enquiryIds.Count == 0)
                     db.AddParameter(command, "lead_tag", DbTypes.Types.String).Value = "%" + config.lead_tag + "%";
-                if (!string.IsNullOrEmpty(search))
+                if (!string.IsNullOrEmpty(config.lead_category) && enquiryIds.Count == 0)
+                    db.AddParameter(command, "lead_category", DbTypes.Types.String).Value = "%" + config.lead_category + "%";
+                if (!string.IsNullOrEmpty(config.lead_city) && enquiryIds.Count == 0)
+                    db.AddParameter(command, "lead_city", DbTypes.Types.String).Value = "%" + config.lead_city + "%";
+                if (!string.IsNullOrEmpty(config.lead_area) && enquiryIds.Count == 0)
+                    db.AddParameter(command, "lead_area", DbTypes.Types.String).Value = "%" + config.lead_area + "%";
+                if (!string.IsNullOrEmpty(search) && enquiryIds.Count == 0)
                     db.AddParameter(command, "search", DbTypes.Types.String).Value = "%" + search + "%";
 
                 using var reader = await db.Execute(command);
@@ -690,8 +752,21 @@ namespace appointza.Services
                         enquiry_id = Convert.ToInt64(reader["id"]),
                         display_name = reader["display_name"]?.ToString() ?? "",
                         phone = reader["mobile"]?.ToString() ?? "",
+                        lead_name = reader["name"]?.ToString() ?? "",
+                        owner_name = reader["owner_name"]?.ToString() ?? "",
+                        business_name = reader["business_name"]?.ToString() ?? "",
+                        city = reader["city"]?.ToString() ?? "",
+                        area = reader["area"]?.ToString() ?? "",
+                        category = reader["category"]?.ToString() ?? "",
+                        website = reader["website"]?.ToString() ?? "",
                     });
                 }
+            }
+
+            // When picking specific people, skip conversation/event bulk sources.
+            if (hasPickedPeople)
+            {
+                return list;
             }
 
             if (sources.Contains("conversation"))
@@ -879,7 +954,7 @@ namespace appointza.Services
         {
             var list = new List<WhatsAppCampaignRecipientSample>();
             using var command = db.GetCommand(@"
-                SELECT display_name, phone_normalized, source_type, eligibility_status, exclusion_reason
+                SELECT display_name, phone_normalized, source_type, eligibility_status, exclusion_reason, enquiry_id
                 FROM whatsapp_campaign_recipients
                 WHERE organisation_id = @organisation_id AND campaign_id = @campaign_id
                   AND eligibility_status = 'eligible'
@@ -898,6 +973,7 @@ namespace appointza.Services
                     source_type = reader["source_type"]?.ToString() ?? "",
                     eligibility_status = reader["eligibility_status"]?.ToString() ?? "",
                     exclusion_reason = reader["exclusion_reason"]?.ToString() ?? "",
+                    enquiry_id = reader["enquiry_id"] == DBNull.Value ? null : Convert.ToInt64(reader["enquiry_id"]),
                 });
             }
             return list;
@@ -921,73 +997,42 @@ namespace appointza.Services
 
         private static List<string> ValidateMappings(List<WhatsAppCampaignVariableMap> mappings, WhatsAppTemplateDto? template)
         {
-            var errors = new List<string>();
-            if (template == null) return errors;
-
+            if (template == null) return new List<string>();
             var body = ExtractTemplateParts(template.components_json).body;
-            var required = PlaceholderRegex.Matches(body)
-                .Select(m => "{{" + m.Groups[1].Value + "}}")
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            foreach (var ph in required)
-            {
-                var map = mappings.FirstOrDefault(m =>
-                    string.Equals(NormalizePlaceholder(m.placeholder), NormalizePlaceholder(ph), StringComparison.OrdinalIgnoreCase));
-                if (map == null)
-                {
-                    errors.Add($"Missing variable mapping for {ph}.");
-                    continue;
-                }
-                if (string.Equals(map.source_type, "fixed", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (string.IsNullOrWhiteSpace(map.fixed_value) && !map.allow_empty)
-                        errors.Add($"Fixed value required for {ph}.");
-                }
-                else if (!AllowedFieldKeys.Contains(map.source_key ?? ""))
-                {
-                    errors.Add($"Unsupported variable source '{map.source_key}' for {ph}.");
-                }
-            }
-            return errors;
+            return WhatsAppCampaignVariableResolver.ValidateMappingsRequireFallback(mappings, body);
         }
 
-        private static Dictionary<string, string> ResolveVariables(
-            List<WhatsAppCampaignVariableMap> mappings,
-            string customerName,
-            string phone,
-            string organisationName)
+        private async Task<Dictionary<string, string>> LoadLeadFieldsForRecipient(
+            IDb db,
+            long organisationId,
+            WhatsAppCampaignRecipientSample recipient)
         {
-            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var m in mappings)
+            if (recipient.enquiry_id is > 0)
             {
-                var key = NormalizePlaceholder(m.placeholder);
-                string value;
-                if (string.Equals(m.source_type, "fixed", StringComparison.OrdinalIgnoreCase))
+                using var command = db.GetCommand(@"
+                    SELECT name, owner_name, business_name, city, area, category, website, mobile
+                    FROM enquiries
+                    WHERE id = @id AND organisation_id = @organisation_id
+                    LIMIT 1;");
+                db.AddParameter(command, "id", DbTypes.Types.Long).Value = recipient.enquiry_id.Value;
+                db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+                using var reader = await db.Execute(command);
+                if (await reader.ReadAsync())
                 {
-                    value = m.fixed_value ?? "";
+                    return WhatsAppCampaignVariableResolver.LeadFieldBag(
+                        reader["name"]?.ToString(),
+                        reader["owner_name"]?.ToString(),
+                        reader["business_name"]?.ToString(),
+                        reader["city"]?.ToString(),
+                        reader["area"]?.ToString(),
+                        reader["category"]?.ToString(),
+                        reader["website"]?.ToString(),
+                        reader["mobile"]?.ToString());
                 }
-                else
-                {
-                    value = (m.source_key ?? "").ToLowerInvariant() switch
-                    {
-                        "customer_name" => customerName,
-                        "organisation_name" => organisationName,
-                        "phone" => phone,
-                        "booking_datetime" => m.fallback_value ?? "",
-                        "service_name" => m.fallback_value ?? "",
-                        "event_name" => m.fallback_value ?? "",
-                        "booking_reference" => m.fallback_value ?? "",
-                        _ => "",
-                    };
-                }
-                if (string.IsNullOrWhiteSpace(value) && !string.IsNullOrWhiteSpace(m.fallback_value))
-                {
-                    value = m.fallback_value;
-                }
-                dict[key] = value ?? "";
             }
-            return dict;
+
+            return WhatsAppCampaignVariableResolver.LeadFieldBag(
+                recipient.display_name, null, null, null, null, null, null, recipient.phone_normalized);
         }
 
         private static (string header, string body, string footer) ExtractTemplateParts(string componentsJson)
@@ -1140,6 +1185,7 @@ namespace appointza.Services
                 source_type = c.source_type,
                 eligibility_status = eligibility,
                 exclusion_reason = reason,
+                enquiry_id = c.enquiry_id > 0 ? c.enquiry_id : null,
             });
         }
 
@@ -1204,6 +1250,13 @@ namespace appointza.Services
             public long enquiry_id { get; set; }
             public string display_name { get; set; } = "";
             public string phone { get; set; } = "";
+            public string lead_name { get; set; } = "";
+            public string owner_name { get; set; } = "";
+            public string business_name { get; set; } = "";
+            public string city { get; set; } = "";
+            public string area { get; set; } = "";
+            public string category { get; set; } = "";
+            public string website { get; set; } = "";
         }
     }
 }

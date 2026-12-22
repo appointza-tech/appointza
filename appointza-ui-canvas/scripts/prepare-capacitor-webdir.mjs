@@ -26,6 +26,12 @@ for (const entry of fs.readdirSync(sourceDir)) {
   fs.cpSync(from, to, { recursive: true });
 }
 
+const publicUrlsPath = path.resolve(uiRoot, "public", "appointza-urls.json");
+const distUrlsPath = path.join(targetDir, "appointza-urls.json");
+if (fs.existsSync(publicUrlsPath)) {
+  fs.copyFileSync(publicUrlsPath, distUrlsPath);
+}
+
 console.log(`Copied web assets:`);
 console.log(`- from: ${sourceDir}`);
 console.log(`- to  : ${targetDir}`);

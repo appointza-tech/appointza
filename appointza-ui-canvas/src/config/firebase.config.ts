@@ -51,29 +51,30 @@ export const initializeFirebase = (): FirebaseApp | null => {
     if (getApps().length === 0) {
       app = initializeApp(firebaseConfig);
       console.log('✅ Firebase initialized successfully');
-      
-      // Initialize analytics only for web platform
-      if (!Capacitor.isNativePlatform()) {
-        try {
-          analytics = getAnalytics(app);
-          console.log('✅ Firebase Analytics initialized for web');
-        } catch (error) {
-          console.warn('⚠️ Firebase Analytics not available:', error);
-        }
-      }
-      
-      // Initialize messaging only for web platform
-      if (!Capacitor.isNativePlatform() && 'serviceWorker' in navigator) {
-        try {
-          messaging = getMessaging(app);
-          console.log('✅ Firebase Messaging initialized for web');
-        } catch (error) {
-          console.warn('⚠️ Firebase Messaging not available:', error);
-        }
-      }
     } else {
       app = getApps()[0];
     }
+
+    // Initialize analytics only for web platform
+    if (!Capacitor.isNativePlatform() && !analytics && app) {
+      try {
+        analytics = getAnalytics(app);
+        console.log('✅ Firebase Analytics initialized for web');
+      } catch (error) {
+        console.warn('⚠️ Firebase Analytics not available:', error);
+      }
+    }
+
+    // Initialize messaging only for web platform (even if another caller initialized the app first)
+    if (!Capacitor.isNativePlatform() && 'serviceWorker' in navigator && !messaging && app) {
+      try {
+        messaging = getMessaging(app);
+        console.log('✅ Firebase Messaging initialized for web');
+      } catch (error) {
+        console.warn('⚠️ Firebase Messaging not available:', error);
+      }
+    }
+
     return app;
   } catch (error) {
     console.error('❌ Firebase initialization failed:', error);

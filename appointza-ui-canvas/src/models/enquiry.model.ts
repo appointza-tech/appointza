@@ -40,6 +40,30 @@ export interface EnquiryDeleteReq {
   id: number;
 }
 
+export interface EnquiryBulkImportReq {
+  organisation_id: number;
+  duplicate_mode?: "skip" | "update";
+  items: Enquiry[];
+}
+
+export interface EnquiryBulkImportRowResult {
+  row: number;
+  success: boolean;
+  id: number;
+  name: string;
+  error: string;
+  action?: string;
+}
+
+export interface EnquiryBulkImportRes {
+  total: number;
+  imported: number;
+  updated?: number;
+  skipped?: number;
+  failed: number;
+  results: EnquiryBulkImportRowResult[];
+}
+
 export function emptyEnquiry(organisationId: number): Enquiry {
   return {
     id: 0,

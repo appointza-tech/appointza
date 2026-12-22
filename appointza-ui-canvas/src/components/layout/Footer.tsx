@@ -69,12 +69,21 @@ const Footer = () => {
                   Help Center
                 </Link>
               </li>
-              <li>   <Link to="/privacy" className="text-[#98a2b3] hover:text-[#528ff0] transition">
-              Privacy
-            </Link></li>
-            <li>   <Link to="/terms" className="text-[#98a2b3] hover:text-[#528ff0] transition">
-              Terms
-            </Link></li>
+              <li>
+                <Link to="/privacy" className="text-[#98a2b3] hover:text-[#528ff0] transition">
+                  Privacy
+                </Link>
+              </li>
+              <li>
+                <Link to="/terms" className="text-[#98a2b3] hover:text-[#528ff0] transition">
+                  Terms
+                </Link>
+              </li>
+              <li>
+                <Link to="/delete-account" className="text-[#98a2b3] hover:text-[#528ff0] transition">
+                  Delete account
+                </Link>
+              </li>
               
               {/* <li>
                 <Link to="/blog" className="text-[#667085] hover:text-[#528ff0] transition">

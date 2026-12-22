@@ -327,5 +327,156 @@ namespace appointza.Services
             
             return result;
         }
+
+        public async Task<EnquiryBulkImportRes> BulkImport(EnquiryBulkImportReq request)
+        {
+            EnquiryBulkImportRes response = new EnquiryBulkImportRes();
+            List<Enquiry> items = request?.items ?? new List<Enquiry>();
+            response.total = items.Count;
+            string duplicateMode = string.Equals(request?.duplicate_mode, "update", StringComparison.OrdinalIgnoreCase)
+                ? "update"
+                : "skip";
+
+            if (items.Count == 0)
+            {
+                return response;
+            }
+
+            using (IDb db = await dbprovider.GetDb())
+            {
+                await db.Connect();
+                await db.BeginTransaction();
+                try
+                {
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        Enquiry item = items[i] ?? new Enquiry();
+                        EnquiryBulkImportRowResult rowResult = new EnquiryBulkImportRowResult
+                        {
+                            row = i + 1,
+                            name = string.IsNullOrWhiteSpace(item.name) ? "" : item.name.Trim()
+                        };
+
+                        try
+                        {
+                            if (string.IsNullOrWhiteSpace(item.name))
+                            {
+                                throw new Exception("Name is required");
+                            }
+
+                            item.organisation_id = request.organisation_id > 0
+                                ? request.organisation_id
+                                : item.organisation_id;
+                            if (item.organisation_id <= 0)
+                            {
+                                throw new Exception("Organisation is required");
+                            }
+
+                            item.name = item.name.Trim();
+                            item.email = string.IsNullOrWhiteSpace(item.email) ? "" : item.email.Trim();
+                            item.mobile = WhatsAppInboundContactRules.NormalizePhoneDigits(item.mobile);
+                            item.message = string.IsNullOrWhiteSpace(item.message) ? "" : item.message.Trim();
+                            item.source = string.IsNullOrWhiteSpace(item.source) ? "Bulk Import" : item.source.Trim();
+                            item.status = string.IsNullOrWhiteSpace(item.status) ? "new" : item.status.Trim().ToLowerInvariant();
+                            item.notes = string.IsNullOrWhiteSpace(item.notes) ? "" : item.notes.Trim();
+                            item.business_name = string.IsNullOrWhiteSpace(item.business_name) ? "" : item.business_name.Trim();
+                            item.owner_name = string.IsNullOrWhiteSpace(item.owner_name) ? "" : item.owner_name.Trim();
+                            item.category = string.IsNullOrWhiteSpace(item.category) ? "" : item.category.Trim();
+                            item.website = string.IsNullOrWhiteSpace(item.website) ? "" : item.website.Trim();
+                            item.google_maps_link = string.IsNullOrWhiteSpace(item.google_maps_link) ? "" : item.google_maps_link.Trim();
+                            item.address = string.IsNullOrWhiteSpace(item.address) ? "" : item.address.Trim();
+                            item.pin_code = string.IsNullOrWhiteSpace(item.pin_code) ? "" : item.pin_code.Trim();
+                            item.area = string.IsNullOrWhiteSpace(item.area) ? "" : item.area.Trim();
+                            item.city = string.IsNullOrWhiteSpace(item.city) ? "" : item.city.Trim();
+                            item.state = string.IsNullOrWhiteSpace(item.state) ? "" : item.state.Trim();
+                            item.lead_type = string.IsNullOrWhiteSpace(item.lead_type) ? "" : item.lead_type.Trim();
+                            item.tags = string.IsNullOrWhiteSpace(item.tags) ? "" : item.tags.Trim();
+                            item.is_active = true;
+
+                            long existingId = 0;
+                            if (!string.IsNullOrEmpty(item.mobile))
+                            {
+                                existingId = await FindActiveEnquiryIdByPhone(db, item.organisation_id, item.mobile);
+                            }
+
+                            if (existingId > 0)
+                            {
+                                if (duplicateMode == "skip")
+                                {
+                                    rowResult.success = true;
+                                    rowResult.id = existingId;
+                                    rowResult.action = "skipped";
+                                    response.skipped++;
+                                }
+                                else
+                                {
+                                    item.id = existingId;
+                                    await this.UpdateTransaction(db, item);
+                                    rowResult.success = true;
+                                    rowResult.id = existingId;
+                                    rowResult.action = "updated";
+                                    response.updated++;
+                                }
+                            }
+                            else
+                            {
+                                await this.InsertTransaction(db, item);
+                                rowResult.success = true;
+                                rowResult.id = item.id;
+                                rowResult.action = "imported";
+                                response.imported++;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            rowResult.success = false;
+                            rowResult.action = "failed";
+                            rowResult.error = string.IsNullOrWhiteSpace(ex.Message) ? "Failed to import row" : ex.Message;
+                            response.failed++;
+                        }
+
+                        response.results.Add(rowResult);
+                    }
+
+                    await db.CommitTransaction();
+                }
+                catch
+                {
+                    await db.RollbackTransaction();
+                    throw;
+                }
+            }
+
+            return response;
+        }
+
+        private async Task<long> FindActiveEnquiryIdByPhone(IDb db, long organisationId, string phoneNormalized)
+        {
+            var variants = WhatsAppInboundContactRules.PhoneLookupVariants(phoneNormalized);
+            if (variants.Count == 0) return 0;
+
+            string p1 = variants[0];
+            string p2 = variants.Count > 1 ? variants[1] : p1;
+            string p3 = variants.Count > 2 ? variants[2] : p1;
+
+            using var command = db.GetCommand(@"
+                SELECT id
+                FROM enquiries
+                WHERE organisation_id = @organisation_id
+                  AND is_active = TRUE
+                  AND regexp_replace(COALESCE(mobile, ''), '[^0-9]', '', 'g') IN (@p1, @p2, @p3)
+                ORDER BY updated_at DESC NULLS LAST, id DESC
+                LIMIT 1;");
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+            db.AddParameter(command, "p1", DbTypes.Types.String).Value = p1;
+            db.AddParameter(command, "p2", DbTypes.Types.String).Value = p2;
+            db.AddParameter(command, "p3", DbTypes.Types.String).Value = p3;
+            using var reader = await db.Execute(command);
+            if (await reader.ReadAsync())
+            {
+                return reader["id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["id"]);
+            }
+            return 0;
+        }
     }
 }

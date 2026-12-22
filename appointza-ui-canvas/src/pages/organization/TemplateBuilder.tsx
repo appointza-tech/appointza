@@ -545,6 +545,13 @@ function TemplateBuilderInner() {
     setHtml(raw);
   };
 
+  const handlePasteAiHtml = useCallback((raw: string) => {
+    applyHtmlEditorContent(raw);
+    setBuilderMode("html");
+    setShowPreview(true);
+    setSimplePane("look");
+  }, []);
+
   const handleSave = async () => {
     if (!templateName.trim()) {
       toast({ title: "Add a page name", variant: "destructive" });
@@ -961,6 +968,7 @@ function TemplateBuilderInner() {
             locationId={selectedLocation?.id}
             locationName={selectedLocation?.name}
             onUseDesign={handleUseAiDesign}
+            onPasteHtml={handlePasteAiHtml}
           />
           <Button
             type="button"
@@ -1123,6 +1131,7 @@ function TemplateBuilderInner() {
                       locationId={selectedLocation?.id}
                       locationName={selectedLocation?.name}
                       onUseDesign={handleUseAiDesign}
+                      onPasteHtml={handlePasteAiHtml}
                     />
                   </div>
                   {TEMPLATE_BUILDER_CATEGORIES.map((cat) => (

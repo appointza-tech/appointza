@@ -356,29 +356,18 @@ const Login = () => {
   const handleCapacitorGoogleSignIn = async () => {
     setGoogleLoading(true);
     try {
-      const { GoogleAuth } = await import("@codetrix-studio/capacitor-google-auth");
-      await GoogleAuth.initialize({
-        scopes: ["openid", "profile", "email"],
-      });
-      const user = await GoogleAuth.signIn();
-      const idToken = user.authentication?.idToken;
-      if (!idToken) {
-        throw new Error("Google did not return an ID token. Check Android OAuth client (SHA-1) and server_client_id.");
-      }
-      const userInfo = {
-        email: user.email,
-        name: user.name,
-        given_name: user.givenName,
-        picture: user.imageUrl,
-      };
+      const { signInNativeGoogle } = await import("@/utils/capacitorGoogleAuth.util");
+      const { idToken, userInfo } = await signInNativeGoogle();
       await googleLoginWithToken(idToken, userInfo);
     } catch (error: any) {
       console.error("Native Google Sign-In:", error);
       toast({
         title: "Google Sign-In Failed",
         description:
+          error?.response?.data?.message ||
+          error?.response?.data?.error ||
           error?.message ||
-          "Could not complete Google sign-in. On Android, ensure your release/debug SHA-1 is added to the Google Cloud OAuth Android client.",
+          "Could not complete Google sign-in.",
         variant: "destructive",
         duration: 6000,
       });
@@ -389,16 +378,18 @@ const Login = () => {
 
   // Handle Google Sign-In (web)
   const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
+    if (!credentialResponse.credential) {
+      toast({
+        title: "Google Sign-In Failed",
+        description: "No Google credential received.",
+        variant: "destructive",
+      });
+      return;
+    }
     setGoogleLoading(true);
     try {
-      // Decode the JWT token to get user info (simplified - in production, verify on backend)
-      const base64Url = credentialResponse.credential.split('.')[1];
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      const jsonPayload = decodeURIComponent(atob(base64).split('').map(function(c) {
-        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-      }).join(''));
-
-      const userInfo = JSON.parse(jsonPayload);
+      const { decodeGoogleJwtPayload } = await import("@/utils/capacitorGoogleAuth.util");
+      const userInfo = decodeGoogleJwtPayload(credentialResponse.credential);
 
       console.log('✅ Google Sign-In successful:', userInfo);
       await googleLoginWithToken(credentialResponse.credential, userInfo);

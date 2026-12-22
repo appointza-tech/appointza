@@ -85,10 +85,19 @@ export interface WhatsAppCampaignAudienceConfig {
   search?: string;
   lead_status?: string;
   lead_tag?: string;
+  lead_category?: string;
+  lead_city?: string;
+  lead_area?: string;
   booking_from?: string | null;
   booking_to?: string | null;
   event_id?: number | null;
   service_id?: number | null;
+  /** Specific CRM lead/enquiry ids (multi-select). */
+  enquiry_ids?: number[];
+  /** Specific customer/user ids (multi-select). */
+  customer_ids?: number[];
+  /** User confirmed they have permission to message (CRM quick send). */
+  attested_marketing_consent?: boolean;
   limit?: number;
 }
 
@@ -157,11 +166,33 @@ export interface WhatsAppCampaignPreviewResult {
 }
 
 export const CAMPAIGN_FIELD_OPTIONS = [
-  { key: "customer_name", label: "Customer name" },
+  { key: "lead_name", label: "Lead Name" },
+  { key: "customer_name", label: "Customer / display name" },
+  { key: "owner_name", label: "Owner Name" },
+  { key: "business_name", label: "Business Name" },
+  { key: "city", label: "City" },
+  { key: "area", label: "Area" },
+  { key: "category", label: "Category" },
+  { key: "website", label: "Website" },
+  { key: "phone", label: "Phone Number" },
   { key: "organisation_name", label: "Organization name" },
   { key: "booking_datetime", label: "Booking date & time" },
   { key: "service_name", label: "Service name" },
   { key: "event_name", label: "Event name" },
   { key: "booking_reference", label: "Booking reference" },
-  { key: "phone", label: "Phone number" },
 ] as const;
+
+/** Prefer CRM lead fields when audience is lead-only — do not auto-map to org/booking. */
+export function defaultCampaignFieldKeyForPlaceholder(
+  index: number,
+  audienceSources: string[] | undefined,
+): string {
+  const leadOnly =
+    (audienceSources?.length ?? 0) > 0 &&
+    audienceSources!.every((s) => s === "lead");
+  if (leadOnly) {
+    const leadDefaults = ["lead_name", "owner_name", "business_name", "city", "phone"] as const;
+    return leadDefaults[Math.min(Math.max(index - 1, 0), leadDefaults.length - 1)];
+  }
+  return CAMPAIGN_FIELD_OPTIONS[Math.min(Math.max(index - 1, 0), CAMPAIGN_FIELD_OPTIONS.length - 1)].key;
+}

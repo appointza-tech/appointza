@@ -58,7 +58,15 @@ import {
   upsertConversation,
   upsertMessage,
 } from "@/utils/whatsappInbox.util";
+import {
+  applyTemplatePreview,
+  buildBodyParametersFromLead,
+  collectTemplatePlaceholders,
+  extractTemplateBodyText,
+  leadFieldsFromContact,
+} from "@/utils/whatsappTemplateParams.util";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -190,6 +198,7 @@ export default function CrmUnifiedInbox() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [approvedTemplates, setApprovedTemplates] = useState<WhatsAppTemplateDto[]>([]);
   const [templateId, setTemplateId] = useState<string>("");
+  const [templateBodyParams, setTemplateBodyParams] = useState<string[]>([]);
   const [sendingTemplate, setSendingTemplate] = useState(false);
   const [waConnected, setWaConnected] = useState<boolean | null>(null);
   const [waBusinessPhone, setWaBusinessPhone] = useState("");
@@ -428,7 +437,13 @@ export default function CrmUnifiedInbox() {
           status: "approved",
           limit: 100,
         });
-        if (!cancelled) setApprovedTemplates(items);
+        if (!cancelled) {
+          setApprovedTemplates(
+            (items || []).filter(
+              (t) => (t.status || "").toLowerCase() === "approved",
+            ),
+          );
+        }
       } catch {
         if (!cancelled) setApprovedTemplates([]);
       }
@@ -671,21 +686,62 @@ export default function CrmUnifiedInbox() {
     }
   };
 
+  const selectedTemplate = useMemo(
+    () => approvedTemplates.find((t) => String(t.id) === templateId) || null,
+    [approvedTemplates, templateId],
+  );
+
+  const selectedTemplateBody = useMemo(() => {
+    if (!selectedTemplate) return "";
+    return extractTemplateBodyText(selectedTemplate.components_json || "", selectedTemplate.content || "");
+  }, [selectedTemplate]);
+
+  const selectedTemplatePlaceholders = useMemo(
+    () => collectTemplatePlaceholders(selectedTemplateBody),
+    [selectedTemplateBody],
+  );
+
+  useEffect(() => {
+    if (!selectedTemplate || !selected) {
+      setTemplateBodyParams([]);
+      return;
+    }
+    const indexes = collectTemplatePlaceholders(
+      extractTemplateBodyText(selectedTemplate.components_json || "", selectedTemplate.content || ""),
+    );
+    const lead = leadFieldsFromContact({
+      name: conversationDisplayName(selected),
+      mobile: selected.customer_wa_id,
+    });
+    setTemplateBodyParams(buildBodyParametersFromLead(indexes, lead));
+  }, [selectedTemplate?.id, selected?.id]);
+
+  const templateLivePreview = useMemo(
+    () => applyTemplatePreview(selectedTemplateBody, templateBodyParams),
+    [selectedTemplateBody, templateBodyParams],
+  );
+
   const onSendTemplate = async () => {
     if (!selectedId || sendingTemplate) return;
     const tid = Number(templateId);
     if (!tid) return;
+    if (
+      selectedTemplatePlaceholders.length > 0 &&
+      templateBodyParams.some((p) => !String(p || "").trim())
+    ) {
+      setSendError("Fill every template variable (or use a fallback) before sending.");
+      return;
+    }
     setSendingTemplate(true);
     setSendError(null);
     try {
-      // Server aligns body/header params to the template's {{n}} count (Meta #132000).
-      const name = selected ? conversationDisplayName(selected) : "";
       const saved = await api.sendTemplate(selectedId, {
         message_template_id: tid,
-        body_parameters: name ? [name] : [],
+        body_parameters: templateBodyParams.map((p) => String(p || "").trim() || "-"),
       });
       setMessages((prev) => upsertMessage(prev, saved));
       setTemplateId("");
+      setTemplateBodyParams([]);
       if (selected) {
         setConversations((prev) =>
           upsertConversation(prev, {
@@ -1367,39 +1423,68 @@ export default function CrmUnifiedInbox() {
                   </div>
                 )}
                 {!messagesLoading && !withinServiceWindow && approvedTemplates.length > 0 && (
-                  <div className="mb-2 flex flex-wrap items-end gap-2 rounded-lg bg-white/70 p-2">
-                    <div className="min-w-[12rem] flex-1">
-                      <label
-                        className="text-[11px] font-medium text-[#667781]"
-                        htmlFor="wa-template-send"
+                  <div className="mb-2 space-y-2 rounded-lg bg-white/70 p-2">
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="min-w-[12rem] flex-1">
+                        <label
+                          className="text-[11px] font-medium text-[#667781]"
+                          htmlFor="wa-template-send"
+                        >
+                          Send approved template
+                        </label>
+                        <Select value={templateId || undefined} onValueChange={setTemplateId}>
+                          <SelectTrigger id="wa-template-send" className="mt-1 h-9 border-[#d1d7db] bg-white">
+                            <SelectValue placeholder="Choose approved template" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {approvedTemplates.map((t) => (
+                              <SelectItem key={t.id} value={String(t.id)}>
+                                {t.template_name} ({t.language_code})
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <Button
+                        type="button"
+                        className="h-9 shrink-0 bg-[#00a884] hover:bg-[#008f72]"
+                        disabled={sendingTemplate || !templateId || selected.status === "closed"}
+                        onClick={() => void onSendTemplate()}
                       >
-                        Send template
-                      </label>
-                      <Select value={templateId || undefined} onValueChange={setTemplateId}>
-                        <SelectTrigger id="wa-template-send" className="mt-1 h-9 border-[#d1d7db] bg-white">
-                          <SelectValue placeholder="Choose approved template" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {approvedTemplates.map((t) => (
-                            <SelectItem key={t.id} value={String(t.id)}>
-                              {t.template_name} ({t.language_code})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        {sendingTemplate ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                        ) : (
+                          "Send template"
+                        )}
+                      </Button>
                     </div>
-                    <Button
-                      type="button"
-                      className="h-9 shrink-0 bg-[#00a884] hover:bg-[#008f72]"
-                      disabled={sendingTemplate || !templateId || selected.status === "closed"}
-                      onClick={() => void onSendTemplate()}
-                    >
-                      {sendingTemplate ? (
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                      ) : (
-                        "Send template"
-                      )}
-                    </Button>
+                    {selectedTemplatePlaceholders.length > 0 ? (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {selectedTemplatePlaceholders.map((n, idx) => (
+                          <div key={n}>
+                            <label className="text-[11px] font-medium text-[#667781]">
+                              {`{{${n}}}`}
+                            </label>
+                            <Input
+                              className="mt-1 h-8 border-[#d1d7db] bg-white"
+                              value={templateBodyParams[idx] || ""}
+                              onChange={(e) =>
+                                setTemplateBodyParams((prev) => {
+                                  const next = [...prev];
+                                  next[idx] = e.target.value;
+                                  return next;
+                                })
+                              }
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    {selectedTemplateBody ? (
+                      <p className="rounded-md border border-[#e9edef] bg-[#f0f2f5] px-2.5 py-2 text-[12px] text-[#111b21] whitespace-pre-wrap">
+                        {templateLivePreview}
+                      </p>
+                    ) : null}
                   </div>
                 )}
 

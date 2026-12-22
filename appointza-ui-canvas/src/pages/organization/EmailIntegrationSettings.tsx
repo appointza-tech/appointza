@@ -28,6 +28,7 @@ import {
   smtpPresetForProvider,
   type EmailAuthMode,
 } from "@/utils/emailIntegration.util";
+import { normalizeAppPasswordInput } from "@/components/crm/EmailMarketingExtras";
 import { settingsEmbedded } from "@/lib/settingsEmbedded";
 import { org } from "@/lib/orgTheme";
 import { cn } from "@/lib/utils";
@@ -255,9 +256,7 @@ const EmailIntegrationSettings = ({ embedded = false }: Props) => {
         access_token: showOauth ? form.access_token.trim() || undefined : undefined,
         refresh_token: showOauth ? form.refresh_token.trim() || undefined : undefined,
         smtp_password: useSmtpSecret
-          ? (form.email_provider === "gmail" || form.email_provider === "google_workspace"
-              ? form.smtp_password.trim().replace(/\s+/g, "")
-              : form.smtp_password.trim()) || undefined
+          ? normalizeAppPasswordInput(form.email_provider, form.smtp_password) || undefined
           : undefined,
       });
       setIntegration(saved);
@@ -428,6 +427,39 @@ const EmailIntegrationSettings = ({ embedded = false }: Props) => {
 
               {showAppPassword ? (
                 <>
+                  {(form.email_provider === "gmail" ||
+                    form.email_provider === "google_workspace") && (
+                    <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-3 text-[12px] text-sky-950 md:col-span-2">
+                      <p className="font-semibold">How to get a Gmail app password</p>
+                      <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+                        <li>Turn on 2-Step Verification for your Google account.</li>
+                        <li>
+                          Open{" "}
+                          <a
+                            href="https://myaccount.google.com/apppasswords"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-medium underline"
+                          >
+                            Google App passwords
+                          </a>
+                          .
+                        </li>
+                        <li>
+                          App name: use the same value as above (e.g.{" "}
+                          <span className="font-mono">Appointza</span>), then Create.
+                        </li>
+                        <li>Copy the 16-character code and paste it in App password below.</li>
+                        <li>
+                          In Gmail → Settings → See all settings → Forwarding and POP/IMAP, enable{" "}
+                          <strong>IMAP</strong> so inbox sync works.
+                        </li>
+                      </ol>
+                      <p className="mt-2 text-sky-900/80">
+                        Do not use your normal Gmail login password — Google rejects that for SMTP.
+                      </p>
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <Label htmlFor="em-user">SMTP username</Label>
                     <Input
@@ -449,7 +481,9 @@ const EmailIntegrationSettings = ({ embedded = false }: Props) => {
                       autoComplete="new-password"
                       className={cn(org.input, "mt-1.5")}
                       placeholder={
-                        integration?.has_smtp_password ? "•••••••• (stored encrypted)" : ""
+                        integration?.has_smtp_password
+                          ? "•••••••• (stored encrypted)"
+                          : "xxxx xxxx xxxx xxxx"
                       }
                       value={form.smtp_password}
                       onChange={(e) => setForm((f) => ({ ...f, smtp_password: e.target.value }))}

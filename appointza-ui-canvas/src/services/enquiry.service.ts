@@ -1,6 +1,12 @@
 import { ActionReq } from '../models/actionreq.model';
 import { ActionRes } from '../models/actionres.model';
-import { Enquiry, EnquirySelectReq, EnquiryDeleteReq } from '../models/enquiry.model';
+import {
+  Enquiry,
+  EnquirySelectReq,
+  EnquiryDeleteReq,
+  EnquiryBulkImportReq,
+  EnquiryBulkImportRes,
+} from '../models/enquiry.model';
 import { AxiosHelperUtils } from '../utils/axioshelper.utils';
 import { environment } from '../utils/environment';
 
@@ -78,6 +84,23 @@ export class EnquiryService {
     postdata.item = req;
     let resp = await this.http.post<ActionRes<boolean>>(
       this.baseurl + '/Delete',
+      postdata,
+    );
+    return resp.item!;
+  }
+
+  async bulkImport(req: EnquiryBulkImportReq) {
+    const postdata: ActionReq<EnquiryBulkImportReq> = new ActionReq<EnquiryBulkImportReq>();
+    postdata.item = {
+      organisation_id: req.organisation_id,
+      duplicate_mode: req.duplicate_mode || "skip",
+      items: (req.items || []).map((row) => {
+        const { created_at: _c, updated_at: _u, ...item } = row;
+        return item as Enquiry;
+      }),
+    };
+    const resp = await this.http.post<ActionRes<EnquiryBulkImportRes>>(
+      this.baseurl + '/BulkImport',
       postdata,
     );
     return resp.item!;

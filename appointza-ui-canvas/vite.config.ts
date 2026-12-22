@@ -82,6 +82,12 @@ export default defineConfig(({ mode }) => {
           target: proxyTarget,
           changeOrigin: true,
         },
+        // SignalR WhatsApp CRM hub (negotiate + WebSocket upgrade)
+        "/hubs": {
+          target: proxyTarget,
+          changeOrigin: true,
+          ws: true,
+        },
       },
       middlewareMode: false,
     },

@@ -20,13 +20,13 @@ namespace appointza.Services
         OrganisationServicesService organisationservicesservice;
         AppoinmentService appoinmentService;
         LeaveDatesService leaveDatesService;
-        FirebaseNotificationService firebaseNotificationService;
+        FirebaseAdminNotificationService firebaseAdminNotificationService;
         OrganisationService organisationService;
         UsersService usersService;
         OrganisationLocationService organisationLocationService;
         Sms.Services.SmsService smsService;
         
-        public OrganisationServiceTimingService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, OrganisationServicesService organisationservicesservice, AppoinmentService appoinmentService, LeaveDatesService leaveDatesService, FirebaseNotificationService firebaseNotificationService, OrganisationService organisationService, UsersService usersService, OrganisationLocationService organisationLocationService, Sms.Services.SmsService smsService)
+        public OrganisationServiceTimingService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, OrganisationServicesService organisationservicesservice, AppoinmentService appoinmentService, LeaveDatesService leaveDatesService, FirebaseAdminNotificationService firebaseAdminNotificationService, OrganisationService organisationService, UsersService usersService, OrganisationLocationService organisationLocationService, Sms.Services.SmsService smsService)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -34,7 +34,7 @@ namespace appointza.Services
             this.organisationservicesservice = organisationservicesservice;
             this.appoinmentService = appoinmentService;
             this.leaveDatesService = leaveDatesService;
-            this.firebaseNotificationService = firebaseNotificationService;
+            this.firebaseAdminNotificationService = firebaseAdminNotificationService;
             this.organisationService = organisationService;
             this.usersService = usersService;
             this.organisationLocationService = organisationLocationService;
@@ -831,10 +831,14 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
 
             try
             {
-                await firebaseNotificationService.SendAppointmentSuccessNotificationAsync(
+                var (pushSent, pushError) = await firebaseAdminNotificationService.SendAppointmentSuccessNotificationAsync(
                     appoinment.userid,
                     $"Appointment scheduled for {appoinment.appoinmentdate:dd MMM yyyy} at {appoinment.fromtime:hh\\:mm}"
                 );
+                if (!pushSent && !string.IsNullOrWhiteSpace(pushError))
+                {
+                    Console.WriteLine($"Appointment push notification skipped/failed for user {appoinment.userid}: {pushError}");
+                }
             }
             catch (Exception ex)
             {

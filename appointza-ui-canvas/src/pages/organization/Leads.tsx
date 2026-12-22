@@ -5,15 +5,26 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
   Loader2,
   MoreHorizontal,
+  Pencil,
   Plus,
   Search,
   Target,
+  Upload,
 } from "lucide-react";
 import OrganizationPageShell from "@/components/layout/OrganizationPageShell";
 import { ResponsiveEditSheet } from "@/components/organization/ResponsiveEditSheet";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,7 +53,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
-import type { Enquiry } from "@/models/enquiry.model";
+import type { Enquiry, EnquiryBulkImportRes } from "@/models/enquiry.model";
 import { emptyEnquiry } from "@/models/enquiry.model";
 import type { ReferenceValue } from "@/models/referencevalue.model";
 import { EnquiryService } from "@/services/enquiry.service";
@@ -54,6 +65,17 @@ import {
   LEAD_REFERENCE_TYPE_IDS,
   loadLeadReferenceValues,
 } from "@/utils/leadReferenceTypes.util";
+import {
+  downloadEnquiryBulkImportTemplate,
+  ENQUIRY_BULK_IMPORT_FIELDS,
+  parseEnquiryBulkImportWithMapping,
+  readEnquiryImportSheet,
+  suggestEnquiryColumnMapping,
+  type EnquiryBulkColumnMapping,
+  type EnquiryBulkDuplicateMode,
+  type EnquiryBulkImportHeader,
+  type EnquiryBulkParseResult,
+} from "@/utils/enquiryBulkImport.util";
 
 const STATUS_TABS = [
   { id: "all", label: "All" },
@@ -140,6 +162,7 @@ export default function OrganizationLeads() {
   const [pageSize, setPageSize] = useState(10);
   const [isLoading, setIsLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [editingLead, setEditingLead] = useState<Enquiry | null>(null);
   const [saving, setSaving] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
@@ -148,6 +171,17 @@ export default function OrganizationLeads() {
   const [leadSources, setLeadSources] = useState<ReferenceValue[]>([]);
   const [leadCategories, setLeadCategories] = useState<ReferenceValue[]>([]);
   const [loadingLookups, setLoadingLookups] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
+  const [uploadFileName, setUploadFileName] = useState("");
+  const [uploadHeaders, setUploadHeaders] = useState<string[]>([]);
+  const [uploadDataRows, setUploadDataRows] = useState<unknown[][]>([]);
+  const [uploadMapping, setUploadMapping] = useState<EnquiryBulkColumnMapping>({});
+  const [uploadDuplicateMode, setUploadDuplicateMode] =
+    useState<EnquiryBulkDuplicateMode>("skip");
+  const [uploadParse, setUploadParse] = useState<EnquiryBulkParseResult | null>(null);
+  const [uploadParsing, setUploadParsing] = useState(false);
+  const [uploadImporting, setUploadImporting] = useState(false);
+  const [uploadResult, setUploadResult] = useState<EnquiryBulkImportRes | null>(null);
 
   const loadLeads = useCallback(async () => {
     if (organisationId <= 0) {
@@ -217,25 +251,186 @@ export default function OrganizationLeads() {
     void loadLookups();
   }, [loadLeads, loadLookups]);
 
+  const leadToForm = (lead: Enquiry): LeadFormState => ({
+    name: lead.name || "",
+    mobile: lead.mobile || "",
+    email: lead.email || "",
+    business_name: lead.business_name || "",
+    owner_name: lead.owner_name || "",
+    category: lead.category || "",
+    website: lead.website || "",
+    google_maps_link: lead.google_maps_link || "",
+    address: lead.address || "",
+    pin_code: lead.pin_code || "",
+    area: lead.area || "",
+    city: lead.city || "",
+    state: lead.state || "",
+    lead_type: lead.lead_type || "",
+    source: lead.source || "",
+    tags: lead.tags || "",
+  });
+
   const openCreate = async () => {
+    setEditingLead(null);
     setForm(emptyLeadForm());
     setShowCreate(true);
     await loadLookups();
   };
 
+  const openEdit = async (lead: Enquiry) => {
+    setEditingLead(lead);
+    setForm(leadToForm(lead));
+    setShowCreate(true);
+    await loadLookups();
+  };
+
   useEffect(() => {
-    if (!showCreate || loadingLookups) return;
+    // Only fill defaults for new leads — never overwrite an edit.
+    if (!showCreate || loadingLookups || editingLead) return;
     setForm((prev) => ({
       ...prev,
       lead_type: prev.lead_type || leadTypes[0]?.displaytext || "",
       source: prev.source || leadSources[0]?.displaytext || "",
       category: prev.category || leadCategories[0]?.displaytext || "",
     }));
-  }, [showCreate, loadingLookups, leadTypes, leadSources, leadCategories]);
+  }, [showCreate, loadingLookups, leadTypes, leadSources, leadCategories, editingLead]);
 
   const closeCreate = () => {
     setShowCreate(false);
+    setEditingLead(null);
     setForm(emptyLeadForm());
+  };
+
+  const resetUploadDialog = () => {
+    setUploadFileName("");
+    setUploadHeaders([]);
+    setUploadDataRows([]);
+    setUploadMapping({});
+    setUploadDuplicateMode("skip");
+    setUploadParse(null);
+    setUploadParsing(false);
+    setUploadImporting(false);
+    setUploadResult(null);
+  };
+
+  const openUpload = () => {
+    resetUploadDialog();
+    setShowUpload(true);
+  };
+
+  const closeUpload = () => {
+    setShowUpload(false);
+    resetUploadDialog();
+  };
+
+  const applyUploadMapping = (mapping: EnquiryBulkColumnMapping, rows: unknown[][], headers: string[]) => {
+    try {
+      const parsed = parseEnquiryBulkImportWithMapping(rows, mapping, organisationId, headers);
+      setUploadParse(parsed);
+    } catch (error) {
+      setUploadParse(null);
+      toast({
+        title: "Mapping incomplete",
+        description: error instanceof Error ? error.message : "Map the Name column to continue.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleUploadFile = async (file: File | null) => {
+    if (!file) return;
+    if (organisationId <= 0) {
+      toast({
+        title: "Organisation required",
+        description: "Select an organisation before importing contacts.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setUploadParsing(true);
+    setUploadResult(null);
+    setUploadFileName(file.name);
+    try {
+      const buffer = await file.arrayBuffer();
+      const { headers, dataRows } = readEnquiryImportSheet(buffer);
+      if (headers.length === 0 || dataRows.length === 0) {
+        throw new Error("Spreadsheet is empty. Add a header row and at least one contact.");
+      }
+      const mapping = suggestEnquiryColumnMapping(headers);
+      setUploadHeaders(headers);
+      setUploadDataRows(dataRows);
+      setUploadMapping(mapping);
+      applyUploadMapping(mapping, dataRows, headers);
+    } catch (error) {
+      console.error("Failed to parse contacts Excel", error);
+      setUploadHeaders([]);
+      setUploadDataRows([]);
+      setUploadMapping({});
+      setUploadParse(null);
+      toast({
+        title: "Could not read Excel / CSV",
+        description: error instanceof Error ? error.message : "Use the template and try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setUploadParsing(false);
+    }
+  };
+
+  const setMappedColumn = (field: EnquiryBulkImportHeader, columnIndex: string) => {
+    const next: EnquiryBulkColumnMapping = {
+      ...uploadMapping,
+      [field]: columnIndex === "none" ? null : Number(columnIndex),
+    };
+    setUploadMapping(next);
+    if (uploadDataRows.length > 0) {
+      applyUploadMapping(next, uploadDataRows, uploadHeaders);
+    }
+  };
+
+  const handleBulkImport = async () => {
+    if (!uploadParse || uploadParse.validItems.length === 0 || organisationId <= 0) return;
+    if (uploadParse.validItems.length > 500) {
+      toast({
+        title: "Too many rows",
+        description: "Import up to 500 contacts at a time.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setUploadImporting(true);
+    try {
+      const result = await enquiryService.bulkImport({
+        organisation_id: organisationId,
+        duplicate_mode: uploadDuplicateMode,
+        items: uploadParse.validItems,
+      });
+      setUploadResult(result);
+      const skipped = result.skipped ?? 0;
+      const updated = result.updated ?? 0;
+      toast({
+        title: `Import finished: ${result.imported} new`,
+        description: [
+          updated > 0 ? `${updated} updated` : null,
+          skipped > 0 ? `${skipped} skipped` : null,
+          result.failed > 0 ? `${result.failed} invalid/failed` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined,
+      });
+      await loadLeads();
+    } catch (error) {
+      console.error("Failed to bulk import contacts", error);
+      toast({
+        title: "Import failed",
+        description: error instanceof Error ? error.message : "Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setUploadImporting(false);
+    }
   };
 
   const handleSaveLead = async () => {
@@ -251,25 +446,7 @@ export default function OrganizationLeads() {
 
     setSaving(true);
     try {
-      const payload = emptyEnquiry(organisationId);
-      payload.name = form.name.trim();
-      payload.mobile = form.mobile.trim();
-      payload.email = form.email.trim();
-      payload.business_name = form.business_name.trim();
-      payload.owner_name = form.owner_name.trim();
-      payload.category = form.category.trim();
-      payload.website = form.website.trim();
-      payload.google_maps_link = form.google_maps_link.trim();
-      payload.address = form.address.trim();
-      payload.pin_code = form.pin_code.trim();
-      payload.area = form.area.trim();
-      payload.city = form.city.trim();
-      payload.state = form.state.trim();
-      payload.lead_type = form.lead_type.trim();
-      payload.source = form.source.trim() || "Manual entry";
-      payload.tags = form.tags.trim();
-      payload.status = "new";
-      payload.message = [
+      const message = [
         form.business_name && `Business: ${form.business_name}`,
         form.owner_name && `Owner: ${form.owner_name}`,
         form.address && `Address: ${form.address}`,
@@ -277,14 +454,59 @@ export default function OrganizationLeads() {
         .filter(Boolean)
         .join(" · ");
 
-      await enquiryService.insert(payload);
-      toast({ title: "Lead created" });
+      if (editingLead) {
+        const payload: Enquiry = {
+          ...editingLead,
+          name: form.name.trim(),
+          mobile: form.mobile.trim(),
+          email: form.email.trim(),
+          business_name: form.business_name.trim(),
+          owner_name: form.owner_name.trim(),
+          category: form.category.trim(),
+          website: form.website.trim(),
+          google_maps_link: form.google_maps_link.trim(),
+          address: form.address.trim(),
+          pin_code: form.pin_code.trim(),
+          area: form.area.trim(),
+          city: form.city.trim(),
+          state: form.state.trim(),
+          lead_type: form.lead_type.trim(),
+          source: form.source.trim() || editingLead.source || "Manual entry",
+          tags: form.tags.trim(),
+          message: message || editingLead.message || "",
+          organisation_id: organisationId,
+        };
+        await enquiryService.update(payload);
+        toast({ title: "Contact updated" });
+      } else {
+        const payload = emptyEnquiry(organisationId);
+        payload.name = form.name.trim();
+        payload.mobile = form.mobile.trim();
+        payload.email = form.email.trim();
+        payload.business_name = form.business_name.trim();
+        payload.owner_name = form.owner_name.trim();
+        payload.category = form.category.trim();
+        payload.website = form.website.trim();
+        payload.google_maps_link = form.google_maps_link.trim();
+        payload.address = form.address.trim();
+        payload.pin_code = form.pin_code.trim();
+        payload.area = form.area.trim();
+        payload.city = form.city.trim();
+        payload.state = form.state.trim();
+        payload.lead_type = form.lead_type.trim();
+        payload.source = form.source.trim() || "Manual entry";
+        payload.tags = form.tags.trim();
+        payload.status = "new";
+        payload.message = message;
+        await enquiryService.insert(payload);
+        toast({ title: "Lead created" });
+      }
       closeCreate();
       await loadLeads();
     } catch (error) {
-      console.error("Failed to create lead", error);
+      console.error(editingLead ? "Failed to update lead" : "Failed to create lead", error);
       toast({
-        title: "Could not create lead",
+        title: editingLead ? "Could not update contact" : "Could not create lead",
         description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       });
@@ -487,6 +709,16 @@ export default function OrganizationLeads() {
             </div>
             <Button
               type="button"
+              variant="outline"
+              className="h-8 shrink-0 border-[#e6eaf0] bg-white text-[#344054]"
+              onClick={openUpload}
+              disabled={organisationId <= 0}
+            >
+              <Upload className="mr-1.5 h-3.5 w-3.5" />
+              Import CSV / Excel
+            </Button>
+            <Button
+              type="button"
               className={cn(org.btnPrimary, "h-8 shrink-0")}
               onClick={() => void openCreate()}
               disabled={organisationId <= 0}
@@ -610,17 +842,28 @@ export default function OrganizationLeads() {
             <p className="mt-1 text-[13px] text-[#667085]">
               {search || statusTab !== "all"
                 ? "Try a different filter or search."
-                : "Add a lead manually, or wait for contact-form enquiries."}
+                : "Add a lead manually, upload Excel, or wait for contact-form enquiries."}
             </p>
             {!search && statusTab === "all" ? (
-              <Button
-                type="button"
-                className={cn(org.btnPrimary, "mt-4")}
-                onClick={() => void openCreate()}
-              >
-                <Plus className="mr-1.5 h-3.5 w-3.5" />
-                Add lead
-              </Button>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="border-[#e6eaf0] bg-white text-[#344054]"
+                  onClick={openUpload}
+                >
+                  <Upload className="mr-1.5 h-3.5 w-3.5" />
+                  Upload Excel
+                </Button>
+                <Button
+                  type="button"
+                  className={org.btnPrimary}
+                  onClick={() => void openCreate()}
+                >
+                  <Plus className="mr-1.5 h-3.5 w-3.5" />
+                  Add lead
+                </Button>
+              </div>
             ) : null}
           </div>
         ) : (
@@ -712,12 +955,20 @@ export default function OrganizationLeads() {
                           />
                         </TableCell>
                         <TableCell className="px-4 py-3 align-top">
-                          <p className="text-[13px] font-medium text-[#1a1a1a]">
-                            {primaryContact}
-                          </p>
-                          {secondaryContact ? (
-                            <p className="mt-0.5 text-[12px] text-[#667085]">{secondaryContact}</p>
-                          ) : null}
+                          <button
+                            type="button"
+                            className="text-left hover:underline"
+                            onClick={() => void openEdit(lead)}
+                          >
+                            <p className="text-[13px] font-medium text-[#1a1a1a]">
+                              {primaryContact}
+                            </p>
+                            {secondaryContact ? (
+                              <p className="mt-0.5 text-[12px] text-[#667085]">
+                                {secondaryContact}
+                              </p>
+                            ) : null}
+                          </button>
                         </TableCell>
                         <TableCell className="px-4 py-3 align-top">
                           <p className="text-[13px] font-medium text-[#1a1a1a]">
@@ -764,6 +1015,11 @@ export default function OrganizationLeads() {
                                 </button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end" className="w-52">
+                                <DropdownMenuItem onClick={() => void openEdit(lead)}>
+                                  <Pencil className="mr-2 h-3.5 w-3.5" />
+                                  Edit contact
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
                                 <DropdownMenuItem
                                   onClick={() => void copyText("Email", lead.email || "")}
                                 >
@@ -803,19 +1059,8 @@ export default function OrganizationLeads() {
                             <button
                               type="button"
                               className="flex h-7 w-7 items-center justify-center rounded-md text-[#667085] hover:bg-[#f2f4f7] hover:text-[#1a1a1a]"
-                              aria-label="Open lead"
-                              onClick={() =>
-                                toast({
-                                  title: lead.name || "Lead",
-                                  description: [
-                                    lead.business_name,
-                                    lead.email,
-                                    lead.mobile,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ") || "No extra details",
-                                })
-                              }
+                              aria-label="Edit contact"
+                              onClick={() => void openEdit(lead)}
                             >
                               <ChevronRight className="h-4 w-4" />
                             </button>
@@ -873,18 +1118,222 @@ export default function OrganizationLeads() {
         )}
       </section>
 
+      <Dialog
+        open={showUpload}
+        onOpenChange={(open) => {
+          if (!open) closeUpload();
+          else setShowUpload(true);
+        }}
+      >
+        <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-4xl flex-col gap-4 overflow-hidden">
+          <DialogHeader className="shrink-0 text-left">
+            <DialogTitle>Import CSV / Excel</DialogTitle>
+            <DialogDescription>
+              Map spreadsheet columns to lead fields. Mobiles are normalized to Indian 91… format;
+              duplicates can be skipped or updated.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="min-h-0 flex-1 space-y-4 overflow-auto pr-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-8"
+                onClick={() => downloadEnquiryBulkImportTemplate()}
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5" />
+                Download template
+              </Button>
+              <Label
+                htmlFor="contacts-excel-upload"
+                className={cn(
+                  "inline-flex h-8 cursor-pointer items-center rounded-md border border-[#e6eaf0] bg-white px-3 text-[13px] font-medium text-[#344054]",
+                  (uploadParsing || uploadImporting) && "pointer-events-none opacity-50",
+                )}
+              >
+                <Upload className="mr-1.5 h-3.5 w-3.5" />
+                Choose file
+              </Label>
+              <input
+                id="contacts-excel-upload"
+                type="file"
+                accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+                className="sr-only"
+                disabled={uploadParsing || uploadImporting}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  e.target.value = "";
+                  void handleUploadFile(file);
+                }}
+              />
+              {uploadFileName ? (
+                <span className="text-[12px] text-[#667085]">{uploadFileName}</span>
+              ) : null}
+            </div>
+
+            {uploadParsing ? (
+              <p className="flex items-center gap-2 text-[13px] text-[#667085]">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Reading spreadsheet…
+              </p>
+            ) : null}
+
+            {uploadHeaders.length > 0 ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-end gap-3">
+                  <div>
+                    <Label className="text-[11px]">Duplicate phones</Label>
+                    <Select
+                      value={uploadDuplicateMode}
+                      onValueChange={(v) => setUploadDuplicateMode(v as EnquiryBulkDuplicateMode)}
+                    >
+                      <SelectTrigger className="mt-1 h-8 w-[11rem]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="skip">Skip existing</SelectItem>
+                        <SelectItem value="update">Update existing</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid max-h-64 grid-cols-1 gap-2 overflow-auto rounded-md border border-[#eef1f5] p-3 sm:grid-cols-2">
+                  {ENQUIRY_BULK_IMPORT_FIELDS.map((field) => (
+                    <div key={field.key} className="flex items-center gap-2">
+                      <Label className="w-[7.5rem] shrink-0 text-[12px]">
+                        {field.label}
+                        {field.required ? " *" : ""}
+                      </Label>
+                      <Select
+                        value={
+                          uploadMapping[field.key] == null
+                            ? "none"
+                            : String(uploadMapping[field.key])
+                        }
+                        onValueChange={(v) => setMappedColumn(field.key, v)}
+                      >
+                        <SelectTrigger className="h-8 flex-1">
+                          <SelectValue placeholder="— skip —" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">— skip —</SelectItem>
+                          {uploadHeaders.map((h, idx) => (
+                            <SelectItem key={`${h}-${idx}`} value={String(idx)}>
+                              {h || `Column ${idx + 1}`}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {uploadParse ? (
+              <div className="space-y-2">
+                <p className="text-[13px] text-[#344054]">
+                  Ready{" "}
+                  <span className="font-semibold">{uploadParse.validItems.length}</span>
+                  {uploadParse.invalidCount > 0
+                    ? ` · ${uploadParse.invalidCount} invalid`
+                    : ""}
+                  {uploadParse.duplicateCount > 0
+                    ? ` · ${uploadParse.duplicateCount} duplicate in file`
+                    : ""}
+                </p>
+                <div className="max-h-56 overflow-auto rounded-md border border-[#eef1f5]">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="h-8 w-14">Row</TableHead>
+                        <TableHead className="h-8">Name</TableHead>
+                        <TableHead className="h-8">Mobile</TableHead>
+                        <TableHead className="h-8">Email</TableHead>
+                        <TableHead className="h-8">Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {uploadParse.rows.slice(0, 50).map((row) => (
+                        <TableRow key={row.row}>
+                          <TableCell className="py-1.5 text-[12px] text-[#667085]">
+                            {row.row}
+                          </TableCell>
+                          <TableCell className="py-1.5 text-[13px]">
+                            {row.item.name || "—"}
+                          </TableCell>
+                          <TableCell className="py-1.5 text-[13px]">
+                            {row.item.mobile || "—"}
+                          </TableCell>
+                          <TableCell className="py-1.5 text-[13px]">
+                            {row.item.email || "—"}
+                          </TableCell>
+                          <TableCell className="py-1.5 text-[12px]">
+                            {row.errors.length > 0 ? (
+                              <span className="text-[#b42318]">{row.errors.join(", ")}</span>
+                            ) : (
+                              <span className="text-[#067647]">Ready</span>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            ) : null}
+
+            {uploadResult ? (
+              <div className="rounded-md border border-[#eef1f5] bg-[#f8fafc] px-3 py-2 text-[13px] text-[#344054]">
+                Summary: {uploadResult.imported} imported
+                {(uploadResult.updated ?? 0) > 0 ? `, ${uploadResult.updated} updated` : ""}
+                {(uploadResult.skipped ?? 0) > 0 ? `, ${uploadResult.skipped} skipped` : ""}
+                {uploadResult.failed > 0 ? `, ${uploadResult.failed} failed` : ""}.
+              </div>
+            ) : null}
+          </div>
+
+          <DialogFooter className="shrink-0 gap-2 sm:gap-2">
+            <Button type="button" variant="outline" onClick={closeUpload} disabled={uploadImporting}>
+              Close
+            </Button>
+            <Button
+              type="button"
+              className={org.btnPrimary}
+              disabled={
+                uploadImporting ||
+                uploadParsing ||
+                !uploadParse ||
+                uploadParse.validItems.length === 0
+              }
+              onClick={() => void handleBulkImport()}
+            >
+              {uploadImporting ? (
+                <>
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  Importing…
+                </>
+              ) : (
+                `Import ${uploadParse?.validItems.length ?? 0}`
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <ResponsiveEditSheet
         open={showCreate}
         onOpenChange={(open) => {
           if (!open) closeCreate();
           else setShowCreate(true);
         }}
-        title="Add lead"
+        title={editingLead ? "Edit contact" : "Add lead"}
         subtitle="Contact, business, location, and CRM details. Manage Type / Source / Category under Settings → Reference Values."
         saving={saving}
         onCancel={closeCreate}
         onSave={() => void handleSaveLead()}
-        saveLabel="Create lead"
+        saveLabel={editingLead ? "Save changes" : "Create lead"}
       >
         <div className="space-y-6">
           {loadingLookups ? (
@@ -964,6 +1413,12 @@ export default function OrganizationLeads() {
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>
                   <SelectContent>
+                    {form.category &&
+                    !leadCategories.some(
+                      (v) => (v.displaytext || v.identifier) === form.category,
+                    ) ? (
+                      <SelectItem value={form.category}>{form.category}</SelectItem>
+                    ) : null}
                     {leadCategories.map((v) => (
                       <SelectItem key={v.id} value={v.displaytext || v.identifier}>
                         {v.displaytext || v.identifier}
@@ -1064,6 +1519,12 @@ export default function OrganizationLeads() {
                     <SelectValue placeholder="Select type" />
                   </SelectTrigger>
                   <SelectContent>
+                    {form.lead_type &&
+                    !leadTypes.some(
+                      (v) => (v.displaytext || v.identifier) === form.lead_type,
+                    ) ? (
+                      <SelectItem value={form.lead_type}>{form.lead_type}</SelectItem>
+                    ) : null}
                     {leadTypes.map((v) => (
                       <SelectItem key={v.id} value={v.displaytext || v.identifier}>
                         {v.displaytext || v.identifier}
@@ -1082,6 +1543,12 @@ export default function OrganizationLeads() {
                     <SelectValue placeholder="Select source" />
                   </SelectTrigger>
                   <SelectContent>
+                    {form.source &&
+                    !leadSources.some(
+                      (v) => (v.displaytext || v.identifier) === form.source,
+                    ) ? (
+                      <SelectItem value={form.source}>{form.source}</SelectItem>
+                    ) : null}
                     {leadSources.map((v) => (
                       <SelectItem key={v.id} value={v.displaytext || v.identifier}>
                         {v.displaytext || v.identifier}

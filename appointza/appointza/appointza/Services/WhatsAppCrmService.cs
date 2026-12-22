@@ -1454,12 +1454,31 @@ namespace appointza.Services
                 }
             }
 
-            if (IsStopKeyword(text))
+            var isStop = IsStopKeyword(text);
+            if (isStop)
             {
                 await UpsertOptOutAllPurposes(db, connection.organisation_id, from, "webhook_stop");
                 _logger.LogInformation(
                     "WhatsApp STOP opt-out recorded for organisation {OrganisationId}",
                     connection.organisation_id);
+            }
+
+            try
+            {
+                var drip = _services.GetService(typeof(WhatsAppDripSequenceService)) as WhatsAppDripSequenceService;
+                if (drip != null)
+                {
+                    var phoneNorm = NormalizePhoneDigits(from);
+                    await drip.MarkEnrollmentsOnInboundAsync(
+                        db,
+                        connection.organisation_id,
+                        phoneNorm,
+                        isStop);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Drip enrollment auto-stop failed for inbound message");
             }
 
             var inbound = await GetMessage(db, connection.organisation_id, messageId);

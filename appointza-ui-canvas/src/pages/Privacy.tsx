@@ -121,6 +121,11 @@ const Privacy = () => {
                 </ul>
                 <p className="text-gray-700 leading-relaxed mt-4">
                   To exercise these rights, please contact us using the information provided in the "Contact Us" section.
+                  To delete your Appointza account and request removal of associated personal data, visit{" "}
+                  <a href="https://appointza.com/delete-account" className="font-medium text-appointza-teal underline">
+                    appointza.com/delete-account
+                  </a>
+                  .
                 </p>
               </section>
 

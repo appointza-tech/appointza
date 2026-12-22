@@ -1,7 +1,7 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { getFirebaseMessaging, getVapidKey, initializeFirebase } from '@/config/firebase.config';
-import { getToken, onMessage, Messaging } from 'firebase/messaging';
+import { getToken } from 'firebase/messaging';
 import { UsersService } from './users.service';
 
 export interface PushNotificationPayload {
@@ -17,6 +17,8 @@ class PushNotificationService {
   private isInitialized: boolean = false;
   private lastSyncedUserId: number | null = null;
   private lastSyncedToken: string | null = null;
+  private initPromise: Promise<string | null> | null = null;
+  private nativeListenerHandles: PluginListenerHandle[] = [];
 
   constructor() {
     this.usersService = new UsersService();
@@ -68,22 +70,43 @@ class PushNotificationService {
       return this.fcmToken;
     }
 
-    try {
-      const platform = Capacitor.getPlatform();
-      console.log('🔍 Detected platform:', platform);
-      
-      if (Capacitor.isNativePlatform()) {
-        // Native platform (iOS/Android) - use Capacitor Push Notifications
-        console.log('📱 Initializing for native platform:', platform);
-        return await this.initializeNative();
-      } else {
-        // Web platform - use Firebase Cloud Messaging
-        console.log('🌐 Initializing for web platform');
-        return await this.initializeWeb();
+    if (this.initPromise) {
+      return this.initPromise;
+    }
+
+    this.initPromise = (async () => {
+      try {
+        const platform = Capacitor.getPlatform();
+        console.log('🔍 Detected platform:', platform);
+        
+        if (Capacitor.isNativePlatform()) {
+          // Native platform (iOS/Android) - use Capacitor Push Notifications
+          console.log('📱 Initializing for native platform:', platform);
+          return await this.initializeNative();
+        } else {
+          // Web platform - use Firebase Cloud Messaging
+          console.log('🌐 Initializing for web platform');
+          return await this.initializeWeb();
+        }
+      } catch (error) {
+        console.error('❌ Error initializing push notifications:', error);
+        return null;
+      } finally {
+        this.initPromise = null;
       }
-    } catch (error) {
-      console.error('❌ Error initializing push notifications:', error);
-      return null;
+    })();
+
+    return this.initPromise;
+  }
+
+  private async removeNativeListeners(): Promise<void> {
+    const handles = this.nativeListenerHandles.splice(0, this.nativeListenerHandles.length);
+    for (const handle of handles) {
+      try {
+        await handle.remove();
+      } catch {
+        // ignore listener cleanup errors
+      }
     }
   }
 
@@ -105,44 +128,57 @@ class PushNotificationService {
           return this.fcmToken;
         }
 
-        // Register for push notifications
-        await PushNotifications.register();
+        // Clean up prior listeners before registering new ones
+        await this.removeNativeListeners();
 
-        // Create a promise to wait for the token
-        return new Promise<string | null>((resolve) => {
-          // Set a timeout to avoid waiting forever
+        // Attach listeners BEFORE PushNotifications.register() so cached tokens emitted
+        // synchronously during register() are never missed.
+        return await new Promise<string | null>(async (resolve) => {
+          let settled = false;
+          const finish = (token: string | null) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            resolve(token);
+          };
+
           const timeout = setTimeout(() => {
             console.warn('⚠️ Push token registration timeout, returning existing token if available');
-            resolve(this.fcmToken);
+            finish(this.fcmToken);
           }, 10000); // 10 second timeout
 
-          // Listen for registration
-          const registrationListener = PushNotifications.addListener('registration', (token) => {
-            console.log('✅ FCM Token obtained (native):', token.value);
-            this.fcmToken = token.value;
-            this.isInitialized = true;
-            clearTimeout(timeout);
-            resolve(token.value);
-          });
+          try {
+            const registrationListener = await PushNotifications.addListener('registration', (token) => {
+              console.log('✅ FCM Token obtained (native):', token.value);
+              this.fcmToken = token.value;
+              this.isInitialized = true;
+              finish(token.value);
+            });
+            this.nativeListenerHandles.push(registrationListener);
 
-          // Listen for registration errors
-          const registrationErrorListener = PushNotifications.addListener('registrationError', (error) => {
-            console.error('❌ Push notification registration error:', error);
-            clearTimeout(timeout);
-            resolve(null);
-          });
+            const registrationErrorListener = await PushNotifications.addListener('registrationError', (error) => {
+              console.error('❌ Push notification registration error:', error);
+              finish(null);
+            });
+            this.nativeListenerHandles.push(registrationErrorListener);
 
-          // Listen for push notifications (keep these listeners active)
-          PushNotifications.addListener('pushNotificationReceived', (notification) => {
-            console.log('🔔 Push notification received:', notification);
-            this.handleNotification(notification);
-          });
+            const receivedListener = await PushNotifications.addListener('pushNotificationReceived', (notification) => {
+              console.log('🔔 Push notification received:', notification);
+              this.handleNotification(notification);
+            });
+            this.nativeListenerHandles.push(receivedListener);
 
-          // Listen for push notification actions (keep these listeners active)
-          PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
-            console.log('🔔 Push notification action performed:', action);
-            this.handleNotificationAction(action);
-          });
+            const actionListener = await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+              console.log('🔔 Push notification action performed:', action);
+              this.handleNotificationAction(action);
+            });
+            this.nativeListenerHandles.push(actionListener);
+
+            await PushNotifications.register();
+          } catch (registerError) {
+            console.error('❌ Error registering for native push notifications:', registerError);
+            finish(null);
+          }
         });
       } else {
         console.warn('⚠️ Push notification permission denied');
@@ -292,22 +328,17 @@ class PushNotificationService {
       console.log('🔑 Using VAPID key (length:', trimmedKey.length, 'chars)');
 
       try {
+        const swRegistration =
+          (await navigator.serviceWorker.ready) || registration;
         const token = await getToken(messaging, {
           vapidKey: trimmedKey,
-          serviceWorkerRegistration: await navigator.serviceWorker.ready
+          serviceWorkerRegistration: swRegistration
         });
 
         if (token) {
           console.log('✅ FCM Token obtained (web):', token);
           this.fcmToken = token;
           this.isInitialized = true;
-
-          // Listen for foreground messages
-          onMessage(messaging, (payload) => {
-            console.log('🔔 Foreground message received:', payload);
-            this.handleWebNotification(payload);
-          });
-
           return token;
         } else {
           console.warn('⚠️ No FCM token available');
