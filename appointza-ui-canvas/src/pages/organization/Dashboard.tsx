@@ -20,7 +20,6 @@ import { OrgLocationReq, OrganisationDashboardStats, OrganisationLocation } from
 import { BookedAppoinmentRes, SearchAppointmentByMobileReq, FileItem } from "@/models/appoinment.model";
 import UserAppointmentDetails from "@/components/organization/UserAppointmentDetails";
 import FileViewer from "@/components/common/FileViewer";
-// import DashboardRightRail from "@/components/organization/DashboardRightRail";
 import { org } from "@/lib/orgTheme";
 import { OnboardingChecklist } from "@/components/onboarding/OnboardingChecklist";
 import { useOrganisationLocations } from "@/hooks/useOrganisationLocations";

@@ -311,12 +311,65 @@ function normalizeQuery(q: string): string {
   return q.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-/** CRM search entries filtered by feature flags (+ super-admin for Find businesses). */
+type StaffSearchAccess = {
+  isStaff?: boolean;
+  permissions?: {
+    editandviewDashboard?: boolean;
+    editandviewAppointments?: boolean;
+    editandviewEvents?: boolean;
+    editandviewCreateService?: boolean;
+    editandviewCreateEvent?: boolean;
+    editandviewClients?: boolean;
+    editandviewSocial?: boolean;
+    editandviewStaffManagement?: boolean;
+    editandviewTemplates?: boolean;
+    editandviewPaymentSettings?: boolean;
+    editandviewBusinessHours?: boolean;
+  } | null;
+};
+
+function staffCanSearchItem(item: OrgScreenSearchItem, access: StaffSearchAccess): boolean {
+  if (!access.isStaff) return true;
+  const path = (item.to.split("#")[0] || item.to).split("?")[0];
+  const perms = access.permissions ?? {};
+  if (path.startsWith("/organization/social")) return perms.editandviewSocial === true;
+  if (path.startsWith("/organization/crm") || path.startsWith("/organization/clients")) {
+    return perms.editandviewClients === true;
+  }
+  if (path.startsWith("/organization/appointments")) {
+    return perms.editandviewAppointments === true || perms.editandviewEvents === true;
+  }
+  if (path.startsWith("/organization/services")) {
+    return perms.editandviewCreateService === true || perms.editandviewCreateEvent === true;
+  }
+  if (path.startsWith("/organization/dashboard")) return perms.editandviewDashboard === true;
+  if (
+    path.startsWith("/organization/hospitality") ||
+    path.startsWith("/organization/rooms") ||
+    path.startsWith("/organization/assets")
+  ) {
+    return false;
+  }
+  if (path.startsWith("/organization/timing")) return perms.editandviewBusinessHours === true;
+  if (item.id === "settings-staff") return perms.editandviewStaffManagement === true;
+  if (item.id === "templates" || path.startsWith("/organization/templates")) {
+    return perms.editandviewTemplates === true;
+  }
+  if (item.id === "settings-payment") return perms.editandviewPaymentSettings === true;
+  if (item.id === "settings-hours") return perms.editandviewBusinessHours === true;
+  return true;
+}
+
+/** CRM search entries filtered by feature flags, staff permissions, and super-admin discovery. */
 export function visibleOrganizationScreenSearchItems(opts: {
   isSuperAdmin?: boolean;
+  isStaff?: boolean;
+  permissions?: StaffSearchAccess["permissions"];
 } = {}): OrgScreenSearchItem[] {
-  return ORGANIZATION_SCREEN_SEARCH_ITEMS.filter((item) =>
-    isCrmNavPathVisible(item.to.split("#")[0] || item.to, opts),
+  return ORGANIZATION_SCREEN_SEARCH_ITEMS.filter(
+    (item) =>
+      isCrmNavPathVisible(item.to.split("#")[0] || item.to, opts) &&
+      staffCanSearchItem(item, opts),
   );
 }
 
