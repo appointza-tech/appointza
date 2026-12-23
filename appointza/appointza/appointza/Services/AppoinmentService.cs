@@ -211,6 +211,8 @@ namespace appointza.Services
             queryBuilder.AddParameter("Appoinment.isactive", "=", "isactive", true, DbTypes.Types.Boolean);
 
             queryBuilder.AddOrderBy(QueryBuilder.Order.ASC, "Appoinment.id");
+            var paging = ListPaging.Normalize(req.page, req.pageSize, 500, 1000);
+            queryBuilder.AddLimitOffset(paging.pageSize, paging.offset);
             var command = queryBuilder.GetCommand(db);
             using (DbDataReader reader = await db.Execute(command))
             {

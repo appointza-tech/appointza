@@ -44,34 +44,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // Determine user type based on stored data
         let determinedUserType: 'user' | 'organization' = 'user';
         
-        // Check if user has organization access
-        if (userContext.organisationid && userContext.organisationid > 0) {
-          // Check if user is staff (has organisationlocationid > 0) or organization owner
-          if (userContext.organisationlocationid && userContext.organisationlocationid > 0) {
-            // This is a staff member - they should access organization dashboard
-            determinedUserType = 'organization';
-            console.log('AuthContext: User is staff member, setting type to organization');
-          } else {
-            // This is an organization owner
-            determinedUserType = 'organization';
-            console.log('AuthContext: User is organization owner, setting type to organization');
-          }
+        const staffUser =
+          userContext.isStaff === true ||
+          ((Number(userContext.organisationlocationid) || 0) > 0 &&
+            !(Number(userContext.organisationid) > 0));
+        if ((userContext.organisationid && userContext.organisationid > 0) || staffUser) {
+          determinedUserType = 'organization';
         } else {
-          // Regular user
           determinedUserType = 'user';
-          console.log('AuthContext: User is regular user, setting type to user');
         }
-        
-        // Use stored user type if available, otherwise use determined type
-        const finalUserType = storedUserType || determinedUserType;
+
+        // Prefer the identity in user_context over a stale localStorage user_type.
+        const finalUserType = determinedUserType;
         
         setIsAuthenticated(true);
         setUserTypeState(finalUserType);
         
         // Check if user is staff: has locationid but no organisationid (or organisationid is 0)
         // Staff members have organisationlocationid > 0 but organisationid === 0
-        const isStaff = (userContext.organisationlocationid && userContext.organisationlocationid > 0) && 
-                       (!userContext.organisationid || userContext.organisationid === 0);
+        const isStaff = staffUser;
         
         setUser({
           id: userContext.userid || 0,

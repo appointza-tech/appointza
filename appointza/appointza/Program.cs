@@ -134,6 +134,10 @@ builder.Services.AddScoped<IDbProvider, PostgreSQLProvider>();
 builder.Services.AddScoped<ICampuszaDbProvider, CampuszaDbProvider>();
 builder.Services.AddCustomServices();
 builder.Services.AddHostedService<appointza.Services.HospitalityNoShowWorker>();
+if (appointza.Middlewares.AppointzaRateLimiting.IsEnabled(builder.Environment, builder.Configuration))
+{
+    builder.Services.AddAppointzaRateLimiter();
+}
 
 var app = builder.Build();
 
@@ -284,6 +288,10 @@ app.UseMarketingHtml(wwwrootPath, wwwrootProvider);
 // COMMON MIDDLEWARE
 app.UseRouting();
 app.UseCors("app");
+if (appointza.Middlewares.AppointzaRateLimiting.IsEnabled(app.Environment, app.Configuration))
+{
+    app.UseRateLimiter();
+}
 
 // ✅ SUBDOMAIN ORGANIZATION MIDDLEWARE - Must be early in the pipeline
 app.UseSubdomainOrganization();

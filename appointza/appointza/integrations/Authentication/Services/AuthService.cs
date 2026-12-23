@@ -101,6 +101,8 @@ namespace appointza.Authentication.Services
                     // Absent on tokens issued before the claim existed.
                     issuperadmin = string.Equals(jwtToken.Claims.FirstOrDefault(x => x.Type == "issuperadmin")?.Value, "true", StringComparison.OrdinalIgnoreCase),
                 };
+                usercontext.isStaff = string.Equals(jwtToken.Claims.FirstOrDefault(x => x.Type == "isstaff")?.Value, "true", StringComparison.OrdinalIgnoreCase)
+                    || (usercontext.organisationid <= 0 && usercontext.organisationlocationid > 0);
             }
             catch (SecurityTokenExpiredException)
             {
@@ -135,6 +137,7 @@ namespace appointza.Authentication.Services
                 new Claim("organisationlocationid", req.organisationlocationid.ToString()),
                 new Claim("organisationlocationname", ClaimVal(req.organisationlocationname)),
                 new Claim("issuperadmin", req.issuperadmin ? "true" : "false"),
+                new Claim("isstaff", req.isstaff ? "true" : "false"),
             };
 
             var token = new JwtSecurityToken(
@@ -162,6 +165,7 @@ namespace appointza.Authentication.Services
             binary.Append(req.editandviewTemplates ? "1" : "0");
             binary.Append(req.editandviewPaymentSettings ? "1" : "0");
             binary.Append(req.editandviewBusinessvalues ? "1" : "0");
+            binary.Append(req.editandviewSocial ? "1" : "0");
             var hex = BinaryToHex(binary.ToString());
             return hex;
         }
@@ -185,6 +189,7 @@ namespace appointza.Authentication.Services
             result.editandviewTemplates = queue.Dequeue().ToString() == "1";
             result.editandviewPaymentSettings = queue.Dequeue().ToString() == "1";
             result.editandviewBusinessvalues = queue.Dequeue().ToString() == "1";
+            result.editandviewSocial = queue.Count > 0 && queue.Dequeue().ToString() == "1";
 
             return result;
         }
@@ -776,7 +781,8 @@ namespace appointza.Authentication.Services
                 organisationname = organisation?.name ?? "",
                 organisationlocationid = organisationlocation?.id ?? 0,
                 organisationlocationname = organisationlocation?.name ?? "",
-                issuperadmin = user.isfactory
+                issuperadmin = user.isfactory,
+                isstaff = isStaff
             });
 
             return result;
@@ -864,13 +870,15 @@ namespace appointza.Authentication.Services
                 throw new AppException(AppException.ErrorCodes.BadRequest, "Organisation location not found");
             }
 
+            var refreshIsStaff = user.locationid > 0 && user.organisationid == 0;
             result.userid = user.id;
             result.usermobile = user.mobile;
             result.username = user.name;
             result.useremail = user.email;
             result.profileimage = user.profileimage;
             result.userpermission = user.attributes.permission;
-            result.organisationid = organisation.id;
+            result.isStaff = refreshIsStaff;
+            result.organisationid = refreshIsStaff ? 0 : organisation.id;
             result.organisationlocationid = organisationlocation.id;
             result.organisationlocationname = organisationlocation.name;
             result.issuperadmin = user.isfactory;
@@ -883,11 +891,12 @@ namespace appointza.Authentication.Services
                 username = user.name,
                 profileimage = user.profileimage,
                 permissionhex = PermissionToHex(user.attributes.permission),
-                organisationid = organisation.id,
+                organisationid = refreshIsStaff ? 0 : organisation.id,
                 organisationname = organisation.name,
                 organisationlocationid = organisationlocation.id,
                 organisationlocationname = organisationlocation.name,
-                issuperadmin = user.isfactory
+                issuperadmin = user.isfactory,
+                isstaff = refreshIsStaff
             });
             return result;
         }

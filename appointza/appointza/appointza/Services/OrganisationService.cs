@@ -13,6 +13,7 @@ namespace appointza.Services
         RazorpayService razorpayService;
         OrganisationSubscriptionService organisationSubscriptionService;
         OrganisationReferralService organisationReferralService;
+        PublicOrgCache? publicOrgCache;
         
         public OrganisationService(
             IDbProvider dbprovider,
@@ -20,7 +21,8 @@ namespace appointza.Services
             RequestState requeststate,
             RazorpayService razorpayService,
             OrganisationSubscriptionService organisationSubscriptionService,
-            OrganisationReferralService organisationReferralService)
+            OrganisationReferralService organisationReferralService,
+            PublicOrgCache? publicOrgCache = null)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -28,6 +30,7 @@ namespace appointza.Services
             this.razorpayService = razorpayService;
             this.organisationSubscriptionService = organisationSubscriptionService;
             this.organisationReferralService = organisationReferralService;
+            this.publicOrgCache = publicOrgCache;
         }
         public async Task<List<Organisation>> Select(OrganisationSelectReq req)
         {
@@ -253,6 +256,8 @@ db.AddParameter(command, "organisation_type", DbTypes.Types.String).Value = Norm
                     await db.Connect();
                     await this.UpdateTransaction(db, organisation);
                 }
+            if (publicOrgCache != null)
+                await publicOrgCache.InvalidateOrganisationAsync(organisation.id);
             return organisation;
         }
         public async Task<bool> UpdateTransaction(IDb db, Organisation organisation)
@@ -510,13 +515,27 @@ db.AddParameter(command, "organisation_type", DbTypes.Types.String).Value = Norm
         /// </summary>
         public async Task<OrganisationDetail> GetOrganisationByCustomUrl(string customUrl)
         {
+            var slug = SlugHelper.Normalize(customUrl);
+            if (publicOrgCache != null && !string.IsNullOrEmpty(slug))
+            {
+                var cached = await publicOrgCache.GetAsync<OrganisationDetail>(PublicOrgCache.SlugKey(slug));
+                if (cached != null) return cached;
+            }
+
             List<OrganisationDetail> result = new List<OrganisationDetail>();
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
                 result = await this.GetOrganisationByCustomUrlTransaction(db, customUrl);
             }
-            return result.FirstOrDefault();
+            var detail = result.FirstOrDefault();
+            if (publicOrgCache != null && detail != null && !string.IsNullOrEmpty(slug))
+            {
+                await publicOrgCache.SetAsync(PublicOrgCache.SlugKey(slug), detail);
+                if (detail.organisationid > 0)
+                    await publicOrgCache.SetAsync(PublicOrgCache.OrgKey(detail.organisationid), detail);
+            }
+            return detail;
         }
 
         public async Task<List<OrganisationDetail>> GetOrganisationByCustomUrlTransaction(IDb db, string customUrl)

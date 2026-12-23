@@ -221,10 +221,25 @@ export function isDraftOrganisationName(name?: string | null): boolean {
   return String(name || "").trim().startsWith("Pending setup");
 }
 
+export function isStaffUserContext(ctx: {
+  organisationid?: number | null;
+  organisationlocationid?: number | null;
+  locationid?: number | null;
+  isStaff?: boolean | null;
+}): boolean {
+  if (ctx?.isStaff === true) return true;
+  const orgId = Number(ctx?.organisationid) || 0;
+  const locId = Number(ctx?.organisationlocationid) || Number(ctx?.locationid) || 0;
+  return orgId <= 0 && locId > 0;
+}
+
 export function isOrganizationUserContext(ctx: {
   organisationid?: number | null;
+  organisationlocationid?: number | null;
+  locationid?: number | null;
+  isStaff?: boolean | null;
 }): boolean {
-  return (Number(ctx?.organisationid) || 0) > 0;
+  return (Number(ctx?.organisationid) || 0) > 0 || isStaffUserContext(ctx);
 }
 
 /**
@@ -245,12 +260,16 @@ export function resolveOrganizationAuthPath(
   }
 
   const orgId = Number(ctx.organisationid) || 0;
-  if (orgId <= 0) {
+  const staff = isStaffUserContext(ctx);
+  if (orgId <= 0 && !staff) {
     return (preferredFrom || "").trim() || "/explore";
   }
 
   const locId =
     Number(ctx.organisationlocationid) || Number(ctx.locationid) || 0;
+  if (staff) {
+    return "/organization/dashboard";
+  }
   if (locId <= 0) {
     return BUSINESS_LOCATION_PATH;
   }

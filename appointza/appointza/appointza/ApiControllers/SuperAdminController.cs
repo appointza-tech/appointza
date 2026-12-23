@@ -105,6 +105,7 @@ namespace appointza.Controllers
                 editandviewTemplates = true,
                 editandviewPaymentSettings = true,
                 editandviewBusinessvalues = true,
+                editandviewSocial = true,
             };
 
             var context = new UsersContext

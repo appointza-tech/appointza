@@ -30,7 +30,7 @@ namespace appointza.Authentication.Middlewares
             
         }
 
-        public async Task Invoke(HttpContext context, AuthService authService, AdminService adminService)
+        public async Task Invoke(HttpContext context, AuthService authService, AdminService adminService, OrganisationScopeResolver organisationScope)
         {
             try
             {
@@ -40,7 +40,7 @@ namespace appointza.Authentication.Middlewares
                     token = httpcontextaccessor.HttpContext.Request.Cookies[AppConstants.AccessTokenKey];
                 }
                 if (token != null)
-                    await attachUserToContext(context, token, authService, adminService);
+                    await attachUserToContext(context, token, authService, adminService, organisationScope);
                 await next(context);
             }
             catch (Exception)
@@ -52,7 +52,8 @@ namespace appointza.Authentication.Middlewares
             HttpContext context,
             string token,
             AuthService authService,
-            AdminService adminService)
+            AdminService adminService,
+            OrganisationScopeResolver organisationScope)
         {
             try
             {
@@ -70,7 +71,9 @@ namespace appointza.Authentication.Middlewares
                     return;
                 }
 
-                httpcontextaccessor.HttpContext!.Items["usercontext"] = authService.JwtTokenToUserContext(token);
+                var user = authService.JwtTokenToUserContext(token);
+                httpcontextaccessor.HttpContext!.Items["usercontext"] = user;
+                await organisationScope.EnrichStaffContextAsync(user);
             }
             catch (Exception)
             {
