@@ -14,7 +14,7 @@ import { environment } from "@/utils/environment";
 import { getAuthHeaders } from "@/utils/authSession.util";
 import { useAuth } from "@/contexts/AuthContext";
 
-const SUPPORT_EMAIL = "appointza@gmail.com";
+const SUPPORT_EMAIL = "developer@appointza.com";
 const DELETION_SUBJECT = "Appointza Account Deletion Request";
 
 type DeletionFormData = {
