@@ -288,10 +288,6 @@ app.UseMarketingHtml(wwwrootPath, wwwrootProvider);
 // COMMON MIDDLEWARE
 app.UseRouting();
 app.UseCors("app");
-if (appointza.Middlewares.AppointzaRateLimiting.IsEnabled(app.Environment, app.Configuration))
-{
-    app.UseRateLimiter();
-}
 
 // ✅ SUBDOMAIN ORGANIZATION MIDDLEWARE - Must be early in the pipeline
 app.UseSubdomainOrganization();
@@ -301,6 +297,12 @@ app.UseMiddleware<ServerToServerAuthMiddleware>();
 
 // ✅ MIDDLEWARE FOR /api/user
 app.UseMiddleware<JwtMiddleware>();
+
+// Rate limit after JWT so dashboard partitions can key on the authenticated user id.
+if (appointza.Middlewares.AppointzaRateLimiting.IsEnabled(app.Environment, app.Configuration))
+{
+    app.UseRateLimiter();
+}
 
 // ERROR HANDLING — before endpoints so exceptions from controllers are caught
 app.UseMiddleware<ErrorHandlerMiddleware>();

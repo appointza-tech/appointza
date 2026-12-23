@@ -74,6 +74,15 @@ public class ProdScaleArchitectureTests
     }
 
     [Fact]
+    public void RateLimiting_RunsAfterJwtSoDashboardLimitsArePerUser()
+    {
+        var program = File.ReadAllText(FindRepoFile("Program.cs"));
+        var jwt = program.IndexOf("UseMiddleware<JwtMiddleware>()", StringComparison.Ordinal);
+        var limiter = program.IndexOf("UseRateLimiter()", StringComparison.Ordinal);
+        Assert.True(jwt >= 0 && limiter > jwt, "Dashboard rate limits must see the authenticated user id.");
+    }
+
+    [Fact]
     public void RateLimiting_ClassifiesAuthAndPublicWrites()
     {
         Assert.True(AppointzaRateLimiting.IsAuthPath("/api/Otp/Send"));
@@ -135,5 +144,17 @@ public class ProdScaleArchitectureTests
         };
         Assert.Equal(SocialActorKind.Staff, SocialAccess.Classify(staff));
         Assert.False(SocialAccess.Can(staff, SocialAction.ManageAccounts));
+    }
+
+    static string FindRepoFile(string relative)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, relative);
+            if (File.Exists(candidate)) return candidate;
+            dir = dir.Parent;
+        }
+        throw new FileNotFoundException(relative);
     }
 }

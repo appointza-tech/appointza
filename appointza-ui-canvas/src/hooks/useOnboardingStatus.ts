@@ -121,6 +121,9 @@ export const useOnboardingStatus = (options?: { enabled?: boolean }) => {
             queryFn: () =>
               fetchReferenceValues(orgIdValue, ORG_WEBSITE_TEMPLATE_REFERENCE_TYPE_ID),
             staleTime: 0,
+          }).catch((templateError) => {
+            console.warn('Organisation website templates unavailable during onboarding check:', templateError);
+            return [];
           }),
           servicesService.hasAny(servicesHasAnyReq),
           timingService.hasAny({ organisationid: orgIdValue }),

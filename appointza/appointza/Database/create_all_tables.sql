@@ -384,7 +384,7 @@ CREATE INDEX IF NOT EXISTS idx_staff_organisationid ON staff(organisationid);
 
 -- Appoinment indexes
 CREATE INDEX IF NOT EXISTS idx_appoinment_userid ON appoinment(userid);
-CREATE INDEX IF NOT EXISTS idx_appoinment_organizationid ON appoinment(organizationid);
+CREATE INDEX IF NOT EXISTS idx_appoinment_organisationid ON appoinment(organisationid);
 CREATE INDEX IF NOT EXISTS idx_appoinment_appoinmentdate ON appoinment(appoinmentdate);
 
 -- Payment indexes
