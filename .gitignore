@@ -53,6 +53,8 @@ Desktop.ini
 *.sw?
 *.tmp
 *~
+tmp_*.py
+_tmp_*.py
 
 # Local build artifacts
 **/dist-test/

@@ -9,12 +9,14 @@ namespace appointza.Services
         IDbProvider dbprovider;
         IQueryBuilderProvider querybuilderprovider;
         RequestState requeststate;
+        TenantAccessService tenantAccess;
         
-        public EnquiryService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate)
+        public EnquiryService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, TenantAccessService tenantAccess)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
             this.requeststate = requeststate;
+            this.tenantAccess = tenantAccess;
         }
 
         private static string ReadString(DbDataReader reader, string column)
@@ -72,6 +74,10 @@ namespace appointza.Services
 
         public async Task<List<Enquiry>> Select(EnquirySelectReq req)
         {
+            var scope = await tenantAccess.GetAsync();
+            req ??= new EnquirySelectReq();
+            scope.ApplyEnquiryRead(req);
+
             List<Enquiry> result = null;
             using (IDb db = await dbprovider.GetDb())
             {
@@ -139,6 +145,15 @@ namespace appointza.Services
 
         public async Task<Enquiry> Insert(Enquiry enquiry)
         {
+            enquiry ??= new Enquiry();
+            enquiry.id = 0;
+
+            var scope = await tenantAccess.GetAsync();
+            if (scope.IsOrgOperator)
+            {
+                enquiry.organisation_id = scope.OrganisationId;
+            }
+
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
@@ -204,9 +219,19 @@ namespace appointza.Services
 
         public async Task<Enquiry> Update(Enquiry enquiry)
         {
+            var scope = await tenantAccess.GetAsync();
+            scope.RequireOrgOperator();
+            if (enquiry == null || enquiry.id <= 0)
+            {
+                throw new UnauthorizedAccessException("Unauthorized");
+            }
+
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
+                var existing = (await SelectTransaction(db, new EnquirySelectReq { id = enquiry.id, organisation_id = scope.OrganisationId })).FirstOrDefault();
+                scope.RequireEnquiryAccess(existing?.organisation_id ?? 0);
+                enquiry.organisation_id = scope.OrganisationId;
                 await this.UpdateTransaction(db, enquiry);
             }
             return enquiry;
@@ -240,6 +265,7 @@ namespace appointza.Services
                     lead_type = @lead_type,
                     tags = @tags
                 WHERE id = @id
+                  AND organisation_id = @organisation_id
             ";
             
             var queryBuilder = querybuilderprovider.GetQueryBuilder(query);
@@ -290,24 +316,45 @@ namespace appointza.Services
             db.AddParameter(command, "state", DbTypes.Types.String).Value = string.IsNullOrEmpty(enquiry.state) ? (object)DBNull.Value : enquiry.state;
             db.AddParameter(command, "lead_type", DbTypes.Types.String).Value = string.IsNullOrEmpty(enquiry.lead_type) ? (object)DBNull.Value : enquiry.lead_type;
             db.AddParameter(command, "tags", DbTypes.Types.String).Value = string.IsNullOrEmpty(enquiry.tags) ? (object)DBNull.Value : enquiry.tags;
+            if (includeId)
+            {
+                db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = enquiry.organisation_id;
+            }
         }
 
         public async Task<bool> Delete(EnquiryDeleteReq enquiry)
         {
+            var scope = await tenantAccess.GetAsync();
+            scope.RequireOrgOperator();
+            if (enquiry == null || enquiry.id <= 0)
+            {
+                throw new UnauthorizedAccessException("Unauthorized");
+            }
+
             bool result = false;
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
-                result = await this.DeleteTransaction(db, enquiry);
+                var existing = (await SelectTransaction(db, new EnquirySelectReq { id = enquiry.id, organisation_id = scope.OrganisationId })).FirstOrDefault();
+                scope.RequireEnquiryAccess(existing?.organisation_id ?? 0);
+                result = await this.DeleteTransaction(db, enquiry, scope.OrganisationId);
             }
             return result;
         }
 
-        public async Task<bool> DeleteTransaction(IDb db, EnquiryDeleteReq enquiry)
+        public async Task<bool> DeleteTransaction(IDb db, EnquiryDeleteReq enquiry, long organisationId = 0)
         {
             bool result = false;
             
-            String query = @"
+            String query = organisationId > 0
+                ? @"
+                UPDATE enquiries
+                SET is_active = false,
+                    updated_at = @updated_at
+                WHERE id = @id
+                  AND organisation_id = @organisation_id
+            "
+                : @"
                 UPDATE enquiries
                 SET is_active = false,
                     updated_at = @updated_at
@@ -317,6 +364,10 @@ namespace appointza.Services
             using (DbCommand command = db.GetCommand(query))
             {
                 db.AddParameter(command, "id", DbTypes.Types.Long).Value = enquiry.id;
+                if (organisationId > 0)
+                {
+                    db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+                }
                 db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
                 
                 if (await db.ExecuteNonQuery(command) > 0)
@@ -330,6 +381,11 @@ namespace appointza.Services
 
         public async Task<EnquiryBulkImportRes> BulkImport(EnquiryBulkImportReq request)
         {
+            var scope = await tenantAccess.GetAsync();
+            scope.RequireOrgOperator();
+            request ??= new EnquiryBulkImportReq();
+            request.organisation_id = scope.OrganisationId;
+
             EnquiryBulkImportRes response = new EnquiryBulkImportRes();
             List<Enquiry> items = request?.items ?? new List<Enquiry>();
             response.total = items.Count;

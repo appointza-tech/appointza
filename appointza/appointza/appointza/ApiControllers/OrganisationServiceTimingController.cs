@@ -1,5 +1,7 @@
+using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
+using Microsoft.AspNetCore.Authorization;
 using appointza.Utils;
 using Microsoft.AspNetCore.Mvc;
 
@@ -7,6 +9,7 @@ namespace appointza.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authenticate]
     public class OrganisationServiceTimingController : ControllerBase
     {
         ILogger<OrganisationServiceTimingController> logger;
@@ -96,6 +99,7 @@ namespace appointza.Controllers
             return Ok(result);
         }
 
+        [AllowAnonymous]
         [HttpPost("selecttimingslot")]
         public async Task<ActionResult<ActionRes<List<Appoinment>>>> selecttimingslot(ActionReq<OrganisationServiceTimingSelectReq> req)
         {

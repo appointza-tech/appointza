@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -119,6 +120,13 @@ builder.Services.AddResponseCompression(options =>
 });
 builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // nginx on this host proxies to Kestrel over loopback.
+    options.KnownProxies.Add(System.Net.IPAddress.Loopback);
+    options.KnownProxies.Add(System.Net.IPAddress.IPv6Loopback);
+});
 builder.Services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
 builder.Services.AddSingleton<AppState>();
 builder.Services.AddScoped<RequestState>();
@@ -130,6 +138,9 @@ builder.Services.AddHostedService<appointza.Services.HospitalityNoShowWorker>();
 var app = builder.Build();
 
 CorsOriginChecker.Current = app.Services.GetRequiredService<CorsOriginChecker>();
+
+// Must run before redirects and URL generation so /explore stays on https.
+app.UseForwardedHeaders();
 
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<ApiRequestTimingMiddleware>();
@@ -154,8 +165,8 @@ app.Use(async (context, next) =>
     await next();
 });
 
-// SWAGGER — Development only (or explicit Swagger:Enabled)
-if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Swagger:Enabled"))
+// SWAGGER is a development tool. Production keeps the API description off the public host.
+if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
@@ -326,13 +337,20 @@ if (multiPortRootSpa)
 {
     // Multi-port deploy: Appointza UI at wwwroot root (e.g. http://localhost:5000/)
     // Must use the same FileProvider as UseStaticFiles — default WebRoot is not our build output.
-    app.MapFallbackToFile(
-        "index.html",
-        new StaticFileOptions
+    app.MapFallback(async context =>
+    {
+        if (!PublicSpaPaths.IsAllowed(context.Request.Path.Value))
         {
-            FileProvider = wwwrootProvider,
-            RequestPath = "",
-        });
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-store";
+            await context.Response.WriteAsync(PublicSpaPaths.NotFoundHtml);
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(Path.Combine(wwwrootPath, "index.html"));
+    });
     Console.WriteLine("✅ Multi-port SPA: Appointza UI at / (wwwroot/index.html)");
 }
 else
