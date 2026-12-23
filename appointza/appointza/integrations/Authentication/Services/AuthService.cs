@@ -162,6 +162,7 @@ namespace appointza.Authentication.Services
             binary.Append(req.editandviewTemplates ? "1" : "0");
             binary.Append(req.editandviewPaymentSettings ? "1" : "0");
             binary.Append(req.editandviewBusinessvalues ? "1" : "0");
+            binary.Append(req.editandviewSocial ? "1" : "0");
             var hex = BinaryToHex(binary.ToString());
             return hex;
         }
@@ -185,6 +186,7 @@ namespace appointza.Authentication.Services
             result.editandviewTemplates = queue.Dequeue().ToString() == "1";
             result.editandviewPaymentSettings = queue.Dequeue().ToString() == "1";
             result.editandviewBusinessvalues = queue.Dequeue().ToString() == "1";
+            result.editandviewSocial = queue.Count > 0 && queue.Dequeue().ToString() == "1";
 
             return result;
         }

@@ -122,6 +122,26 @@ namespace appointza
             services.AddHostedService<WhatsAppCampaignWorker>();
             services.AddHostedService<WhatsAppDripSequenceWorker>();
             services.AddHostedService<WhatsAppAutomationWorker>();
+
+            // Salespilot social publishing
+            services.AddSingleton<SocialTokenVault>();
+            services.AddSingleton<SocialOAuthState>();
+            services.AddHttpClient<FacebookPageAdapter>(client => client.Timeout = TimeSpan.FromSeconds(30));
+            services.AddHttpClient<InstagramAdapter>(client => client.Timeout = TimeSpan.FromSeconds(45));
+            services.AddHttpClient<LinkedInAdapter>(client => client.Timeout = TimeSpan.FromSeconds(30));
+            services.AddHttpClient<ThreadsAdapter>(client => client.Timeout = TimeSpan.FromSeconds(45));
+            services.AddHttpClient<BlueskyAdapter>(client => client.Timeout = TimeSpan.FromSeconds(30));
+            services.AddTransient<ISocialNetworkAdapter>(sp => sp.GetRequiredService<FacebookPageAdapter>());
+            services.AddTransient<ISocialNetworkAdapter>(sp => sp.GetRequiredService<InstagramAdapter>());
+            services.AddTransient<ISocialNetworkAdapter>(sp => sp.GetRequiredService<LinkedInAdapter>());
+            services.AddTransient<ISocialNetworkAdapter>(sp => sp.GetRequiredService<ThreadsAdapter>());
+            services.AddTransient<ISocialNetworkAdapter>(sp => sp.GetRequiredService<BlueskyAdapter>());
+            services.AddScoped<SocialAdapterRegistry>();
+            services.AddScoped<SocialAccountService>();
+            services.AddScoped<SocialPostService>();
+            services.AddScoped<SocialPublishService>();
+            services.AddHostedService<SocialPublishWorker>();
+            services.AddHostedService<SocialTokenRefreshWorker>();
             services.AddSignalR();
             services.AddScoped<OrganisationCrmCatalogueService>();
             services.AddScoped<CrmLeadDiscoveryService>();

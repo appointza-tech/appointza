@@ -7,6 +7,7 @@ import {
   ContactRound,
   ConciergeBell,
   Users,
+  Share2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
@@ -62,6 +63,7 @@ const OrganizationBottomNav = () => {
     (userpermission?.editandviewCreateService === true ||
       userpermission?.editandviewCreateEvent === true);
   const hasClientsAccess = !isStaff || userpermission?.editandviewClients === true;
+  const hasSocialAccess = !isStaff || userpermission?.editandviewSocial === true;
 
   const showBookingsNav = hasBookingsAccess && bookingsNavVisible(offerings);
   const showCatalogNav =
@@ -107,6 +109,14 @@ const OrganizationBottomNav = () => {
       label: 'CRM',
       shortLabel: 'CRM',
       hasAccess: hasClientsAccess,
+    },
+    {
+      id: 'social',
+      to: '/organization/social/calendar',
+      icon: Share2,
+      label: 'Social',
+      shortLabel: 'Social',
+      hasAccess: hasSocialAccess,
     },
     {
       id: 'hospitality',

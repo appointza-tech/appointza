@@ -97,6 +97,10 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
       '/organization/crm/sales-profile': 'editandviewClients',
       '/organization/crm/business-profile': 'editandviewClients',
       '/organization/reference-values': 'editandviewBusinessvalues',
+      '/organization/social': 'editandviewSocial',
+      '/organization/social/accounts': 'editandviewSocial',
+      '/organization/social/compose': 'editandviewSocial',
+      '/organization/social/calendar': 'editandviewSocial',
     };
     
     // Check exact match first

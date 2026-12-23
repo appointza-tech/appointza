@@ -127,6 +127,7 @@ export class UsersPermissionData {
   editandviewTemplates: boolean = false;
   editandviewPaymentSettings: boolean = false;
   editandviewBusinessvalues: boolean = false;
+  editandviewSocial: boolean = false;
 }
 
 export class UsersPermissionGroupData {

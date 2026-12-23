@@ -21,6 +21,27 @@ namespace appointza.Utils
         public ApplicationEnvironmentAI AI { get; set; } = new ApplicationEnvironmentAI();
         /// <summary>Optional platform SMTP fallback for transactional booking emails.</summary>
         public ApplicationEnvironmentPlatformEmailConfigData PlatformEmail { get; set; } = new ApplicationEnvironmentPlatformEmailConfigData();
+        /// <summary>Salespilot social publishing (OAuth apps, token vault, workers).</summary>
+        public ApplicationEnvironmentSalespilot salespilot { get; set; } = new ApplicationEnvironmentSalespilot();
+    }
+
+    public class ApplicationEnvironmentSalespilot
+    {
+        /// <summary>Master key that wraps per-record AES-GCM data keys. Prefer SALESPILOT_TOKEN_MASTER_KEY.</summary>
+        public string token_master_key { get; set; } = "";
+        public string meta_app_id { get; set; } = "";
+        public string meta_app_secret { get; set; } = "";
+        public string linkedin_client_id { get; set; } = "";
+        public string linkedin_client_secret { get; set; } = "";
+        public string linkedin_version { get; set; } = "202411";
+        public string oauth_redirect_uri { get; set; } = "";
+        /// <summary>When true, adapters never call live networks.</summary>
+        public bool sandbox_mode { get; set; } = false;
+        public int publish_poll_interval_ms { get; set; } = 5000;
+        public int publish_batch_size { get; set; } = 8;
+        public int max_publish_attempts { get; set; } = 6;
+        public int refresh_poll_interval_ms { get; set; } = 60000;
+        public int refresh_lookahead_hours { get; set; } = 24;
     }
 
     public class ApplicationEnvironmentPlatformEmailConfigData

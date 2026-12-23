@@ -122,6 +122,27 @@ export const ORGANIZATION_SCREEN_SEARCH_ITEMS: OrgScreenSearchItem[] = [
     keywords: ["pipeline", "stages", "deals", "crm"],
   },
   {
+    id: "social-calendar",
+    label: "Social calendar",
+    to: "/organization/social/calendar",
+    group: "Social",
+    keywords: ["salespilot", "social", "posts", "schedule", "facebook", "instagram"],
+  },
+  {
+    id: "social-compose",
+    label: "Compose social post",
+    to: "/organization/social/compose",
+    group: "Social",
+    keywords: ["salespilot", "composer", "caption", "publish"],
+  },
+  {
+    id: "social-accounts",
+    label: "Social accounts",
+    to: "/organization/social/accounts",
+    group: "Social",
+    keywords: ["oauth", "connect", "facebook", "instagram", "linkedin", "bluesky", "threads"],
+  },
+  {
     id: "crm-whatsapp-inbox",
     label: "WhatsApp Inbox",
     to: "/organization/crm/whatsapp/inbox",

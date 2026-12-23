@@ -763,6 +763,7 @@ namespace appointza.Authentication.Services
             binary.Append(req.editandviewTemplates ? "1" : "0");
             binary.Append(req.editandviewPaymentSettings ? "1" : "0");
             binary.Append(req.editandviewBusinessvalues ? "1" : "0");
+            binary.Append(req.editandviewSocial ? "1" : "0");
             return BinaryToHex(binary.ToString());
         }
 
