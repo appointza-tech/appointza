@@ -14,9 +14,11 @@ namespace appointza.Services
         {
             if (ctx == null || ctx.userid <= 0)
                 return SocialActorKind.Anonymous;
+            if (ctx.isStaff || (ctx.organisationid <= 0 && ctx.organisationlocationid > 0))
+                return SocialActorKind.Staff;
             if (ctx.organisationid > 0)
                 return SocialActorKind.Owner;
-            if (ctx.organisationlocationid > 0 || ctx.isStaff)
+            if (ctx.organisationlocationid > 0)
                 return SocialActorKind.Staff;
             return SocialActorKind.Customer;
         }

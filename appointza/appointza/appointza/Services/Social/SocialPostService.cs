@@ -11,6 +11,7 @@ namespace appointza.Services
         private readonly RequestState _requestState;
         private readonly SocialAccountService _accounts;
         private readonly FilesService _files;
+        private readonly IMediaStorageProvider _mediaStorage;
         private readonly ILogger<SocialPostService> _logger;
 
         public SocialPostService(
@@ -18,12 +19,14 @@ namespace appointza.Services
             RequestState requestState,
             SocialAccountService accounts,
             FilesService files,
+            IMediaStorageProvider mediaStorage,
             ILogger<SocialPostService> logger)
         {
             _dbProvider = dbProvider;
             _requestState = requestState;
             _accounts = accounts;
             _files = files;
+            _mediaStorage = mediaStorage;
             _logger = logger;
         }
 
@@ -252,11 +255,24 @@ namespace appointza.Services
 
             using var db = await _accounts.OpenAsync();
             var orgId = await _accounts.ResolveOrgIdAsync(db);
-            var ids = await _files.Upload(new List<IFormFile> { file });
-            if (ids.Count == 0) throw new Exception("Media upload failed.");
-            var fileId = ids[0];
             var assetId = Guid.NewGuid();
-            var publicUrl = $"/api/Files/Get?id={fileId}";
+            string storageKey;
+            string publicUrl;
+            if (_mediaStorage.IsObjectStorageEnabled)
+            {
+                await using var ms = new MemoryStream();
+                await file.CopyToAsync(ms);
+                var stored = await _mediaStorage.PutAsync($"social/{orgId}/{assetId:N}", ms.ToArray(), mime);
+                storageKey = stored.StorageKey;
+                publicUrl = string.IsNullOrWhiteSpace(stored.PublicUrl) ? stored.StorageKey : stored.PublicUrl;
+            }
+            else
+            {
+                var ids = await _files.Upload(new List<IFormFile> { file });
+                if (ids.Count == 0) throw new Exception("Media upload failed.");
+                storageKey = ids[0].ToString();
+                publicUrl = $"/api/Files/Get?id={ids[0]}";
+            }
             using var cmd = db.GetCommand(@"
                 INSERT INTO social_media_assets (
                     id, organisation_id, kind, storage_key, public_url, mime_type, bytes, alt_text, variants, created_at)
@@ -264,7 +280,7 @@ namespace appointza.Services
             db.AddParameter(cmd, "id", DbTypes.Types.Uuid).Value = assetId;
             db.AddParameter(cmd, "org", DbTypes.Types.Long).Value = orgId;
             db.AddParameter(cmd, "kind", DbTypes.Types.String).Value = kind;
-            db.AddParameter(cmd, "key", DbTypes.Types.String).Value = fileId.ToString();
+            db.AddParameter(cmd, "key", DbTypes.Types.String).Value = storageKey;
             db.AddParameter(cmd, "url", DbTypes.Types.String).Value = publicUrl;
             db.AddParameter(cmd, "mime", DbTypes.Types.String).Value = mime;
             db.AddParameter(cmd, "bytes", DbTypes.Types.Long).Value = file.Length;
@@ -277,7 +293,7 @@ namespace appointza.Services
                 id = assetId,
                 organisation_id = orgId,
                 kind = kind,
-                storage_key = fileId.ToString(),
+                storage_key = storageKey,
                 public_url = publicUrl,
                 mime_type = mime,
                 bytes = file.Length,

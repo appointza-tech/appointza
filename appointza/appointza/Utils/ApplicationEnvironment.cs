@@ -8,6 +8,8 @@ namespace appointza.Utils
         /// <summary>Campusza product database (school management domain).</summary>
         public string campusza_postgresqlconnection { get; set; }
         public ApplicationEnvironmentAwsS3ConfigData awss3config { get; set; } = new ApplicationEnvironmentAwsS3ConfigData();
+        /// <summary>S3-compatible object storage (AWS S3 or Cloudflare R2). Empty keys fall back to local/DB files.</summary>
+        public ApplicationEnvironmentMediaStorage media_storage { get; set; } = new ApplicationEnvironmentMediaStorage();
         public string jwtsecret { get; set; }
         public ApplicationEnvironmentRazorpayConfigData razorpay { get; set; } = new ApplicationEnvironmentRazorpayConfigData();
         public ApplicationEnvironmentFirebaseConfigData firebase { get; set; } = new ApplicationEnvironmentFirebaseConfigData();
@@ -54,6 +56,21 @@ namespace appointza.Utils
         public string FromName { get; set; } = "Appointza";
         public bool EnableSsl { get; set; } = true;
     }
+    public class ApplicationEnvironmentMediaStorage
+    {
+        /// <summary>auto | s3 | r2 | local. auto enables object storage when bucket + keys are set.</summary>
+        public string provider { get; set; } = "auto";
+        public string bucket { get; set; } = "";
+        public string access_key { get; set; } = "";
+        public string secret_key { get; set; } = "";
+        /// <summary>R2/S3-compatible endpoint, e.g. https://&lt;accountid&gt;.r2.cloudflarestorage.com</summary>
+        public string endpoint { get; set; } = "";
+        public string region { get; set; } = "auto";
+        /// <summary>Public CDN origin for uploaded objects, e.g. https://media.appointza.com</summary>
+        public string public_base_url { get; set; } = "";
+        public string path_prefix { get; set; } = "appointza";
+    }
+
     public class ApplicationEnvironmentAwsS3ConfigData
     {
         public bool iss3enabled { get; set; }

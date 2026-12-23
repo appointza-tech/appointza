@@ -2200,31 +2200,16 @@ namespace appointza.Services
         /// </summary>
         private long ResolveOrganisationId(long requested)
         {
-            long jwtOrg = 0;
-            try
+            var ctx = _requestState.usercontext;
+            var actor = CallerScope.ActorId(ctx);
+            if (actor <= 0)
             {
-                var ctx = _requestState.usercontext;
-                if (ctx != null && ctx.organisationid > 0)
-                {
-                    jwtOrg = ctx.organisationid;
-                }
-            }
-            catch
-            {
-                // ignore
+                // Webhook/worker paths have no user context; allow explicit org only when internal.
+                return requested > 0 ? requested : 0;
             }
 
-            if (jwtOrg > 0)
-            {
-                if (requested > 0 && requested != jwtOrg)
-                {
-                    throw new UnauthorizedAccessException("Cross-organisation access is not allowed.");
-                }
-                return jwtOrg;
-            }
-
-            // Webhook/worker paths have no user context; allow explicit org only when internal.
-            return requested > 0 ? requested : 0;
+            var resolver = new OrganisationScopeResolver(new TenantAccessService(_dbProvider, _requestState), _requestState);
+            return resolver.ResolveAsync(requested, requireClientsPermission: true).GetAwaiter().GetResult();
         }
 
         private async Task<bool> IsOptedOutAnyPurpose(IDb db, long organisationId, string customerWaId)

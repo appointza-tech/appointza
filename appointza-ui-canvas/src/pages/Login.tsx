@@ -87,8 +87,6 @@ const Login = () => {
     const checkExistingAuth = () => {
       const token = localStorage.getItem('auth_token');
       const userContextStr = localStorage.getItem('user_context');
-      const storedUserType = localStorage.getItem('user_type');
-      
       if (token && userContextStr) {
         console.log('Login: User already authenticated, redirecting...');
         try {
@@ -96,10 +94,7 @@ const Login = () => {
           
           const isOrg = isOrganizationUserContext(userContext);
           const userType: "user" | "organization" = isOrg ? "organization" : "user";
-          const finalUserType =
-            storedUserType === "organization" || storedUserType === "user"
-              ? storedUserType
-              : userType;
+          const finalUserType = userType;
           const landing = isOrg
             ? resolveOrganizationAuthPath(userContext, from)
             : from;

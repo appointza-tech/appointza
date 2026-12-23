@@ -12,6 +12,7 @@ namespace appointza.Services
         private readonly SecretProtector _secretProtector;
         private readonly WhatsAppCloudApiClient _cloudApi;
         private readonly ILogger<WhatsAppTemplateService> _logger;
+        private readonly OrganisationScopeResolver _orgScope;
 
         public WhatsAppTemplateService(
             IDbProvider dbProvider,
@@ -25,6 +26,7 @@ namespace appointza.Services
             _secretProtector = secretProtector;
             _cloudApi = cloudApi;
             _logger = logger;
+            _orgScope = new OrganisationScopeResolver(new TenantAccessService(dbProvider, requestState), requestState);
         }
 
         public async Task<List<WhatsAppTemplateDto>> Select(WhatsAppTemplateSelectReq req)
@@ -876,14 +878,12 @@ namespace appointza.Services
         {
             try
             {
-                var ctx = _requestState.usercontext;
-                if (ctx != null && ctx.organisationid > 0) return ctx.organisationid;
+                return _orgScope.ResolveAsync(0, requireClientsPermission: true).GetAwaiter().GetResult();
             }
             catch
             {
-                // ignore
+                return 0;
             }
-            return 0;
         }
     }
 }

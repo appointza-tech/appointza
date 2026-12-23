@@ -132,6 +132,8 @@ namespace appointza.Services
             }
 
             queryBuilder.AddOrderBy(QueryBuilder.Order.DESC, "enquiries.created_at");
+            var paging = ListPaging.Normalize(req.page, req.pageSize);
+            queryBuilder.AddLimitOffset(paging.pageSize, paging.offset);
             var command = queryBuilder.GetCommand(db);
             using (DbDataReader reader = await db.Execute(command))
             {

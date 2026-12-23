@@ -141,9 +141,8 @@ namespace appointza.Services
             }
             
             queryBuilder.AddOrderBy(QueryBuilder.Order.DESC, "eb.created_at");
-            if (req.take > 0)
             {
-                var take = Math.Min(req.take, 200);
+                var take = req.take > 0 ? Math.Min(req.take, 500) : 200;
                 var skip = req.skip < 0 ? 0 : req.skip;
                 queryBuilder.AddLimitOffset(take, skip);
             }

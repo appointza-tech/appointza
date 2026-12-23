@@ -75,6 +75,12 @@ namespace appointza
             services.AddScoped<OrganisationServicesService>();
             services.AddScoped<OrganisationServiceTimingService>();
             services.AddScoped<TenantAccessService>();
+            services.AddScoped<OrganisationScopeResolver>();
+            services.AddSingleton<PublicOrgCache>();
+            services.AddSingleton<IMediaStorageProvider>(sp =>
+                MediaStorageFactory.Create(
+                    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<ApplicationEnvironment>>().Value,
+                    sp.GetRequiredService<ILoggerFactory>()));
             services.AddScoped<AppoinmentService>();
             services.AddScoped<StaffService>();
             services.AddScoped<TimelineService>();

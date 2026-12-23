@@ -57,7 +57,7 @@ namespace appointza.Services
         {
             List<Files> result = new List<Files>();
             string query = @"
-                SELECT Files.id,Files.type,Files.content,Files.version,Files.createdby,Files.createdon,Files.modifiedby,Files.modifiedon,Files.attributes,Files.isactive,Files.issuspended,Files.parentid,Files.isfactory,Files.notes
+                SELECT Files.id,Files.type,Files.version,Files.createdby,Files.createdon,Files.modifiedby,Files.modifiedon,Files.attributes,Files.isactive,Files.issuspended,Files.parentid,Files.isfactory,Files.notes
                 FROM Files
                 ";
             var queryBuilder = querybuilderprovider.GetQueryBuilder(query);
@@ -68,6 +68,8 @@ namespace appointza.Services
             queryBuilder.AddParameter("Files.isactive", "=", "isactive", true, DbTypes.Types.Boolean);
 
             queryBuilder.AddOrderBy(QueryBuilder.Order.ASC, "Files.id");
+            var paging = ListPaging.Normalize(req.page, req.pageSize, ListPaging.FilesDefaultPageSize, ListPaging.FilesMaxPageSize);
+            queryBuilder.AddLimitOffset(paging.pageSize, paging.offset);
             var command = queryBuilder.GetCommand(db);
             using (DbDataReader reader = await db.Execute(command))
             {
@@ -76,7 +78,7 @@ namespace appointza.Services
                     Files temp = new Files();
                     temp.id = reader["id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["id"]);
                     temp.type = reader["type"] == DBNull.Value ? "" : reader["type"].ToString();
-                    temp.content = reader["content"] == DBNull.Value ? null : (byte[])reader["content"];
+                    temp.content = Array.Empty<byte>();
                     temp.version = reader["version"] == DBNull.Value ? 0 : Convert.ToInt32(reader["version"]);
                     temp.createdby = reader["createdby"] == DBNull.Value ? 0 : Convert.ToInt64(reader["createdby"]);
                     temp.createdon = reader["createdon"] == DBNull.Value ? Base.GetMinimumDate() : Convert.ToDateTime(reader["createdon"]);

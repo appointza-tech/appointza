@@ -185,10 +185,33 @@ Default schedule timezone is `Asia/Kolkata`; `scheduled_at` is stored in UTC.
 
 ---
 
-## 8. Apply the migration
+## 8. Apply the migrations
 
 ```bash
 psql "$DATABASE_URL" -f appointza/appointza/Database/salespilot_social_phase1.sql
+psql "$DATABASE_URL" -f appointza/appointza/Database/migrations/prod_scale_indexes_and_paging.sql
 ```
 
 Then set the Salespilot config keys and restart the API so the publish and token-refresh workers start.
+
+---
+
+## 9. Production scale notes
+
+- Staff login now treats `isStaff` / location-without-org as an organisation workspace user. Backend request context resolves the staff organisation from `staff` / `organisationlocation`.
+- Heavy Select endpoints (`Enquiry`, `Files`, `Appoinment`, `EventBooking`) apply default/max page sizes. `Files/Select` returns metadata only.
+- ASP.NET Core rate limiting is on by default and disabled in the `Testing` environment. Auth/OTP is strict; public booking writes are moderate; dashboard reads are generous.
+- Public `<slug>.appointza.com` lookups use a 60s cache (Redis when available, otherwise memory) and invalidate on organisation updates.
+- Media can go to S3-compatible storage (AWS S3 or Cloudflare R2). If keys are empty, uploads stay on the existing local/DB files path.
+
+### S3 / R2 config
+
+| Key | Purpose |
+|-----|---------|
+| `ApplicationSettings:media_storage:bucket` | Bucket name |
+| `ApplicationSettings:media_storage:access_key` / `secret_key` | Object storage credentials |
+| `ApplicationSettings:media_storage:endpoint` | R2/S3-compatible endpoint |
+| `ApplicationSettings:media_storage:region` | Region or `auto` for R2 |
+| `ApplicationSettings:media_storage:public_base_url` | Public CDN origin |
+| `ApplicationSettings:media_storage:path_prefix` | Key prefix, default `appointza` |
+| `RateLimiting:Enabled` | Set `false` to disable rate limiting |

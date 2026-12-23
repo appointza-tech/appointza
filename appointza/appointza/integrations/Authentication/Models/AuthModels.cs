@@ -103,6 +103,7 @@ namespace appointza.Authentication.Models
         public long organisationlocationid { get; set; }
         public string organisationlocationname { get; set; }
         public bool issuperadmin { get; set; }
+        public bool isstaff { get; set; }
     }
 
     public class GoogleLoginRequest
