@@ -169,7 +169,7 @@ const EventBookingPage: React.FC = () => {
           // If no records OR is_active = false, make it free booking
           if (paymentRequired && eventData.organisation_id > 0) {
             try {
-              const credentialsResponse = await fetch(`${environment.baseurl}/api/PaymentGatewayCredentials/Select`, {
+              const credentialsResponse = await fetch(`${environment.baseurl}/api/PaymentGatewayCredentials/PublicStatus`, {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
@@ -178,25 +178,17 @@ const EventBookingPage: React.FC = () => {
                   item: {
                     organization_id: eventData.organisation_id,
                     gateway_name: 'razorpay',
-                    is_active: true  // Only get active credentials
                   }
                 })
               });
               
               if (credentialsResponse.ok) {
                 const credentialsResult = await credentialsResponse.json();
-                const credentials = credentialsResult.item || [];
-                
-                // Check if we have at least one active Razorpay credential
-                // If no records found OR all are inactive, credentials.length will be 0
-                const hasActiveCredentials = credentials.length > 0 && 
-                  credentials.some((cred: any) => cred.is_active === true && cred.gateway_name === 'razorpay');
+                const hasActiveCredentials = credentialsResult?.item?.is_active === true;
                 
                 setHasPaymentCredentials(hasActiveCredentials);
                 console.log('💳 Payment credentials check:', {
-                  found: credentials.length,
                   hasActive: hasActiveCredentials,
-                  credentials: credentials
                 });
                 
                 // If no active credentials, treat as free booking

@@ -1,11 +1,14 @@
+using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace appointza.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authenticate]
     public class FilesController : ControllerBase
     {
         ILogger<FilesController> logger;
@@ -25,12 +28,13 @@ namespace appointza.Controllers
 
             return Ok(result);
         }
+        [Authenticate]
         [HttpPost("Select")]
         public async Task<ActionResult<ActionRes<List<Files>>>> Select(ActionReq<FilesSelectReq> req)
         {
             ActionRes<List<Files>> result = new ActionRes<List<Files>>();
 
-            result.item = await filesService.Select(req.item);
+            result.item = await filesService.Select(req?.item);
 
             return Ok(result);
         }
@@ -81,6 +85,7 @@ namespace appointza.Controllers
             response.item = await filesService.Upload(files);
             return Ok(response);
         }
+        [AllowAnonymous]
         [HttpGet("Get")]
         public async Task<IActionResult> Get(int id)
         {

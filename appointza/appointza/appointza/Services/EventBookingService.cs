@@ -15,8 +15,9 @@ namespace appointza.Services
         ILogger<EventBookingService> logger;
         IServiceProvider serviceProvider;
         CreditWalletService creditWalletService;
+        TenantAccessService tenantAccess;
         
-        public EventBookingService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ILogger<EventBookingService> logger, IServiceProvider serviceProvider, CreditWalletService creditWalletService)
+        public EventBookingService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ILogger<EventBookingService> logger, IServiceProvider serviceProvider, CreditWalletService creditWalletService, TenantAccessService tenantAccess)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -24,6 +25,7 @@ namespace appointza.Services
             this.logger = logger;
             this.serviceProvider = serviceProvider;
             this.creditWalletService = creditWalletService;
+            this.tenantAccess = tenantAccess;
         }
         
         public async Task<List<EventBooking>> Select(EventBookingSelectReq req)
@@ -32,6 +34,9 @@ namespace appointza.Services
             {
                 req = new EventBookingSelectReq();
             }
+
+            var scope = await tenantAccess.GetAsync();
+            scope.ApplyEventBookingRead(req);
             
             List<EventBooking> result = null;
             using (IDb db = await dbprovider.GetDb())
@@ -175,9 +180,17 @@ namespace appointza.Services
         
         public async Task<EventBooking> Insert(EventBooking eventBooking)
         {
+            var scope = await tenantAccess.GetAsync();
+            scope.RequireUser();
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
+                long organisationIdForAccess = await GetEventOrganisationIdTransaction(db, eventBooking.event_id);
+                if (!scope.Operates(organisationIdForAccess))
+                {
+                    eventBooking.user_id = scope.UserId;
+                }
+
                 await this.InsertTransaction(db, eventBooking);
 
                 long organisationId = await GetEventOrganisationIdTransaction(db, eventBooking.event_id);
@@ -515,7 +528,7 @@ namespace appointza.Services
                 // Get booking details before soft deleting to restore remainingslot
                 // Check if booking is active and get details
                 string getBookingQuery = @"
-                    SELECT event_id, number_of_people, isactive
+                    SELECT event_id, user_id, number_of_people, isactive
                     FROM event_bookings
                     WHERE id = @id
                 ";
@@ -523,6 +536,7 @@ namespace appointza.Services
                 db.AddParameter(getBookingCommand, "id", DbTypes.Types.Long).Value = req.id;
                 
                 long eventId = 0;
+                long bookingUserId = 0;
                 int numberOfPeople = 0;
                 bool wasActive = false;
                 using (DbDataReader reader = await db.Execute(getBookingCommand))
@@ -530,10 +544,15 @@ namespace appointza.Services
                     if (await reader.ReadAsync())
                     {
                         eventId = reader["event_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["event_id"]);
+                        bookingUserId = reader["user_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["user_id"]);
                         numberOfPeople = reader["number_of_people"] == DBNull.Value ? 0 : Convert.ToInt32(reader["number_of_people"]);
                         wasActive = reader["isactive"] == DBNull.Value ? false : Convert.ToBoolean(reader["isactive"]);
                     }
                 }
+
+                var deleteScope = await tenantAccess.GetAsync();
+                var deleteOrgId = await GetEventOrganisationIdTransaction(db, eventId);
+                deleteScope.RequireAppointmentAccess(bookingUserId, deleteOrgId);
                 
                 if (eventId > 0 && numberOfPeople > 0)
                 {
@@ -621,6 +640,14 @@ namespace appointza.Services
                 
                 // Get old booking details to detect status changes (before update)
                 oldBooking = await GetBookingById(db, eventBooking.id);
+                var updateScope = await tenantAccess.GetAsync();
+                var updateOrgId = await GetEventOrganisationIdTransaction(db, oldBooking?.event_id ?? eventBooking.event_id);
+                updateScope.RequireAppointmentAccess(oldBooking?.user_id ?? 0, updateOrgId);
+                if (!updateScope.Operates(updateOrgId) && oldBooking != null)
+                {
+                    eventBooking.user_id = updateScope.UserId;
+                    eventBooking.event_id = oldBooking.event_id;
+                }
                 
                 await this.UpdateTransaction(db, eventBooking);
             }

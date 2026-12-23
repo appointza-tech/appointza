@@ -74,6 +74,7 @@ namespace appointza
             services.AddScoped<ReferenceValueService>();
             services.AddScoped<OrganisationServicesService>();
             services.AddScoped<OrganisationServiceTimingService>();
+            services.AddScoped<TenantAccessService>();
             services.AddScoped<AppoinmentService>();
             services.AddScoped<StaffService>();
             services.AddScoped<TimelineService>();

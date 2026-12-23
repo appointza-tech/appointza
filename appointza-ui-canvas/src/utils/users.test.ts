@@ -63,18 +63,19 @@ describe("User utilities", () => {
   });
 
   describe("PrivilegeUtil", () => {
-    it("checks view/manage permissions and maps organisation routes", () => {
-      const perms = {
-        dashboard: { view: true, manage: false },
-        approveappoinment: { view: true, manage: true },
-        manageservices: { view: false, manage: false },
-        createstaff: { view: false, manage: true },
-        managelocations: { view: true, manage: false },
-      } as unknown as UsersPermissionData;
+    it("checks editandview flags and maps organisation routes", () => {
+      const perms = Object.assign(new UsersPermissionData(), {
+        editandviewDashboard: true,
+        editandviewAppointments: true,
+        editandviewCreateService: false,
+        editandviewBusinessHours: false,
+        editandviewStaffManagement: true,
+        editandviewLocationManagement: true,
+      });
 
       expect(PrivilegeUtil.hasDashboardAccess(perms)).toBe(true);
       expect(PrivilegeUtil.canAccessRoute(perms, "/organization/dashboard", false)).toBe(true);
-      expect(PrivilegeUtil.canAccessRoute(perms, "/organization/dashboard", true)).toBe(false);
+      expect(PrivilegeUtil.canAccessRoute(perms, "/organization/dashboard", true)).toBe(true);
 
       expect(PrivilegeUtil.hasAppointmentAccess(perms, true)).toBe(true);
       expect(PrivilegeUtil.hasServiceAccess(perms)).toBe(false);
@@ -82,7 +83,7 @@ describe("User utilities", () => {
 
       expect(PrivilegeUtil.hasStaffManagementAccess(perms, true)).toBe(true);
       expect(PrivilegeUtil.hasLocationAccess(perms, false)).toBe(true);
-      expect(PrivilegeUtil.hasLocationAccess(perms, true)).toBe(false);
+      expect(PrivilegeUtil.hasLocationAccess(perms, true)).toBe(true);
 
       expect(PrivilegeUtil.canAccessRoute(perms, "/organization/unmapped-screen")).toBe(true);
       expect(PrivilegeUtil.canAccessRoute(null, "/organization/dashboard")).toBe(false);

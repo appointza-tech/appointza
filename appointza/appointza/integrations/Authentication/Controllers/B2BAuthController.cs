@@ -231,14 +231,7 @@ namespace appointza.integrations.Authentication.Controllers
 
         private bool ValidateClient(string clientId, string clientSecret)
         {
-            // For demo, hardcoded clients. Replace with DB/config in production.
-            return (clientId, clientSecret) switch
-            {
-                ("appointza-client", "appointza-secret") => true,
-                ("latrexa-client", "latrexa-secret") => true,
-                ("campusza-client", "campusza-secret") => true,
-                _ => false
-            };
+            return B2BClientAuthenticator.Validate(_configuration, clientId, clientSecret);
         }
     }
 

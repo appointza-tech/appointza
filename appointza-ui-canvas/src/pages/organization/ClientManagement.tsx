@@ -1273,7 +1273,7 @@ const ClientManagement = () => {
                           const isRoomCustomer = Boolean(client.is_room_customer);
                           const listLastVisit = client.last_visit
                             ? new Date(`${client.last_visit}T12:00:00`)
-                            : new Date();
+                            : null;
                           const listAppointments = client.total_appointments ?? 0;
                           setCrmTab(isRoomCustomer && listAppointments === 0 ? "rooms" : "today");
                           setSelectedClient({
@@ -1296,7 +1296,10 @@ const ClientManagement = () => {
                                 prev ?
                                   {
                                     ...prev,
-                                    lastVisit: stats.lastVisit,
+                                    lastVisit:
+                                      prev.isRoomCustomer && stats.totalAppointments === 0
+                                        ? prev.lastVisit
+                                        : stats.lastVisit,
                                     totalAppointments: stats.totalAppointments,
                                     totalSpent: stats.totalSpent,
                                     isRoomOnly:
@@ -1315,12 +1318,13 @@ const ClientManagement = () => {
                               setClientRoomStays(roomStays);
                               const preferredStay = getLatestNonCancelledRoomStay(roomStays);
                               if (!preferredStay) return;
+                              const checkInDay = preferredStay.booking?.check_in?.trim().slice(0, 10);
                               setSelectedClient((prev: typeof selectedClient) =>
                                 prev ?
                                   {
                                     ...prev,
-                                    latestStayStatus:
-                                      prev.latestStayStatus || roomStatusDisplay(preferredStay),
+                                    lastVisit: checkInDay || prev.lastVisit,
+                                    latestStayStatus: roomStatusDisplay(preferredStay),
                                     totalSpent:
                                       prev.totalSpent ||
                                       roomStays.reduce((sum, r) => sum + (r.payment?.total ?? 0), 0),
