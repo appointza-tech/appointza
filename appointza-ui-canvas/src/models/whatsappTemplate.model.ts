@@ -35,14 +35,14 @@ export interface WhatsAppTemplateDto {
   waba_id?: string;
 }
 
-export interface WhatsAppTemplateButtonReq {
+interface WhatsAppTemplateButtonReq {
   type: "QUICK_REPLY" | "URL" | "PHONE_NUMBER" | string;
   text: string;
   url?: string;
   phone_number?: string;
 }
 
-export interface WhatsAppTemplateVariableMapping {
+interface WhatsAppTemplateVariableMapping {
   index: number;
   placeholder: string;
   mapping_key: string;

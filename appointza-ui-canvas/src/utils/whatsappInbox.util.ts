@@ -33,7 +33,7 @@ export function formatMessageTime(iso?: string | null): string {
   return d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-export function formatFullTimestamp(iso?: string | null): string {
+function formatFullTimestamp(iso?: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";

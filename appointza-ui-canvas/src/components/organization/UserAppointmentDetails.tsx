@@ -10,25 +10,21 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Calendar, CalendarClock, Clock, User, DollarSign, FileText, Plus, Save, Upload, Loader2, X, Check, Eye, Download } from "lucide-react";
+import { Calendar, CalendarClock, Clock, User, DollarSign } from "lucide-react";
 import { format } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { canRescheduleAppointmentStatus } from "@/utils/walkInBooking.util";
-import { Appoinment, BookedAppoinmentRes, TaskItem, FileItem } from "@/models/appoinment.model";
+import { BookedAppoinmentRes, TaskItem, FileItem } from "@/models/appoinment.model";
 import { AppoinmentService } from "@/services/appoinment.service";
 import { FilesService } from "@/services/files.service";
 import { ReferenceValueService } from "@/services/referencevalue.service";
 import { ReferenceTypeService } from "@/services/referencetype.service";
 import { ReferenceValue, ReferenceValueSelectReq } from "@/models/referencevalue.model";
 import { sortReferenceValuesByDisplayOrder } from "@/utils/referencevalue.util";
-import { ReferenceType, ReferenceTypeSelectReq } from "@/models/referencetype.model";
 import { Files, FilesSelectReq } from "@/models/files.model";
 import { useAuth } from "@/contexts/AuthContext";
 import FileViewer from "@/components/common/FileViewer";
@@ -477,7 +473,6 @@ const UserAppointmentDetails = ({ appointment, isOpen, onClose, onAppointmentUpd
       [taskId]: newValue
     }));
   };
-
 
   const handleRemoveTask = async (taskId: number) => {
     if (!currentAppointment.id) return;

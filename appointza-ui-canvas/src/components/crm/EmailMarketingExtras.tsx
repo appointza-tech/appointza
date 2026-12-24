@@ -48,7 +48,7 @@ interface EmailAppConnectCardProps {
   onSaved: () => Promise<void> | void;
 }
 
-export function EmailAppConnectCard({
+function EmailAppConnectCard({
   orgId,
   status,
   expanded,

@@ -7,7 +7,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Link } from "react-router-dom";
 import { RefreshCw, Users, AlertCircle, Search, Phone, User, FileText, Eye, Download, MapPin, Plus, Smartphone, Copy, ExternalLink, Globe, Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { format } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGlobalId } from "@/contexts/GlobalIdContext";
 import { useToast } from "@/hooks/use-toast";

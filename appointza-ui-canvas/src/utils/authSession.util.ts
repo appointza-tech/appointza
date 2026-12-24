@@ -4,8 +4,8 @@
  * so the storage mechanism (localStorage today, HttpOnly cookie later) can change in one place.
  */
 
-export const AUTH_TOKEN_KEY = "auth_token";
-export const USER_CONTEXT_KEY = "user_context";
+const AUTH_TOKEN_KEY = "auth_token";
+const USER_CONTEXT_KEY = "user_context";
 
 export type StoredUserContext = {
   userid?: number;

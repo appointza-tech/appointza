@@ -50,7 +50,6 @@ namespace appointza.Utils
             "/explore/",
             "/public/",
             "/org/",
-            "/campusza",
             "/appointza",
             "/webzys",
         };

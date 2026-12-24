@@ -3,7 +3,7 @@ export class ActionRes<T> {
   error?: string;
 }
 
-export enum ErrorCodes {
+enum ErrorCodes {
   BadRequest,
   DeleteRequestFailed,
   FileNotFound,

@@ -31,7 +31,7 @@ export const LocationProvider: React.FC<LocationProviderProps> = ({ children }) 
   );
 };
 
-export const useLocationContext = (): LocationContextType => {
+const useLocationContext = (): LocationContextType => {
   const context = useContext(LocationContext);
   if (context === undefined) {
     throw new Error('useLocationContext must be used within a LocationProvider');
@@ -40,7 +40,7 @@ export const useLocationContext = (): LocationContextType => {
 };
 
 // Helper functions for easy access
-export const getCurrentLocation = (): LocationDetail | null => {
+const getCurrentLocation = (): LocationDetail | null => {
   if (typeof window !== 'undefined') {
     try {
       const stored = localStorage.getItem('current_location_details');
@@ -53,18 +53,18 @@ export const getCurrentLocation = (): LocationDetail | null => {
   return null;
 };
 
-export const isStaffUser = (user: any): boolean => {
+const isStaffUser = (user: any): boolean => {
   return user && 
          (user.organisationlocationid > 0) && 
          (user.organisationid === 0 || !user.organisationid);
 };
 
-export const getLocationDisplayName = (location: LocationDetail | null): string => {
+const getLocationDisplayName = (location: LocationDetail | null): string => {
   if (!location) return 'No Location';
   return `${location.name}${location.city ? `, ${location.city}` : ''}`;
 };
 
-export const getFullAddress = (location: LocationDetail | null): string => {
+const getFullAddress = (location: LocationDetail | null): string => {
   if (!location) return 'No Address';
   
   const parts = [

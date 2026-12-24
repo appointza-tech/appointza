@@ -48,7 +48,7 @@ export function resolveGalleryImageSrcs(data: Record<string, unknown>): string[]
   return [...fromIds, ...external];
 }
 
-export function blockNeedsImageField(data: Record<string, unknown>): boolean {
+function blockNeedsImageField(data: Record<string, unknown>): boolean {
   return "image" in data;
 }
 

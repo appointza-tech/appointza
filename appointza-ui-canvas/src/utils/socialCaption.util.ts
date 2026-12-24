@@ -47,4 +47,4 @@ export function customerBlockedFromSocial(userType: string | null | undefined, o
   return userType !== "organization" && !(organisationId && organisationId > 0);
 }
 
-export { URL_RE };
+;

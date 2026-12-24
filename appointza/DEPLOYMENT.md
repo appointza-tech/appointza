@@ -178,9 +178,6 @@ location /stay/ {
 location /webzys/ {
     try_files $uri $uri/ /webzys/index.html;
 }
-location /campusza/ {
-    try_files $uri $uri/ /campusza/index.html;
-}
 location /appointza/ {
     try_files $uri $uri/ /appointza/index.html;
 }

@@ -182,11 +182,13 @@ public class SecurityHardeningTests
         Assert.True(PublicSpaPaths.IsAllowed("/delete-account"));
         Assert.True(PublicSpaPaths.IsAllowed("/organization/dashboard"));
         Assert.False(PublicSpaPaths.IsAllowed("/this-is-not-real"));
+        Assert.False(PublicSpaPaths.IsAllowed("/campusza/staff"));
 
         Assert.True(MarketingSpaRouting.IsKnownSpaPath("/turf"));
         Assert.True(MarketingSpaRouting.IsKnownSpaPath("/book-appointment/35/37"));
         Assert.True(MarketingSpaRouting.IsKnownSpaPath("/delete-account"));
         Assert.False(MarketingSpaRouting.IsKnownSpaPath("/this-is-not-real"));
+        Assert.False(MarketingSpaRouting.IsKnownSpaPath("/campusza/staff"));
     }
 
     [Fact]

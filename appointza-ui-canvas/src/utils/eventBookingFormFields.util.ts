@@ -91,7 +91,7 @@ function normalizeFields(raw: unknown[]): EventBookingFormField[] {
 }
 
 /** Sort order for booking form (missing treated as very large). */
-export function readEventBookingFieldDisplayOrder(f: EventBookingFormField): number {
+function readEventBookingFieldDisplayOrder(f: EventBookingFormField): number {
   const d = f.DisplayOrder;
   if (typeof d === "number" && Number.isFinite(d) && d >= 1) return d;
   return 1_000_000_000;
@@ -137,7 +137,7 @@ export function serializeEventBookingFormFields(fields: EventBookingFormField[])
   return JSON.stringify({ fields: cleaned });
 }
 
-export function validateEventBookingFormFields(fields: EventBookingFormField[]): { ok: true } | { ok: false; message: string } {
+function validateEventBookingFormFields(fields: EventBookingFormField[]): { ok: true } | { ok: false; message: string } {
   if (!fields.length) {
     return { ok: false, message: "Add at least one form field." };
   }

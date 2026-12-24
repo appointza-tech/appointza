@@ -1,11 +1,11 @@
 
-import React, { useContext, useState, useEffect, useRef, ReactNode, useMemo, useCallback } from 'react';
+import { useContext, useState, useEffect, useRef, ReactNode, useMemo, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { environment } from '@/utils/environment';
 import { getAuthHeaders } from '@/utils/authSession.util';
 import { UsersPermissionData } from '@/models/users.model';
-import { resolvePostLoginPath, USER_POST_LOGIN_PATH } from '@/utils/postAuthNavigation';
+import { USER_POST_LOGIN_PATH } from '@/utils/postAuthNavigation';
 import {
   completeAuthNavigation,
   redirectToLogin,

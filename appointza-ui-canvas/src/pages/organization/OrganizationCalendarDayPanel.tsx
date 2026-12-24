@@ -43,7 +43,7 @@ type OrganizationCalendarDayPanelProps = {
   onSlotClick?: (slot: TimingSlot) => void;
 };
 
-export function OrganizationCalendarDayPanel({
+function OrganizationCalendarDayPanel({
   selectedDate,
   timeSlots,
   isLoadingSlots,

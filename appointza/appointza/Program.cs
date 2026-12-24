@@ -82,14 +82,6 @@ builder.Services.AddCors(options =>
 var healthChecks = builder.Services.AddHealthChecks()
     .AddNpgSql(appSettings.postgresqlconnection, name: "postgresql", tags: new[] { "ready" });
 
-if (!string.IsNullOrWhiteSpace(appSettings.campusza_postgresqlconnection))
-{
-    healthChecks.AddNpgSql(
-        appSettings.campusza_postgresqlconnection,
-        name: "campusza-postgresql",
-        tags: new[] { "optional" });
-}
-
 var redisCs = appSettings.redis?.connection_string;
 if (!string.IsNullOrWhiteSpace(redisCs))
 {
@@ -131,7 +123,6 @@ builder.Services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
 builder.Services.AddSingleton<AppState>();
 builder.Services.AddScoped<RequestState>();
 builder.Services.AddScoped<IDbProvider, PostgreSQLProvider>();
-builder.Services.AddScoped<ICampuszaDbProvider, CampuszaDbProvider>();
 builder.Services.AddCustomServices();
 builder.Services.AddHostedService<appointza.Services.HospitalityNoShowWorker>();
 if (appointza.Middlewares.AppointzaRateLimiting.IsEnabled(builder.Environment, builder.Configuration))
@@ -255,10 +246,10 @@ app.UseStaticFiles(new StaticFileOptions
     OnPrepareResponse = ApplyStaticCacheHeaders,
 });
 
-// Product UIs: /appointza, /campusza, /webzys
+// Product UIs: /appointza, /webzys
 // DefaultFiles so /webzys/ (trailing slash, no file) serves that SPA's index.html
 // instead of falling through to the root Appointza SPA.
-foreach (var spaSegment in new[] { "appointza", "campusza", "webzys" })
+foreach (var spaSegment in new[] { "appointza", "webzys" })
 {
     var spaPhysicalPath = Path.Combine(wwwrootPath, spaSegment);
     if (!Directory.Exists(spaPhysicalPath))
@@ -320,7 +311,7 @@ static Task WriteSafeHealthJson(HttpContext ctx, HealthReport report)
 }
 
 // HEALTH — /health and /health/ready only require "ready" checks (postgresql).
-// Optional checks (redis, campusza, whatsapp) must not fail readiness.
+// Optional checks (redis, whatsapp) must not fail readiness.
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
     Predicate = _ => false,
@@ -365,10 +356,10 @@ if (multiPortRootSpa)
 }
 else
 {
-    // Combined path deploy: /appointza, /campusza, /webzys under one host
+    // Combined path deploy: /appointza, /webzys under one host
     app.MapGet("/", () => Results.Redirect("/appointza/"));
 
-    foreach (var spaSegment in new[] { "appointza", "campusza", "webzys" })
+    foreach (var spaSegment in new[] { "appointza", "webzys" })
     {
         var indexPhysical = Path.Combine(wwwrootPath, spaSegment, "index.html");
         if (!File.Exists(indexPhysical))

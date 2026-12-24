@@ -105,7 +105,7 @@ export function toRelativeAppPath(pathOrUrl: string): string {
 }
 
 /** Rewrite any booking URL/path onto the main app origin (keeps query + hash). */
-export function toMainAppBookingUrl(pathOrUrl: string): string {
+function toMainAppBookingUrl(pathOrUrl: string): string {
   const path = toRelativeAppPath(pathOrUrl);
   return `${getMainAppOrigin()}${path}`;
 }

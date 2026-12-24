@@ -18,7 +18,6 @@ import {
   Camera,
   Save,
   Trash2,
-  ArrowLeft,
   LogOut,
   Loader2,
   MapPin,

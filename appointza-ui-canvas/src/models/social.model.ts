@@ -48,7 +48,7 @@ export interface SocialMediaAssetDto {
   alt_text: string;
 }
 
-export interface SocialPostTargetDto {
+interface SocialPostTargetDto {
   id: string;
   social_account_id: string;
   network: string;

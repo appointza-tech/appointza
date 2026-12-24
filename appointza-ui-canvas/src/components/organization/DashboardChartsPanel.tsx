@@ -23,9 +23,9 @@ const STATUS_PIE_COLORS: Record<string, string> = {
 const CHART_CORAL = "#2563EB";
 const CHART_CORAL_LIGHT = "#3B82F6";
 
-export type DashboardTrendPoint = { name: string; appointments: number };
-export type DashboardStatusPoint = { name: string; value: number };
-export type DashboardRevenuePoint = { name: string; revenue: number };
+type DashboardTrendPoint = { name: string; appointments: number };
+type DashboardStatusPoint = { name: string; value: number };
+type DashboardRevenuePoint = { name: string; revenue: number };
 
 type DashboardChartsPanelProps = {
   trendChartData: DashboardTrendPoint[];

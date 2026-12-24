@@ -25,11 +25,11 @@ export const ENQUIRY_BULK_IMPORT_FIELDS = [
 export type EnquiryBulkImportHeader = (typeof ENQUIRY_BULK_IMPORT_FIELDS)[number]["key"];
 
 /** @deprecated Prefer ENQUIRY_BULK_IMPORT_FIELDS */
-export const ENQUIRY_BULK_IMPORT_HEADERS = ENQUIRY_BULK_IMPORT_FIELDS.map((f) => f.key);
+const ENQUIRY_BULK_IMPORT_HEADERS = ENQUIRY_BULK_IMPORT_FIELDS.map((f) => f.key);
 
 export type EnquiryBulkDuplicateMode = "skip" | "update";
 
-export type EnquiryBulkParseRow = {
+type EnquiryBulkParseRow = {
   row: number;
   item: Enquiry;
   errors: string[];
@@ -95,7 +95,7 @@ const HEADER_ALIASES: Record<string, EnquiryBulkImportHeader> = {
   remarks: "notes",
 };
 
-export function normalizeHeader(value: unknown): string {
+function normalizeHeader(value: unknown): string {
   return String(value ?? "")
     .trim()
     .toLowerCase()
@@ -103,7 +103,7 @@ export function normalizeHeader(value: unknown): string {
     .replace(/[^\w]/g, "");
 }
 
-export function cellText(value: unknown): string {
+function cellText(value: unknown): string {
   if (value == null) return "";
   if (typeof value === "number" && Number.isFinite(value)) {
     return String(value);

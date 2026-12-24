@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Calendar, FileText, Clock, User, Image as ImageIcon, File, Eye, Plus, Loader2, Upload, X, Pencil, Settings2 } from "lucide-react";
+import { Calendar, FileText, Clock, User, File, Eye, Plus, Loader2, Upload, X, Pencil, Settings2 } from "lucide-react";
 import { format } from "date-fns";
 import { BookedAppoinmentRes, SearchAppointmentByMobileReq } from "@/models/appoinment.model";
 import { AppointmentRecord } from "@/models/appointmentrecord.model";

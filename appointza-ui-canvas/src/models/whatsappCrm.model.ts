@@ -1,4 +1,4 @@
-export type WhatsAppConversationStatus = "open" | "pending" | "closed" | string;
+type WhatsAppConversationStatus = "open" | "pending" | "closed" | string;
 
 export interface WhatsAppConversationDto {
   id: number;
@@ -39,7 +39,7 @@ export interface WhatsAppMessageDto {
   updated_at: string;
 }
 
-export interface WhatsAppConversationSelectReq {
+interface WhatsAppConversationSelectReq {
   organisation_id?: number;
   search?: string;
   status?: string;
@@ -49,7 +49,7 @@ export interface WhatsAppConversationSelectReq {
   offset?: number;
 }
 
-export interface WhatsAppMessageSelectReq {
+interface WhatsAppMessageSelectReq {
   organisation_id?: number;
   conversation_id: number;
   limit?: number;
@@ -82,7 +82,7 @@ export interface WhatsAppWebhookSetupDto {
   app_secret_configured: boolean;
 }
 
-export type WhatsAppMessagingContactSource = "lead" | "client" | string;
+type WhatsAppMessagingContactSource = "lead" | "client" | string;
 
 export interface WhatsAppMessagingContactDto {
   source_type: WhatsAppMessagingContactSource;

@@ -31,7 +31,6 @@ import { OrganisationServices, OrganisationServicesSelectReq } from "@/models/or
 import { EventService } from "@/services/event.service";
 import { Event, EventSelectReq } from "@/models/event.model";
 import { OrganisationServiceTimingService } from "@/services/organisationservicetiming.service";
-import { AppoinmentFinal } from "@/models/appoinment.model";
 import { format } from "date-fns";
 
 const OnSpotRegistration = () => {

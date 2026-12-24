@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +46,7 @@ import { FilesService } from "@/services/files.service";
 import { AppoinmentService } from "@/services/appoinment.service";
 import { Organisation, OrganisationSelectReq } from "@/models/organisation.model";
 import { OrganisationLocation, OrganisationLocationSelectReq } from "@/models/organisationlocation.model";
-import { OrganisationServiceTiming, OrganisationServiceTimingSelectReq, Weeks } from "@/models/organisationservicetiming.model";
+import { OrganisationServiceTimingSelectReq, Weeks } from "@/models/organisationservicetiming.model";
 import { OrganisationServices, OrganisationServicesSelectReq } from "@/models/organisationservices.model";
 import {
   AppoinmentFinal,
@@ -54,7 +54,6 @@ import {
   AppoinmentSelectReq,
   UpdateStatusReq,
 } from "@/models/appoinment.model";
-import { DayOfWeekUtil } from "@/utils/dayofweek.util";
 import type { CreatePaymentOrderReq, VerifyPaymentReq } from "@/services/payment.service";
 import { environment } from "@/utils/environment";
 import { getServiceEffectivePriceForDate } from "@/utils/servicePricing.util";

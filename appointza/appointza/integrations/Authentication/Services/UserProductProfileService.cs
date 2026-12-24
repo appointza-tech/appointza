@@ -80,34 +80,6 @@ namespace appointza.Authentication.Services
             await InsertTransaction(db, userid, product, role, externalOrgId, profileId, status);
         }
 
-        public async Task UpdateProfileForStaffTransaction(
-            IDb db,
-            string profileId,
-            string externalOrgId,
-            string role,
-            string status)
-        {
-            string query = @"
-                UPDATE user_product_profile
-                SET role = @role,
-                    status = @status,
-                    modifiedon = @modifiedon
-                WHERE product = @product
-                  AND profileid = @profileid
-                  AND externalorgid = @externalorgid
-                  AND isactive = true;
-            ";
-
-            var cmd = db.GetCommand(query);
-            db.AddParameter(cmd, "product", DbTypes.Types.String).Value = ProductCodes.Campusza;
-            db.AddParameter(cmd, "profileid", DbTypes.Types.String).Value = profileId;
-            db.AddParameter(cmd, "externalorgid", DbTypes.Types.String).Value = externalOrgId;
-            db.AddParameter(cmd, "role", DbTypes.Types.String).Value = role;
-            db.AddParameter(cmd, "status", DbTypes.Types.String).Value = status;
-            db.AddParameter(cmd, "modifiedon", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-            await db.ExecuteNonQuery(cmd);
-        }
-
         private static UserProductProfile MapProfile(DbDataReader reader)
         {
             return new UserProductProfile

@@ -11,7 +11,6 @@ using appointza.AI.Knowledge;
 using appointza.AI.Orchestration;
 using appointza.AI.Providers;
 using appointza.AI.Tools;
-using CampuszaServices = appointza.Services.Campusza;
 using Microsoft.Extensions.Options;
 
 namespace appointza
@@ -20,7 +19,6 @@ namespace appointza
     {
         public static void AddCustomServices(this IServiceCollection services)
         {
-            services.AddSingleton<UserSocketService>();
             services.AddSingleton<RequestResponseFileLogger>();
             services.AddSingleton<IQueryBuilderProvider, QueryBuilderProvider>();
             services.AddTransient<CustomCryptography>();
@@ -67,8 +65,6 @@ namespace appointza
             services.AddScoped<Authentication.Services.UserSessionService>(); // Changed from Transient to Scoped - moved to Authentication
             services.AddScoped<Authentication.Services.UsersService>(); // Changed from Transient to Scoped - moved to Authentication
             services.AddScoped<Authentication.Services.AuthService>(); // Authentication service
-            services.AddScoped<CampuszaAuthService>();
-            services.AddScoped<PlatformUserCredentialService>();
             services.AddScoped<UserProductProfileService>();
             services.AddScoped<ReferenceTypeService>(); // Changed from Transient to Scoped
             services.AddScoped<ReferenceValueService>();
@@ -206,36 +202,6 @@ namespace appointza
             services.AddScoped<IToolDispatcher, ToolDispatcher>();
             services.AddScoped<ConversationContextService>();
             services.AddScoped<AssistantOrchestrator>();
-
-            // Campusza product services
-            services.AddScoped<CampuszaServices.UserLoginService>();
-            services.AddScoped<CampuszaServices.UserService>();
-            services.AddScoped<CampuszaServices.EmailService>();
-            services.AddScoped<CampuszaServices.OrganizationService>();
-            services.AddScoped<CampuszaServices.OrganizationRegistrationService>();
-            services.AddScoped<CampuszaServices.AssessmentService>();
-            services.AddScoped<CampuszaServices.AttendanceService>();
-            services.AddScoped<CampuszaServices.CertificateService>();
-            services.AddScoped<CampuszaServices.ClassConfigurationService>();
-            services.AddScoped<CampuszaServices.ClassService>();
-            services.AddScoped<CampuszaServices.DashboardService>();
-            services.AddScoped<CampuszaServices.DocumentRequirementStudentService>();
-            services.AddScoped<CampuszaServices.FeeService>();
-            services.AddScoped<CampuszaServices.GradeService>();
-            services.AddScoped<CampuszaServices.ReferenceValueService>();
-            services.AddScoped<CampuszaServices.ReportService>();
-            services.AddScoped<CampuszaServices.SettingsService>();
-            services.AddScoped<CampuszaServices.StaffService>();
-            services.AddScoped<CampuszaServices.StaffLeaveService>();
-            services.AddScoped<CampuszaServices.StaffReplacementService>();
-            services.AddScoped<CampuszaServices.StaffScheduleService>();
-            services.AddScoped<CampuszaServices.StudentGradeService>();
-            services.AddScoped<CampuszaServices.StudentPromotionService>();
-            services.AddScoped<CampuszaServices.StudentService>();
-            services.AddScoped<CampuszaServices.StudentTermService>();
-            services.AddScoped<CampuszaServices.SubjectService>();
-            services.AddScoped<CampuszaServices.TermService>();
-
         }
     }
 }

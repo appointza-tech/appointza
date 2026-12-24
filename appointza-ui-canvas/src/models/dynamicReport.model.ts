@@ -1,4 +1,4 @@
-export type ReportOptionItem = {
+type ReportOptionItem = {
   label: string;
   value: string;
 };

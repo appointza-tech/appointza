@@ -9,7 +9,7 @@ import { environment } from "@/utils/environment";
 import { getAuthHeaders } from "@/utils/authSession.util";
 import axios from "axios";
 
-export class OrgReportsService {
+class OrgReportsService {
   http: AxiosHelperUtils;
 
   constructor() {

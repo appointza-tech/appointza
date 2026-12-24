@@ -24,7 +24,7 @@ import {
  */
 export type OnboardingStepId = "customDomain" | "services" | "website" | "timing";
 
-export type OnboardingStep = {
+type OnboardingStep = {
   id: OnboardingStepId;
   stepNumber: number;
   title: string;
@@ -36,7 +36,7 @@ export type OnboardingStep = {
   icon: typeof Package;
 };
 
-export const ONBOARDING_STEPS: OnboardingStep[] = [
+const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: "customDomain",
     stepNumber: 1,
@@ -98,7 +98,7 @@ export type OnboardingFlags = {
   hasTiming: boolean;
 };
 
-export function getOnboardingProgress({
+function getOnboardingProgress({
   hasCustomDomain,
   hasServices,
   hasWebsite,
@@ -135,7 +135,7 @@ type OnboardingProgressProps = OnboardingFlags & {
   className?: string;
 };
 
-export function OnboardingProgressBar({
+function OnboardingProgressBar({
   hasCustomDomain,
   hasServices,
   hasWebsite,
@@ -196,7 +196,7 @@ function lockedHint(id: OnboardingStepId, flags: OnboardingFlags): string | null
   return null;
 }
 
-export function OnboardingStepList({
+function OnboardingStepList({
   hasCustomDomain,
   hasServices,
   hasWebsite,
@@ -360,7 +360,7 @@ type OnboardingBannerProps = OnboardingFlags & {
 };
 
 /** Compact strip shown at top of org pages while setup is in progress. */
-export function OnboardingBanner({
+function OnboardingBanner({
   hasCustomDomain,
   hasServices,
   hasWebsite,

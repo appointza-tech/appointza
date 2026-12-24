@@ -1,17 +1,16 @@
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { Seo } from "@/components/Seo";
-import { 
-  Calendar, 
-  Clock, 
-  Users, 
+import {
+  Calendar,
+  Clock,
+  Users,
   Smartphone,
   Bell,
   BarChart3,
   Shield,
   CreditCard,
   Zap,
-  CheckCircle
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";

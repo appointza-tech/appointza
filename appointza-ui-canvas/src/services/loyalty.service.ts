@@ -14,7 +14,7 @@ import { AxiosHelperUtils } from "../utils/axioshelper.utils";
 import { getApiErrorMessage } from "../utils/apiError.util";
 import { environment } from "../utils/environment";
 
-export class LoyaltyService {
+class LoyaltyService {
   http: AxiosHelperUtils;
 
   constructor() {

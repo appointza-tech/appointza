@@ -1,13 +1,13 @@
 import { buildBookAppointmentPath, buildRoomBookPath } from "@/utils/templateBookingNav.util";
 import { environment, getApiBaseUrl, getUiBaseUrl } from "@/utils/environment";
 
-export type TemplateVariableGroup = {
+type TemplateVariableGroup = {
   title: string;
   items: { token: string; description: string; example?: string }[];
 };
 
 /** Page sections aligned with Live — Business / Hospitality builder blocks. */
-export const TEMPLATE_PAGE_SECTIONS = [
+const TEMPLATE_PAGE_SECTIONS = [
   {
     name: "Business home",
     summary: "Name, tagline, logo, about text, Book button",
@@ -237,7 +237,7 @@ export const TEMPLATE_PAGE_SECTIONS = [
   },
 ] as const;
 
-export const TEMPLATE_VARIABLE_GROUPS: TemplateVariableGroup[] = [
+const TEMPLATE_VARIABLE_GROUPS: TemplateVariableGroup[] = [
   {
     title: "Organisation",
     items: [
@@ -562,7 +562,7 @@ function businessDisplayName(ctx: TemplateBusinessContext): string {
   return ctx.organisationName?.trim() || "Your business";
 }
 
-export function buildVariablesReferenceText(): string {
+function buildVariablesReferenceText(): string {
   const lines: string[] = [
     "TEMPLATE VARIABLES REFERENCE",
     "============================",
@@ -589,7 +589,7 @@ export function buildVariablesReferenceText(): string {
   return lines.join("\n").trim();
 }
 
-export function buildBusinessDataText(ctx: TemplateBusinessContext): string {
+function buildBusinessDataText(ctx: TemplateBusinessContext): string {
   const name = businessDisplayName(ctx);
   const orgId = ctx.organisationId > 0 ? ctx.organisationId : 0;
   const locId = ctx.locationId > 0 ? ctx.locationId : 0;

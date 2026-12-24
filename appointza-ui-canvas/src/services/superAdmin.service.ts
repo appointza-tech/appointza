@@ -18,7 +18,7 @@ import { getAuthHeaders } from "@/utils/authSession.util";
  * Every endpoint is enforced server-side; the UI gating is only for display.
  */
 
-export type SuperAdminOrganisation = {
+type SuperAdminOrganisation = {
   id: number;
   name: string;
   gstnumber: string;
@@ -42,7 +42,7 @@ export type SuperAdminOrganisationList = {
   PageSize: number;
 };
 
-export type SuperAdminLocation = {
+type SuperAdminLocation = {
   id: number;
   name: string;
   addressline1: string;
@@ -59,7 +59,7 @@ export type SuperAdminLocation = {
   createdon: string;
 };
 
-export type SuperAdminUser = {
+type SuperAdminUser = {
   id: number;
   name: string;
   email: string;
@@ -166,7 +166,7 @@ export function superAdminErrorMessage(error: unknown, fallback = "Something wen
   return fallback;
 }
 
-export class SuperAdminService {
+class SuperAdminService {
   private get api(): string {
     return `${environment.baseurl}/api`;
   }

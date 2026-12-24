@@ -1,6 +1,6 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Organisation, OrganisationSelectReq } from '@/models/organisation.model';
+import { Organisation } from '@/models/organisation.model';
 import { useToast } from '@/hooks/use-toast';
 
 export const useOrganizations = () => {

@@ -52,7 +52,6 @@ public static class MarketingSpaRouting
         "/explore/",
         "/public/",
         "/org/",
-        "/campusza/",
         "/explore-",
         "/public-",
         "/appointments",

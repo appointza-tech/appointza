@@ -123,7 +123,7 @@ export function setBusinessOnboardingStep(step: BusinessOnboardingStep): void {
   }
 }
 
-export function getBusinessOnboardingStep(): BusinessOnboardingStep {
+function getBusinessOnboardingStep(): BusinessOnboardingStep {
   try {
     return (sessionStorage.getItem(STEP_KEY) as BusinessOnboardingStep) || "profile";
   } catch {

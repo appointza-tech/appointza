@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
 using appointza.Models;
-using appointza.Models.Campusza;
 using appointza.Services;
 
 namespace appointza.Utils
@@ -106,21 +105,6 @@ namespace appointza.Utils
         public String GetBaseUrl()
         {
             return _accessor.HttpContext != null ? PublicRequestOrigin.From(_accessor.HttpContext.Request) : "";
-        }
-
-        /// <summary>Campusza org UUID from JWT (campusza_usercontext), when present.</summary>
-        public string? CampuszaOrganizationId
-        {
-            get
-            {
-                if (_accessor.HttpContext?.Items["campusza_usercontext"] is UserLoginRes ctx
-                    && !string.IsNullOrWhiteSpace(ctx.organizationId))
-                {
-                    return ctx.organizationId.Trim();
-                }
-
-                return null;
-            }
         }
 
         private string? _useragent = null;
