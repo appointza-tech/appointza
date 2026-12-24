@@ -876,14 +876,7 @@ namespace appointza.Services
 
         private long ResolveOrganisationId()
         {
-            try
-            {
-                return _orgScope.ResolveAsync(0, requireClientsPermission: true).GetAwaiter().GetResult();
-            }
-            catch
-            {
-                return 0;
-            }
+            return _orgScope.ResolveAsync(0, requireClientsPermission: true).GetAwaiter().GetResult();
         }
     }
 }

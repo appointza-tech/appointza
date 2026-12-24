@@ -27,6 +27,9 @@ export class PrivilegeUtil {
       '/organization/clients': 'editandviewClients',
       '/organization/crm': 'editandviewClients',
       '/organization/social': 'editandviewSocial',
+      '/organization/templates': 'editandviewTemplates',
+      '/organization/template-builder': 'editandviewTemplates',
+      '/organization/payment-settings': 'editandviewPaymentSettings',
     };
 
     if (routeMap[route]) {

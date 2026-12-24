@@ -8,6 +8,23 @@ namespace appointza.Tests;
 public class SecurityHardeningTests
 {
     [Fact]
+    public void Base_schema_indexes_appoinment_by_organisationid()
+    {
+        var path = FindRepoFile("Database/create_all_tables.sql");
+        var sql = File.ReadAllText(path);
+        Assert.Contains("idx_appoinment_organisationid ON appoinment(organisationid)", sql);
+        Assert.DoesNotContain("appoinment(organizationid)", sql);
+    }
+
+    [Fact]
+    public void Customer_cannot_operate_an_organisation_whatsapp_setup()
+    {
+        var customer = new CallerScope(userId: 9, organisationId: 0);
+        Assert.False(customer.IsOrgOperator);
+        Assert.Throws<UnauthorizedAccessException>(() => customer.RequireOrgOperator());
+    }
+
+    [Fact]
     public void Customer_appointment_read_is_forced_to_self()
     {
         var scope = new CallerScope(userId: 9, organisationId: 0);
@@ -287,4 +304,18 @@ public class SecurityHardeningTests
         EventBookingEventId = facts.EventBookingEventId,
         IsEventBooking = facts.IsEventBooking,
     };
+
+    static string FindRepoFile(string relative)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, relative);
+            if (File.Exists(candidate)) return candidate;
+            var nested = Path.Combine(dir.FullName, "appointza", "appointza", relative);
+            if (File.Exists(nested)) return nested;
+            dir = dir.Parent;
+        }
+        throw new FileNotFoundException(relative);
+    }
 }

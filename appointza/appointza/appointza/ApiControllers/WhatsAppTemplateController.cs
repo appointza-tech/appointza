@@ -44,6 +44,10 @@ namespace appointza.ApiControllers
                 });
                 return Ok(new ActionRes<List<WhatsAppTemplateDto>> { item = item });
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiErrorResponse.FromCaught(ex, "Access denied.", HttpContext));
+            }
             catch (Exception ex)
             {
                 return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
@@ -62,6 +66,10 @@ namespace appointza.ApiControllers
                 }
                 return Ok(new ActionRes<WhatsAppTemplateDto> { item = item });
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiErrorResponse.FromCaught(ex, "Access denied.", HttpContext));
+            }
             catch (Exception ex)
             {
                 return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
@@ -76,6 +84,10 @@ namespace appointza.ApiControllers
             {
                 var item = await _service.Sync(whatsapp_connection_id);
                 return Ok(new ActionRes<WhatsAppTemplateSyncResult> { item = item });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiErrorResponse.FromCaught(ex, "Access denied.", HttpContext));
             }
             catch (Exception ex)
             {
@@ -92,6 +104,10 @@ namespace appointza.ApiControllers
                 var item = await _service.Create(body ?? new WhatsAppTemplateCreateReq());
                 return Ok(new ActionRes<WhatsAppTemplateDto> { item = item });
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiErrorResponse.FromCaught(ex, "Access denied.", HttpContext));
+            }
             catch (Exception ex)
             {
                 return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
@@ -106,6 +122,10 @@ namespace appointza.ApiControllers
                 var item = await _service.Submit(id);
                 return Ok(new ActionRes<WhatsAppTemplateDto> { item = item });
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiErrorResponse.FromCaught(ex, "Access denied.", HttpContext));
+            }
             catch (Exception ex)
             {
                 return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
@@ -119,6 +139,10 @@ namespace appointza.ApiControllers
             {
                 var item = await _service.RefreshStatus(id);
                 return Ok(new ActionRes<WhatsAppTemplateDto> { item = item });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiErrorResponse.FromCaught(ex, "Access denied.", HttpContext));
             }
             catch (Exception ex)
             {

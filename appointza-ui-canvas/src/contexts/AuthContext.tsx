@@ -4,7 +4,6 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { environment } from '@/utils/environment';
 import { getAuthHeaders } from '@/utils/authSession.util';
-import { AuthService } from '@/services/AuthService';
 import { UsersPermissionData } from '@/models/users.model';
 import { resolvePostLoginPath, USER_POST_LOGIN_PATH } from '@/utils/postAuthNavigation';
 import {
@@ -308,7 +307,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch {
       // ignore
     }
-    AuthService.logout();
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('user_context');
+    localStorage.removeItem('user_type');
+    localStorage.removeItem('user_data');
+    localStorage.removeItem('can_switch_mode');
     setIsAuthenticated(false);
     setUserTypeState(null);
     setUser(null);

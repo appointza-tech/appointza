@@ -21,7 +21,7 @@ export default function OrganizationScreenSearch({
   focusToken = 0,
 }: OrganizationScreenSearchProps) {
   const navigate = useNavigate();
-  const { isSuperAdmin } = useAuth();
+  const { isSuperAdmin, user } = useAuth();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -30,8 +30,13 @@ export default function OrganizationScreenSearch({
   const [activeIndex, setActiveIndex] = useState(0);
 
   const searchableItems = useMemo(
-    () => visibleOrganizationScreenSearchItems({ isSuperAdmin }),
-    [isSuperAdmin],
+    () =>
+      visibleOrganizationScreenSearchItems({
+        isSuperAdmin,
+        isStaff: user?.isStaff === true,
+        permissions: user?.userpermission,
+      }),
+    [isSuperAdmin, user?.isStaff, user?.userpermission],
   );
   const results = useMemo(
     () => filterOrganizationScreens(query, searchableItems),

@@ -135,6 +135,13 @@ namespace appointza.Services
 
         public WhatsAppWebhookSetupDto GetWebhookSetup()
         {
+            // Verify token is a platform Meta secret. Only organisation operators with CRM access may read it.
+            var orgId = ResolveOrganisationId(0);
+            if (orgId <= 0)
+            {
+                throw new UnauthorizedAccessException("Organisation is required.");
+            }
+
             var token = GetWebhookVerifyToken();
             var secret = GetMetaAppSecret();
             if (string.IsNullOrEmpty(token))
@@ -156,11 +163,17 @@ namespace appointza.Services
             var appSecret = GetMetaAppSecret();
             if (string.IsNullOrEmpty(appSecret))
             {
-                // Dev convenience: accept inbound when app secret is not configured yet.
-                // Set ApplicationSettings:whatsapp:app_secret in production.
-                _logger.LogWarning(
-                    "whatsapp.app_secret is not configured — accepting webhook without signature check (dev only).");
-                return true;
+                var envName = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
+                if (WhatsAppWebhookSecurity.AllowUnsignedWhenSecretMissing(envName))
+                {
+                    _logger.LogWarning(
+                        "whatsapp.app_secret is not configured — accepting webhook without signature check (dev only).");
+                    return true;
+                }
+
+                _logger.LogError(
+                    "whatsapp.app_secret is not configured — rejecting unsigned webhook outside Development.");
+                return false;
             }
 
             return WhatsAppWebhookSecurity.ValidateSignature(appSecret, rawBody, signatureHeader);
