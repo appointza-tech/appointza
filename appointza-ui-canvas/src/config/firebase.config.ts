@@ -82,28 +82,12 @@ export const initializeFirebase = (): FirebaseApp | null => {
   }
 };
 
-// Get Firebase app instance
-const getFirebaseApp = (): FirebaseApp | null => {
-  if (!app) {
-    return initializeFirebase();
-  }
-  return app;
-};
-
 // Get messaging instance (web only)
 export const getFirebaseMessaging = (): Messaging | null => {
   if (Capacitor.isNativePlatform()) {
     return null; // Native platforms use Capacitor Push Notifications
   }
   return messaging;
-};
-
-// Get analytics instance (web only)
-const getFirebaseAnalytics = (): Analytics | null => {
-  if (Capacitor.isNativePlatform()) {
-    return null; // Native platforms use native analytics
-  }
-  return analytics;
 };
 
 // Get VAPID key

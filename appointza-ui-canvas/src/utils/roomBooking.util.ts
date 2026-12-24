@@ -1,15 +1,6 @@
 import type { OrganisationRoom, RoomStayRecord } from "@/models/hospitality.model";
 import { formatRoomStayStatus } from "@/utils/appointzaFormatters";
 
-const INACTIVE_BOOKING_STATUSES = new Set(["available", "maintenance", "blocked"]);
-
-function roomHasActiveBooking(room: OrganisationRoom): boolean {
-  if (room.has_active_booking) return true;
-  const hasGuest = Boolean(room.guest?.name?.trim() || room.guest?.phone?.trim());
-  const status = (room.status || "").toLowerCase();
-  return hasGuest || !INACTIVE_BOOKING_STATUSES.has(status);
-}
-
 function collectStays(room: OrganisationRoom | null | undefined): RoomStayRecord[] {
   if (!room) return [];
   const stored = room.booking?.stays;
@@ -315,23 +306,4 @@ export function formatRoomPricingRateSummary(
   if (weekday > 0) return `${fmt(weekday)}/night`;
   if (weekend > 0) return `${fmt(weekend)}/night (Fri–Sun)`;
   return "";
-}
-
-function roomMatchesSearch(room: OrganisationRoom, searchTerm: string): boolean {
-  const q = searchTerm.trim().toLowerCase();
-  if (!q) return true;
-  const haystack = [
-    roomGuestName(room),
-    roomGuestPhone(room),
-    room.guest?.email,
-    room.room_number,
-    room.room_name,
-    room.booking?.booking_id,
-    room.status,
-    roomStatusDisplay(room),
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  return haystack.includes(q);
 }

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { ClientsSelectReq, ClientInfoRes } from '@/models/appoinment.model';
 import { AppoinmentService } from '@/services/appoinment.service';
 
@@ -75,9 +75,4 @@ export function useOrganisationClients(params: {
     enabled: enabled && organisationId > 0,
     staleTime: 30_000,
   });
-}
-
-function useInvalidateOrganisationClients() {
-  const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: ['organisation-clients'] });
 }

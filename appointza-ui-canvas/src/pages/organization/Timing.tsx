@@ -606,9 +606,7 @@ const TimingScreen = ({ embedded = false }: { embedded?: boolean }) => {
       setIsLeaveBusy(true);
       const req = new LeaveDatesDeleteReq();
       req.id = leave.leaveid;  // Use leaveid from API response
-      req.version = 1;  // Default version since API doesn't return it
-      
-      const result = await leaveDatesService.delete(req);
+      req.version = 1;
       
       toast({
         title: "Success",

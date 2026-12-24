@@ -74,7 +74,6 @@ const FileViewer: React.FC<FileViewerProps> = ({ file, isOpen, onClose }) => {
       let authHeaders: Record<string, string> = {};
       
       if (userContext) {
-        const user = JSON.parse(userContext);
         const token = user.accesstoken;
         if (token) {
           authHeaders['Authorization'] = `Bearer ${token}`;
@@ -122,18 +121,6 @@ const FileViewer: React.FC<FileViewerProps> = ({ file, isOpen, onClose }) => {
       }
     };
   }, [fileUrl]);
-
-  // Check if file can be previewed inline
-  const canPreviewInline = (fileType: string) => {
-    const type = fileType.toLowerCase();
-    return (
-      type.startsWith('image/') ||
-      type.includes('pdf') ||
-      type.startsWith('text/') ||
-      type.includes('json') ||
-      type.includes('xml')
-    );
-  };
 
   // Render file preview based on type
   const renderFilePreview = () => {

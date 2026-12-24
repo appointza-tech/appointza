@@ -69,8 +69,3 @@ export function injectBlockBackground(html: string, data: Record<string, unknown
     return `<${tag}${next}>${overlay}`;
   });
 }
-
-function collectBackgroundImageIds(data: Record<string, unknown>): number[] {
-  const id = Number(data.backgroundImageId);
-  return Number.isFinite(id) && id > 0 ? [id] : [];
-}

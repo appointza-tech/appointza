@@ -78,14 +78,6 @@ const UserDashboard = () => {
   const [totalSpent, setTotalSpent] = useState(0);
   const [upcomingAppointments, setUpcomingAppointments] = useState<BookedAppoinmentRes[]>([]);
 
-  // Status colors (keyed by normalized bucket)
-  const statusColors: Record<string, string> = {
-    CONFIRMED: "bg-gray-100 text-gray-800",
-    PENDING: "bg-gray-100 text-gray-800",
-    CANCELLED: "bg-gray-100 text-gray-800",
-    COMPLETED: "bg-gray-100 text-gray-800",
-  };
-
   // Load appointments
   const loadAppointments = useCallback(async () => {
     if (!isAuthenticated || !user?.id) {

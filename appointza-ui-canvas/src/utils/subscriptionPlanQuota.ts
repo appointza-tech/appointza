@@ -19,18 +19,3 @@ export const resolveFreeBookings = (plan: SubscriptionPlan): number => {
   const fallback = PLAN_FREE_QUOTA_FALLBACK[normalizePlanCode(plan.plan_code)];
   return fallback ?? 0;
 };
-
-const resolveFreeBookingsByCode = (
-  planCode: string | null | undefined,
-  current: number,
-): number => {
-  if (current > 0) return current;
-  const fallback = PLAN_FREE_QUOTA_FALLBACK[normalizePlanCode(planCode)];
-  return fallback ?? 0;
-};
-
-const formatFreeBookingsLabel = (plan: SubscriptionPlan): string => {
-  const value = resolveFreeBookings(plan);
-  if (value <= 0) return "Unlimited";
-  return `${value.toLocaleString("en-IN")} included / month`;
-};

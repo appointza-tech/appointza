@@ -39,14 +39,6 @@ export interface AssistantStatusResponse {
   provider: string;
 }
 
-interface AssistantScreenDto {
-  screenId: string;
-  name: string;
-  description: string;
-  route: string;
-  keywords: string[];
-}
-
 export interface ChatBubble {
   id: string;
   role: "user" | "assistant";

@@ -26,13 +26,6 @@ export function toDateInputValue(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-/** Parse `YYYY-MM-DD` from a date input as local midnight (not UTC). */
-function parseDateInputValue(ymd: string): Date {
-  const [y, m, day] = ymd.split("-").map((p) => parseInt(p, 10));
-  if (!y || !m || !day) return new Date(NaN);
-  return new Date(y, m - 1, day, 0, 0, 0, 0);
-}
-
 /** Format any event date value as YYYY-MM-DD (for inputs, API, and storage). */
 export function toDateOnlyString(raw: Date | string | null | undefined): string | null {
   if (raw == null || raw === "") return null;

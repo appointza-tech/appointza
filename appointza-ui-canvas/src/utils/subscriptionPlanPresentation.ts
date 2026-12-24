@@ -90,10 +90,6 @@ const FALLBACK_PLANS: SubscriptionPlan[] = [
 const getFallbackPlans = (): SubscriptionPlan[] =>
   FALLBACK_PLANS.map((plan) => ({ ...plan }));
 
-/** Paid tiers shown on billing / pricing (excludes Free signup tier). */
-const getPaidFallbackPlans = (): SubscriptionPlan[] =>
-  getFallbackPlans().filter((p) => p.plan_code !== "free");
-
 export const ensurePlansForDisplay = (
   plans: SubscriptionPlan[] | undefined | null,
 ): { plans: SubscriptionPlan[]; usedFallback: boolean } => {

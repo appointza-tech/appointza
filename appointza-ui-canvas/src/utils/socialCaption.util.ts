@@ -1,4 +1,4 @@
-const URL_RE = /https?:\/\/[^\s]+/gi;
+
 
 export function countGraphemes(text: string): number {
   if (!text) return 0;

@@ -49,11 +49,6 @@ export class UsersPermissionData {
   editandviewSocial: boolean = false;
 }
 
-class UsersPermissionGroupData {
-  view: boolean = false;
-  manage: boolean = false;
-}
-
 export class StaffSelectReq {
   id: number = 0;
   userid: number = 0;

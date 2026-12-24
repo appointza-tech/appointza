@@ -2,14 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import {
   isPublicSiteCacheStale,
   readPublicSiteCache,
-  readPublicSiteGuidMap,
   readFreshPublicSiteCache,
-  shouldForcePublicSiteRefresh,
   writePublicSiteCache,
-  writePublicSiteGuidMap,
 } from "@/utils/publicSiteCache.util";
 import { nextHtmlIfChanged, preparePublicSiteIframeHtml } from "@/utils/publicTemplateHtml.util";
-import { getPublicHtmlByGuid, getPublicHtmlByLocationId } from "@/services/publicHtml.service";
+import { getPublicHtmlByLocationId } from "@/services/publicHtml.service";
 
 type UsePublicSiteTemplateResult = {
   renderedHtml: string;
@@ -161,32 +158,4 @@ export function usePublicSiteTemplate(locationId: number): UsePublicSiteTemplate
   }, [locationId]);
 
   return { renderedHtml: iframeHtml, loading, fromCache };
-}
-
-/** Prefer GetPublicHtml GUID path; this remains for legacy location-id callers. */
-async function resolveLocationIdByOrgLocTempId(orgLocTempId: string): Promise<number> {
-  const token = orgLocTempId.trim();
-  const forceRefresh = shouldForcePublicSiteRefresh();
-
-  if (!forceRefresh) {
-    const mapped = readPublicSiteGuidMap(token);
-    if (mapped?.locationId) {
-      return mapped.locationId;
-    }
-  }
-
-  const htmlResult = await getPublicHtmlByGuid(token);
-  const locationId = htmlResult?.organisationlocationid ?? 0;
-
-  if (locationId > 0) {
-    writePublicSiteGuidMap(token, locationId);
-    if (htmlResult?.html) {
-      writePublicSiteCache(locationId, {
-        versionKey: htmlResult.versionKey || `loc:${locationId}`,
-        renderedHtml: htmlResult.html,
-      });
-    }
-  }
-
-  return locationId;
 }

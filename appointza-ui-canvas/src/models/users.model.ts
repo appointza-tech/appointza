@@ -87,11 +87,6 @@ export class UsersRegisterReq {
   is_business_registration: boolean = false;
 }
 
-class UsersRegisterRes {
-  mobile: string = '';
-  name: string = '';
-}
-
 export class UsersLoginReq {
   mobile: string = '';
   otp: string = '';
@@ -128,11 +123,6 @@ export class UsersPermissionData {
   editandviewPaymentSettings: boolean = false;
   editandviewBusinessvalues: boolean = false;
   editandviewSocial: boolean = false;
-}
-
-class UsersPermissionGroupData {
-  view: boolean = false;
-  manage: boolean = false;
 }
 
 export class UsersGetOtpReq {
