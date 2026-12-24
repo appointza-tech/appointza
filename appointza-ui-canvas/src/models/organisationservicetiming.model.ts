@@ -52,28 +52,6 @@ export class OrganisationServiceTimingHasAnyReq {
   organisationid: number = 0;
 }
 
-class OrganisationServiceTimingFinal {
-  id: number = 0;
-  localid: number = 0;
-  start_time: string = '';
-  end_time: string = '';
-  day_of_week: number = 0;
-  organisationid: number = 0;
-  organisationlocationid: number = 0;
-  counter: number = 0;
-  openbefore: number = 0;
-  version: number = 0;
-  createdby: number = 0;
-  createdon: Date = new Date();
-  modifiedby: number = 0;
-  modifiedon: Date = new Date();
-  attributes: any = {};
-  isactive: boolean = true;
-  issuspended: boolean = false;
-  isfactory: boolean = false;
-  notes: string = '';
-}
-
 export class Leavereq {
   id: number = 0;
   organisationid: number = 0;

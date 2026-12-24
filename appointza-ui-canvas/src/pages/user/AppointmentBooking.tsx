@@ -976,56 +976,6 @@ const AppointmentBooking = () => {
     }
   };
 
-  // Handle direct booking (without payment) - All bookings are free
-  const handleDirectBooking = async () => {
-    try {
-      // TODO: Future implementation - Payment integration
-      // setIsProcessingPayment(true);
-      
-      const appointment = new AppoinmentFinal();
-      appointment.appoinmentdate = sendToApi(selectedDate);
-      appointment.userid = user?.id || 0;
-      appointment.organisationlocationid = parseInt(organisationLocationId || '0');
-      appointment.organizationid = parseInt(organisationId || '0');
-      appointment.totime = selectedTimeSlot.totime;
-      appointment.fromtime = selectedTimeSlot.fromtime;
-      appointment.attributes.servicelist = selectedServices;
-
-      const response = await organisationServiceTimingService.Bookappoinment(appointment);
-
-      if (isBookingSuccessResponse(response)) {
-        setSelectedServices([]);
-        setSelectedTimeSlot(new AppoinmentFinal());
-        const ref = parseBookingReference(response);
-
-        toast({
-          title: "Appointment Booked Successfully!",
-          description: ref
-            ? `Reference ${ref}. Your appointment is confirmed.`
-            : "Your appointment has been booked successfully!",
-        });
-
-        navigate('/user/dashboard');
-      } else {
-        toast({
-          title: "Booking Error",
-          description: response || 'Unknown error occurred',
-          variant: "destructive"
-        });
-      }
-    } catch (error) {
-      console.error('Error booking appointment:', error);
-      toast({
-        title: "Error",
-        description: "There was an error booking your appointment. Please try again.",
-        variant: "destructive"
-      });
-    } finally {
-      // TODO: Future implementation - Payment integration
-      // setIsProcessingPayment(false);
-    }
-  };
-
   // Handle payment flow
   const handlePaymentFlow = async (appointment: AppoinmentFinal) => {
     try {

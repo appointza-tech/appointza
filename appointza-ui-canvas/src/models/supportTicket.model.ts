@@ -11,8 +11,6 @@ export const SUPPORT_TICKET_MODULES = [
   "Other",
 ] as const;
 
-type SupportTicketModule = (typeof SUPPORT_TICKET_MODULES)[number];
-
 type SupportTicketStatus = "open" | "resolved";
 
 export type SupportTicketCreateReq = {
@@ -51,14 +49,4 @@ export type SupportTicketListRes = {
   total: number;
   page: number;
   page_size: number;
-};
-
-type SupportTicketSelectReq = {
-  id?: number;
-  status?: string | null;
-  search?: string | null;
-  organisation_id?: number;
-  user_id?: number;
-  page?: number;
-  page_size?: number;
 };

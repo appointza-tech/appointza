@@ -208,17 +208,6 @@ const OrganizationServices = () => {
     }
   }, [locations, selectedLocationId]);
 
-  const organisationDisplayName = useMemo(() => {
-    try {
-      const raw = localStorage.getItem("user_context");
-      if (!raw) return "Your business";
-      const parsed = JSON.parse(raw) as { organisationname?: string };
-      return parsed.organisationname?.trim() || "Your business";
-    } catch {
-      return "Your business";
-    }
-  }, []);
-
   // Event image upload state
   const [eventImages, setEventImages] = useState<number[]>([]);
 
@@ -923,14 +912,6 @@ const OrganizationServices = () => {
       eventToSave.remainingslot = eventToSave.slot_limit || 0;
     }
     return eventToSave;
-  };
-
-  const handleEnableClick = () => {
-    if (!isComplete && nextStep) {
-      navigate(onboardingStepRoute(nextStep));
-      return;
-    }
-    navigate("/organization/dashboard");
   };
 
   const filteredEvents = events.filter((eventItem) => {

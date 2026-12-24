@@ -137,44 +137,6 @@ export function serializeEventBookingFormFields(fields: EventBookingFormField[])
   return JSON.stringify({ fields: cleaned });
 }
 
-function validateEventBookingFormFields(fields: EventBookingFormField[]): { ok: true } | { ok: false; message: string } {
-  if (!fields.length) {
-    return { ok: false, message: "Add at least one form field." };
-  }
-  const keys = new Set<string>();
-  for (let i = 0; i < fields.length; i++) {
-    const f = fields[i];
-    if (!f.label.trim()) {
-      return { ok: false, message: `Field ${i + 1}: enter a label.` };
-    }
-    if (!f.key.trim()) {
-      return { ok: false, message: `Field ${i + 1}: enter a key (e.g. date_of_birth).` };
-    }
-    if (!KEY_PATTERN.test(f.key.trim())) {
-      return {
-        ok: false,
-        message: `Field "${f.label}": key must start with a letter and use only letters, numbers, and underscores.`,
-      };
-    }
-    const k = f.key.trim().toLowerCase();
-    if (keys.has(k)) {
-      return { ok: false, message: `Duplicate key "${f.key.trim()}". Keys must be unique.` };
-    }
-    keys.add(k);
-  }
-  for (let i = 0; i < fields.length; i++) {
-    const f = fields[i];
-    const d = f.DisplayOrder;
-    if (d !== undefined && d !== null && (typeof d !== "number" || !Number.isFinite(d) || d < 1)) {
-      return {
-        ok: false,
-        message: `Field "${f.label}": display order must be a positive number.`,
-      };
-    }
-  }
-  return { ok: true };
-}
-
 export const EVENT_BOOKING_FIELD_TYPES = [
   "string",
   "text",

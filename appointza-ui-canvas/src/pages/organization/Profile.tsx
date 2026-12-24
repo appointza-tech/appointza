@@ -292,7 +292,6 @@ const OrganizationProfile = () => {
       }
       
       const userContext = JSON.parse(userContextStr);
-      const oldPermissions = JSON.stringify(userContext.userpermission || {});
       
       // Update user data from fetched profile
       userContext.userid = userData.id || userContext.userid;

@@ -1,5 +1,5 @@
 import type { TemplateBuilderBlock, TemplateBuilderPage } from "@/types/templateBuilder.types";
-import { createBlock, createDefaultHomePage, getDefaultBlockData } from "./defaults";
+import { createDefaultHomePage, getDefaultBlockData } from "./defaults";
 
 export type AiSiteChip =
   | "rooms"

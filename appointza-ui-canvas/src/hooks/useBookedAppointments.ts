@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { AppoinmentSelectReq, BookedAppoinmentRes } from '@/models/appoinment.model';
 import { AppoinmentService } from '@/services/appoinment.service';
 
@@ -77,9 +77,4 @@ export function useBookedAppointments(params: {
     enabled: enabled && canQuery,
     staleTime: 30_000,
   });
-}
-
-function useInvalidateBookedAppointments() {
-  const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: ['booked-appointments'] });
 }

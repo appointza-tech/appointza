@@ -24,9 +24,6 @@ export const ENQUIRY_BULK_IMPORT_FIELDS = [
 
 export type EnquiryBulkImportHeader = (typeof ENQUIRY_BULK_IMPORT_FIELDS)[number]["key"];
 
-/** @deprecated Prefer ENQUIRY_BULK_IMPORT_FIELDS */
-const ENQUIRY_BULK_IMPORT_HEADERS = ENQUIRY_BULK_IMPORT_FIELDS.map((f) => f.key);
-
 export type EnquiryBulkDuplicateMode = "skip" | "update";
 
 type EnquiryBulkParseRow = {

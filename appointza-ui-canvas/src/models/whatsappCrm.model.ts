@@ -39,22 +39,6 @@ export interface WhatsAppMessageDto {
   updated_at: string;
 }
 
-interface WhatsAppConversationSelectReq {
-  organisation_id?: number;
-  search?: string;
-  status?: string;
-  inbox_filter?: WhatsAppInboxFilter;
-  unread_only?: boolean;
-  limit?: number;
-  offset?: number;
-}
-
-interface WhatsAppMessageSelectReq {
-  organisation_id?: number;
-  conversation_id: number;
-  limit?: number;
-}
-
 export interface WhatsAppSendTextReq {
   organisation_id?: number;
   conversation_id: number;

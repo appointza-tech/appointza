@@ -17,15 +17,6 @@ export type CreateAppointmentTaskValueInput = {
   notes?: string;
 };
 
-function slugifyAppointmentValueIdentifier(label: string): string {
-  const base = label
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return base || "FIELD";
-}
-
 export function parseDataTypeFromNotes(notes: string): { datatype: string; description: string } {
   if (!notes) return { datatype: "string", description: "" };
 

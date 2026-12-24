@@ -1,24 +1,4 @@
-/**
- * Public room booking URL on the main Appointza site.
- * Requires organisation and location scope.
- */
-function roomBookUrl(options: {
-  roomCode: string;
-  organisationId: number | string;
-  organisationLocationId: number | string;
-  checkIn?: string;
-  checkOut?: string;
-  packageId?: string;
-}): string {
-  const params = new URLSearchParams();
-  params.set("roomId", options.roomCode);
-  params.set("organisationId", String(options.organisationId));
-  params.set("locationId", String(options.organisationLocationId));
-  if (options.checkIn) params.set("checkIn", options.checkIn);
-  if (options.checkOut) params.set("checkOut", options.checkOut);
-  if (options.packageId) params.set("packageId", options.packageId);
-  return `/book?${params.toString()}`;
-}
+
 
 export function parseRoomBookingSearchParams(searchParams: URLSearchParams) {
   const organisationId = Number(

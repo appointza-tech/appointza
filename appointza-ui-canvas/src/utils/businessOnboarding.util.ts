@@ -123,14 +123,6 @@ export function setBusinessOnboardingStep(step: BusinessOnboardingStep): void {
   }
 }
 
-function getBusinessOnboardingStep(): BusinessOnboardingStep {
-  try {
-    return (sessionStorage.getItem(STEP_KEY) as BusinessOnboardingStep) || "profile";
-  } catch {
-    return "profile";
-  }
-}
-
 /** Map backend wizard step → register Screen route (Screens 4–7). */
 export function businessOnboardingRouteForStep(
   step: string | null | undefined,

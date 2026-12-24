@@ -95,17 +95,6 @@ const ROOM_AMENITY_LOOKUP = Object.fromEntries(
   ROOM_AMENITY_GROUPS.flatMap((group) => group.items.map((item) => [item.id, item])),
 ) as Record<string, RoomAmenityOption>;
 
-const ROOM_STATUS_EMOJI: Record<string, string> = {
-  available: "🟢",
-  reserved: "🔵",
-  occupied: "🟠",
-  checkout_pending: "🟣",
-  cleaning: "🧹",
-  maintenance: "🔴",
-  blocked: "⚫",
-  hold: "🟡",
-};
-
 export function formatRoomTypeLabel(type: string): string {
   if (!type) return "Room";
   return enumLabel(type, "Room");
@@ -153,11 +142,6 @@ export function parseDateOnlyLocal(value: string | undefined | null): Date | nul
   if (Number.isNaN(parsed.getTime())) return null;
   parsed.setHours(0, 0, 0, 0);
   return parsed;
-}
-
-/** Bind `availability_state` from GetStatusBoard. */
-function getRoomAvailabilityState(room: OrganisationRoom, _date?: Date): string {
-  return (room.availability_state || "").trim() || "Available";
 }
 
 export function roomAvailabilityClassName(state: string): string {

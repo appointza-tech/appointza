@@ -6,15 +6,6 @@ export type OnboardingOfferingKey =
   | "classes"
   | "other";
 
-const ONBOARDING_OFFERING_KEYS: OnboardingOfferingKey[] = [
-  "stay",
-  "services",
-  "events",
-  "facilities",
-  "classes",
-  "other",
-];
-
 export type OnboardingWizardStep =
   | "offerings"
   | "create_items"
