@@ -20,7 +20,7 @@ export const resolveFreeBookings = (plan: SubscriptionPlan): number => {
   return fallback ?? 0;
 };
 
-export const resolveFreeBookingsByCode = (
+const resolveFreeBookingsByCode = (
   planCode: string | null | undefined,
   current: number,
 ): number => {
@@ -29,7 +29,7 @@ export const resolveFreeBookingsByCode = (
   return fallback ?? 0;
 };
 
-export const formatFreeBookingsLabel = (plan: SubscriptionPlan): string => {
+const formatFreeBookingsLabel = (plan: SubscriptionPlan): string => {
   const value = resolveFreeBookings(plan);
   if (value <= 0) return "Unlimited";
   return `${value.toLocaleString("en-IN")} included / month`;

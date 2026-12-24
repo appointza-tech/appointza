@@ -106,7 +106,7 @@ function decodeSnapshot(raw: string): AuthSnapshot | null {
 }
 
 /** Persist current localStorage auth onto `.appointza.com` cookie (production only). */
-export function publishAuthToSharedCookie(): void {
+function publishAuthToSharedCookie(): void {
   if (typeof window === "undefined" || !canUseParentCookie()) return;
 
   const snap = readSnapshotFromLocalStorage();
@@ -148,6 +148,6 @@ export function hydrateAuthFromSharedCookie(): boolean {
   return true;
 }
 
-export function clearSharedAuthCookie(): void {
+function clearSharedAuthCookie(): void {
   clearCookie(AUTH_COOKIE_NAME);
 }

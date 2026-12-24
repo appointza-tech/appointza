@@ -6,7 +6,7 @@ export type OnboardingOfferingKey =
   | "classes"
   | "other";
 
-export const ONBOARDING_OFFERING_KEYS: OnboardingOfferingKey[] = [
+const ONBOARDING_OFFERING_KEYS: OnboardingOfferingKey[] = [
   "stay",
   "services",
   "events",

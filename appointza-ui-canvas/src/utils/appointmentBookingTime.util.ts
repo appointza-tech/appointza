@@ -26,7 +26,7 @@ export function parseDotNetTimeSpanToMilliseconds(span: unknown): number | null 
 }
 
 /** Start instant of a slot on the given calendar day (local), using the same time encoding as the API. */
-export function getSlotStartOnCalendarDay(
+function getSlotStartOnCalendarDay(
   selectedDate: Date,
   fromtime: string | undefined | null,
 ): Date | null {

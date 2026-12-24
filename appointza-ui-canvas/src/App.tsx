@@ -116,7 +116,6 @@ const OrganizationPublicPage = lazy(() => import("./pages/OrganizationPublicPage
 const DynamicTemplatePage = lazy(() => import("./pages/DynamicTemplatePage"));
 const CustomDomainRedirect = lazy(() => import("./pages/CustomDomainRedirect"));
 const TurfDirectoryPage = lazy(() => import("./pages/TurfDirectoryPage"));
-const CampuszaStaff = lazy(() => import("./pages/campusza/Staff"));
 const SocialLayout = lazy(() => import("./pages/organization/social/SocialLayout"));
 const SocialAccounts = lazy(() => import("./pages/organization/social/SocialAccounts"));
 const SocialComposer = lazy(() => import("./pages/organization/social/SocialComposer"));
@@ -452,13 +451,6 @@ const AppRoutes = () => {
           <Route path="rooms/status" element={<RoomStatusPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
-        
-        {/* Campusza route - no Appointza layout */}
-        <Route path="/campusza/staff" element={
-          <ProtectedRouteWrapper redirectTo="/login">
-            <CampuszaStaff />
-          </ProtectedRouteWrapper>
-        } />
         
         {/* Catch-all route */}
         <Route path="*" element={<NotFound />} />

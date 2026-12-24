@@ -52,7 +52,7 @@ export class OrganisationServiceTimingHasAnyReq {
   organisationid: number = 0;
 }
 
-export class OrganisationServiceTimingFinal {
+class OrganisationServiceTimingFinal {
   id: number = 0;
   localid: number = 0;
   start_time: string = '';

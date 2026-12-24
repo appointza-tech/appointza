@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { GOOGLE_WEB_CLIENT_ID } from "@/config/google";
 
-export interface NativeGoogleUserInfo {
+interface NativeGoogleUserInfo {
   email: string;
   name: string;
   given_name?: string;

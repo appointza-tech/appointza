@@ -3,7 +3,7 @@ import { FilesService } from "@/services/files.service";
 import { getAuthToken, getStoredUserContext } from "@/utils/authSession.util";
 
 /** Image id from persisted login session (same source as sidebar / JWT). */
-export function readStoredProfileImageId(): number {
+function readStoredProfileImageId(): number {
   const id = Number(getStoredUserContext()?.userimageid) || 0;
   return id > 0 ? id : 0;
 }

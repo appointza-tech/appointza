@@ -5,8 +5,6 @@ namespace appointza.Utils
     public class ApplicationEnvironment
     {
         public string postgresqlconnection { get; set; }
-        /// <summary>Campusza product database (school management domain).</summary>
-        public string campusza_postgresqlconnection { get; set; }
         public ApplicationEnvironmentAwsS3ConfigData awss3config { get; set; } = new ApplicationEnvironmentAwsS3ConfigData();
         /// <summary>S3-compatible object storage (AWS S3 or Cloudflare R2). Empty keys fall back to local/DB files.</summary>
         public ApplicationEnvironmentMediaStorage media_storage { get; set; } = new ApplicationEnvironmentMediaStorage();

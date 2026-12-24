@@ -50,7 +50,6 @@
 
   <ItemGroup>
     <Folder Include="wwwroot\browser\index.html" />
-    <Folder Include="Views\Home\Components\" />
     <Folder Include="wwwroot\images\" />
   </ItemGroup>
 

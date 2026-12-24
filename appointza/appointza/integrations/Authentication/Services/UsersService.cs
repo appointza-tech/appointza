@@ -29,7 +29,6 @@ namespace appointza.Authentication.Services
         GoogleGeocodingService googlegeocodingservice;
   
         ILogger<UsersService> logger;
-        UserSocketService usersocketservice;
         OrganisationService organisationservice;
         StaffService staffService;
         public UsersService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, 

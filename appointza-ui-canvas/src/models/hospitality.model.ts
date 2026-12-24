@@ -200,7 +200,7 @@ export class OrganisationRoomStayActionReq {
   persons?: number;
 }
 
-export const BOOKING_STAY_STATUSES = [
+const BOOKING_STAY_STATUSES = [
   { value: "reserved", label: "Reserved" },
   { value: "confirmed", label: "Confirmed" },
   { value: "checked_in", label: "Checked in" },

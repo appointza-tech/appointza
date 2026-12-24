@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { OrganizationPageShell } from "@/components/layout/OrganizationPageShell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { CreditCard, Save, Plus, Trash2, ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
+import { CreditCard, Save, Trash2, ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
 import { environment } from "@/utils/environment";
 import { getAuthHeaders } from "@/utils/authSession.util";
 import { PaymentService, CreatePaymentOrderReq, VerifyPaymentReq } from "@/services/payment.service";

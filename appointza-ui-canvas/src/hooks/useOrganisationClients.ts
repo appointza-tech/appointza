@@ -4,13 +4,13 @@ import { AppoinmentService } from '@/services/appoinment.service';
 
 export const CLIENT_PAGE_SIZE = 80;
 
-export const organisationClientsQueryKey = (
+const organisationClientsQueryKey = (
   organisationId: number,
   organisationLocationId: number,
   search: string,
 ) => ['organisation-clients', organisationId, organisationLocationId, search] as const;
 
-export async function fetchOrganisationClients(
+async function fetchOrganisationClients(
   organisationId: number,
   organisationLocationId: number,
   search = '',
@@ -77,7 +77,7 @@ export function useOrganisationClients(params: {
   });
 }
 
-export function useInvalidateOrganisationClients() {
+function useInvalidateOrganisationClients() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: ['organisation-clients'] });
 }

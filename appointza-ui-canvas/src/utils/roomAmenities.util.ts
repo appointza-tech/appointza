@@ -6,7 +6,7 @@ import {
 } from "@/models/hospitality.model";
 import { enumLabel } from "@/utils/enumLabel.util";
 
-export type RoomAmenityOption = {
+type RoomAmenityOption = {
   id: string;
   label: string;
   emoji: string;
@@ -91,11 +91,11 @@ export const ROOM_AMENITY_GROUPS: RoomAmenityGroup[] = [
   },
 ];
 
-export const ROOM_AMENITY_LOOKUP = Object.fromEntries(
+const ROOM_AMENITY_LOOKUP = Object.fromEntries(
   ROOM_AMENITY_GROUPS.flatMap((group) => group.items.map((item) => [item.id, item])),
 ) as Record<string, RoomAmenityOption>;
 
-export const ROOM_STATUS_EMOJI: Record<string, string> = {
+const ROOM_STATUS_EMOJI: Record<string, string> = {
   available: "🟢",
   reserved: "🔵",
   occupied: "🟠",
@@ -156,7 +156,7 @@ export function parseDateOnlyLocal(value: string | undefined | null): Date | nul
 }
 
 /** Bind `availability_state` from GetStatusBoard. */
-export function getRoomAvailabilityState(room: OrganisationRoom, _date?: Date): string {
+function getRoomAvailabilityState(room: OrganisationRoom, _date?: Date): string {
   return (room.availability_state || "").trim() || "Available";
 }
 

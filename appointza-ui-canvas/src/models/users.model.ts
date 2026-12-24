@@ -87,7 +87,7 @@ export class UsersRegisterReq {
   is_business_registration: boolean = false;
 }
 
-export class UsersRegisterRes {
+class UsersRegisterRes {
   mobile: string = '';
   name: string = '';
 }
@@ -130,7 +130,7 @@ export class UsersPermissionData {
   editandviewSocial: boolean = false;
 }
 
-export class UsersPermissionGroupData {
+class UsersPermissionGroupData {
   view: boolean = false;
   manage: boolean = false;
 }

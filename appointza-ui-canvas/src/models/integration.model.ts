@@ -1,4 +1,4 @@
-export interface IntegrationContextRes {
+interface IntegrationContextRes {
   organisation_id: number;
   organisation_name: string;
   userid: number;

@@ -1,4 +1,4 @@
-export interface OrganisationCrmOrgSummary {
+interface OrganisationCrmOrgSummary {
   id: number;
   name: string;
   tagline: string;
@@ -10,7 +10,7 @@ export interface OrganisationCrmOrgSummary {
   imageid: number;
 }
 
-export interface OrganisationCrmLocationItem {
+interface OrganisationCrmLocationItem {
   id: number;
   name: string;
   address: string;
@@ -20,7 +20,7 @@ export interface OrganisationCrmLocationItem {
   isactive: boolean;
 }
 
-export interface OrganisationCrmServiceItem {
+interface OrganisationCrmServiceItem {
   id: number;
   name: string;
   price: number;
@@ -34,7 +34,7 @@ export interface OrganisationCrmServiceItem {
   organisationlocationid: number;
 }
 
-export interface OrganisationCrmEventItem {
+interface OrganisationCrmEventItem {
   id: number;
   event_name: string;
   event_type: string;
@@ -52,7 +52,7 @@ export interface OrganisationCrmEventItem {
   isactive: boolean;
 }
 
-export interface OrganisationCrmRoomItem {
+interface OrganisationCrmRoomItem {
   id: number;
   room_number: string;
   room_name: string;

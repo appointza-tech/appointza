@@ -1,5 +1,5 @@
 import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
-import { getMessaging, getToken, onMessage, Messaging } from 'firebase/messaging';
+import { getMessaging, Messaging } from 'firebase/messaging';
 import { getAnalytics, Analytics } from 'firebase/analytics';
 import { Capacitor } from '@capacitor/core';
 
@@ -83,7 +83,7 @@ export const initializeFirebase = (): FirebaseApp | null => {
 };
 
 // Get Firebase app instance
-export const getFirebaseApp = (): FirebaseApp | null => {
+const getFirebaseApp = (): FirebaseApp | null => {
   if (!app) {
     return initializeFirebase();
   }
@@ -99,7 +99,7 @@ export const getFirebaseMessaging = (): Messaging | null => {
 };
 
 // Get analytics instance (web only)
-export const getFirebaseAnalytics = (): Analytics | null => {
+const getFirebaseAnalytics = (): Analytics | null => {
   if (Capacitor.isNativePlatform()) {
     return null; // Native platforms use native analytics
   }

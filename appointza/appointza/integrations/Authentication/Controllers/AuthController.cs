@@ -3,7 +3,6 @@ using appointza.Authentication.Services;
 using appointza.Authentication.Models;
 using appointza.Authentication.Utils;
 using appointza.Utils;
-using appointza.Models.Campusza;
 using Microsoft.AspNetCore.Mvc;
 using System.Text.Json;
 using AppException = appointza.Utils.AppException;
@@ -16,18 +15,15 @@ namespace appointza.Authentication.Controllers
     {
         private readonly ILogger<AuthController> logger;
         private readonly AuthService authService;
-        private readonly CampuszaAuthService campuszaAuthService;
         private readonly RequestState requestState;
 
         public AuthController(
             ILogger<AuthController> logger,
             AuthService authService,
-            CampuszaAuthService campuszaAuthService,
             RequestState requestState)
         {
             this.logger = logger;
             this.authService = authService;
-            this.campuszaAuthService = campuszaAuthService;
             this.requestState = requestState;
         }
 
@@ -102,66 +98,6 @@ namespace appointza.Authentication.Controllers
             {
                 logger.LogError(ex, "Error during login");
                 return StatusCode(500, ApiErrorResponse.Safe("Login failed", HttpContext));
-            }
-            return Ok(result);
-        }
-
-        /// <summary>Campusza email/password login — product auth via the central Auth API.</summary>
-        [HttpPost("CampuszaLogin")]
-        public async Task<ActionResult<ActionRes<CampuszaAuthRes>>> CampuszaLogin(ActionReq<UserLoginReq> req)
-        {
-            ActionRes<CampuszaAuthRes> result = new ActionRes<CampuszaAuthRes>();
-            try
-            {
-                if (req?.item == null)
-                {
-                    return BadRequest(ApiErrorResponse.Client("Validation failed", "Login data is required.", HttpContext));
-                }
-                result.item = await campuszaAuthService.Login(req.item);
-            }
-            catch (AppException ex)
-            {
-                logger.LogWarning(ex, "Campusza login rejected");
-                return BadRequest(new { title = ex.Message, message = ex.Message, key = ex.code.ToString(), traceId = ApiErrorResponse.TraceId(HttpContext) });
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Error during Campusza login");
-                var raw = ex.Message ?? "";
-                if (raw.Contains("passwordhash", StringComparison.OrdinalIgnoreCase)
-                    || raw.Contains("user_product_profile", StringComparison.OrdinalIgnoreCase))
-                {
-                    return BadRequest(ApiErrorResponse.Client(
-                        "Platform database is not migrated yet. Run add_platform_campusza_users.sql on the APPOINTZA database, then retry.",
-                        HttpContext));
-                }
-                return BadRequest(ApiErrorResponse.Safe("Login failed", HttpContext));
-            }
-            return Ok(result);
-        }
-
-        /// <summary>Campusza profile update — password/email change via the central Auth API.</summary>
-        [HttpPost("CampuszaUpdateProfile")]
-        public async Task<ActionResult<ActionRes<CampuszaAuthRes>>> CampuszaUpdateProfile(ActionReq<UserProfileUpdateReq> req)
-        {
-            ActionRes<CampuszaAuthRes> result = new ActionRes<CampuszaAuthRes>();
-            try
-            {
-                if (req?.item == null)
-                {
-                    return BadRequest(ApiErrorResponse.Client("Validation failed", "Profile data is required.", HttpContext));
-                }
-                result.item = await campuszaAuthService.UpdateProfile(req.item);
-            }
-            catch (AppException ex)
-            {
-                logger.LogWarning(ex, "Campusza profile update rejected");
-                return BadRequest(new { title = ex.Message, message = ex.Message, key = ex.code.ToString(), traceId = ApiErrorResponse.TraceId(HttpContext) });
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Error during Campusza profile update");
-                return BadRequest(ApiErrorResponse.Safe("Profile update failed", HttpContext));
             }
             return Ok(result);
         }

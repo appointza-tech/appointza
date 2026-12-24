@@ -2,7 +2,7 @@
  * Public room booking URL on the main Appointza site.
  * Requires organisation and location scope.
  */
-export function roomBookUrl(options: {
+function roomBookUrl(options: {
   roomCode: string;
   organisationId: number | string;
   organisationLocationId: number | string;

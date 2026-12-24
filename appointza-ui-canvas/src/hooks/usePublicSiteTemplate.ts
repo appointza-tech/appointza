@@ -164,7 +164,7 @@ export function usePublicSiteTemplate(locationId: number): UsePublicSiteTemplate
 }
 
 /** Prefer GetPublicHtml GUID path; this remains for legacy location-id callers. */
-export async function resolveLocationIdByOrgLocTempId(orgLocTempId: string): Promise<number> {
+async function resolveLocationIdByOrgLocTempId(orgLocTempId: string): Promise<number> {
   const token = orgLocTempId.trim();
   const forceRefresh = shouldForcePublicSiteRefresh();
 

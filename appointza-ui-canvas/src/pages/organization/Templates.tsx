@@ -5,7 +5,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Template, TemplateType } from "@/models/TemplateModels";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Loader2,
   Copy,
@@ -13,7 +12,6 @@ import {
   ExternalLink,
   MapPin,
   CheckCircle,
-  AlertCircle,
   Wand2,
   PencilLine,
   FileText,
@@ -625,7 +623,6 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
     };
   }, [selectedLocationId, siteDetailsService, eventService, organizationId]);
 
-
   const TemplatePreviews = () => {
     if (isLoadingTemplates) {
       return (
@@ -793,7 +790,6 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
       </div>
     );
   };
-
 
   const TemplatePreview = () => {
     const selectedTemplateData = availableTemplates.find((t) => t.id === selectedTemplate);

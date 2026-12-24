@@ -27,7 +27,7 @@ export interface OrganisationLeadResearchConfig {
   fields: OrganisationLeadResearchField[];
 }
 
-export interface OrganisationOfferRule {
+interface OrganisationOfferRule {
   kind: string;
   offer_id: number;
   name: string;
@@ -71,7 +71,7 @@ export interface OrganisationSalesProfileSaveReq {
   strategy: OrganisationAiSalesStrategy;
 }
 
-export interface OrganisationLeadResearchAnswer {
+interface OrganisationLeadResearchAnswer {
   key: string;
   label: string;
   instructions: string;
@@ -79,7 +79,7 @@ export interface OrganisationLeadResearchAnswer {
   missing: boolean;
 }
 
-export interface OrganisationOfferMatch {
+interface OrganisationOfferMatch {
   kind: string;
   offer_id: number;
   name: string;
@@ -103,7 +103,7 @@ export interface OrganisationLeadSalesAction {
   next_action: string;
 }
 
-export interface OrganisationLeadFitScore {
+interface OrganisationLeadFitScore {
   enquiry_id: number;
   fit_percent: number;
   service_name: string;

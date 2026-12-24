@@ -43,7 +43,7 @@ export function organizationTemplatesRoute(isSetupComplete: boolean): string {
     : "/organization/templates";
 }
 
-export function locationNeedsWebsiteTemplate(templateid?: number | null): boolean {
+function locationNeedsWebsiteTemplate(templateid?: number | null): boolean {
   return !templateid || templateid <= 0;
 }
 

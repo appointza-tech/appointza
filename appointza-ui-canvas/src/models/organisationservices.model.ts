@@ -41,7 +41,7 @@ export namespace OrganisationServices {
                 
 }
 
-export class comboids{
+class comboids{
   id:number=0;
   servicename:string=""
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users as UsersIcon, Phone, Search, ArrowLeft, UserPlus, Shield, CheckCircle, AlertCircle, Loader2, Edit, Trash2 } from "lucide-react";
+import { Users as UsersIcon, Phone, Search, ArrowLeft, UserPlus, Shield, CheckCircle, Loader2, Edit, Trash2 } from "lucide-react";
 import { OrganizationPageShell } from "@/components/layout/OrganizationPageShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
@@ -18,7 +18,7 @@ import { StaffService } from "@/services/staff.service";
 import { useStaff } from "@/hooks/useStaff";
 import { useOrganisationLocations } from "@/hooks/useOrganisationLocations";
 import { useMountWhenOpened } from "@/hooks/useMountWhenOpened";
-import { UsersSelectReq, UsersLoginReq, Users, UsersPermissionData, UsersPermissionGroupData } from "@/models/users.model";
+import { UsersSelectReq, Users, UsersPermissionData } from "@/models/users.model";
 import { Staff, StaffSelectReq, StaffUser } from "@/models/staff.model";
 import SettingsEmbeddedHeader from "@/components/layout/SettingsEmbeddedHeader";
 import { settingsEmbedded } from "@/lib/settingsEmbedded";

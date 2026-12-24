@@ -49,7 +49,7 @@ export class UsersPermissionData {
   editandviewSocial: boolean = false;
 }
 
-export class UsersPermissionGroupData {
+class UsersPermissionGroupData {
   view: boolean = false;
   manage: boolean = false;
 }

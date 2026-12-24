@@ -69,7 +69,7 @@ export type AdminOrganisationLocation = {
 const ADMIN_TOKEN_KEY = "admin_auth_token";
 const ADMIN_CONTEXT_KEY = "admin_context";
 
-export function getAdminToken(): string {
+function getAdminToken(): string {
   return localStorage.getItem(ADMIN_TOKEN_KEY) || "";
 }
 
@@ -87,7 +87,7 @@ export function clearAdminSession() {
   localStorage.removeItem(ADMIN_CONTEXT_KEY);
 }
 
-export function storeAdminSession(ctx: AdminContext) {
+function storeAdminSession(ctx: AdminContext) {
   localStorage.setItem(ADMIN_TOKEN_KEY, ctx.accesstoken || "");
   localStorage.setItem(ADMIN_CONTEXT_KEY, JSON.stringify(ctx));
 }

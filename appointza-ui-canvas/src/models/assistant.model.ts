@@ -1,4 +1,4 @@
-export interface AssistantClientContext {
+interface AssistantClientContext {
   screenId: string;
   language: string;
   currentUrl?: string;
@@ -39,7 +39,7 @@ export interface AssistantStatusResponse {
   provider: string;
 }
 
-export interface AssistantScreenDto {
+interface AssistantScreenDto {
   screenId: string;
   name: string;
   description: string;

@@ -1,10 +1,9 @@
 import { ActionReq } from '../models/actionreq.model';
 import { ActionRes } from '../models/actionres.model';
 import {
-    AddStaffReq,
+  AddStaffReq,
   Appoinment,
   AppoinmentDeleteReq,
-  AppoinmentFinal,
   AppoinmentSelectReq,
   BookedAppoinmentRes,
   SearchAppointmentByMobileReq,

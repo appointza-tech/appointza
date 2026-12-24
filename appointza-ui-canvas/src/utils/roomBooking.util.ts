@@ -1,10 +1,9 @@
 import type { OrganisationRoom, RoomStayRecord } from "@/models/hospitality.model";
-import { statusLabel } from "@/models/hospitality.model";
 import { formatRoomStayStatus } from "@/utils/appointzaFormatters";
 
 const INACTIVE_BOOKING_STATUSES = new Set(["available", "maintenance", "blocked"]);
 
-export function roomHasActiveBooking(room: OrganisationRoom): boolean {
+function roomHasActiveBooking(room: OrganisationRoom): boolean {
   if (room.has_active_booking) return true;
   const hasGuest = Boolean(room.guest?.name?.trim() || room.guest?.phone?.trim());
   const status = (room.status || "").toLowerCase();
@@ -162,7 +161,7 @@ export function roomStatusDisplay(room: OrganisationRoom): string {
   return formatRoomStayStatus(raw, active?.closed);
 }
 
-export function isOccupyingStayRecord(stay: RoomStayRecord | null | undefined): boolean {
+function isOccupyingStayRecord(stay: RoomStayRecord | null | undefined): boolean {
   if (!stay || stay.closed) return false;
   const status = (stay.status || "").trim().toLowerCase();
   return status !== "cancelled" && status !== "no_show" && status !== "checked_out";
@@ -318,7 +317,7 @@ export function formatRoomPricingRateSummary(
   return "";
 }
 
-export function roomMatchesSearch(room: OrganisationRoom, searchTerm: string): boolean {
+function roomMatchesSearch(room: OrganisationRoom, searchTerm: string): boolean {
   const q = searchTerm.trim().toLowerCase();
   if (!q) return true;
   const haystack = [

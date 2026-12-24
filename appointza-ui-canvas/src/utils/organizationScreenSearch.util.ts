@@ -9,7 +9,7 @@ export type OrgScreenSearchItem = {
 };
 
 /** All organisation screens searchable from the top-bar command search. */
-export const ORGANIZATION_SCREEN_SEARCH_ITEMS: OrgScreenSearchItem[] = [
+const ORGANIZATION_SCREEN_SEARCH_ITEMS: OrgScreenSearchItem[] = [
   // Main
   {
     id: "home",

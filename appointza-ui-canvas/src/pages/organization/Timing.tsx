@@ -10,7 +10,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { NumberInput } from "@/components/ui/number-input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -371,7 +370,6 @@ const TimingScreen = ({ embedded = false }: { embedded?: boolean }) => {
     }
   };
 
-
   // Remove time slot
   const removeTimeSlot = (dayId: number, slotId: number) => {
     setDayTimeSlots(prev => ({
@@ -484,8 +482,6 @@ const TimingScreen = ({ embedded = false }: { embedded?: boolean }) => {
       setIsSavingTimings(false);
     }
   };
-
-
 
   // Handle leave submission
   const handleLeaveSubmit = async () => {
@@ -827,8 +823,6 @@ const TimingScreen = ({ embedded = false }: { embedded?: boolean }) => {
     setShowLeaveForm(false);
     setShowLeaveList(true);
   };
-
-
 
   // Auto-select sole location (preserve previous fetchLocations behavior)
   useEffect(() => {

@@ -90,7 +90,7 @@ export function isPublicSiteCacheStale(locationId: number): boolean {
   return localStorage.getItem(staleKey(locationId)) != null;
 }
 
-export function markPublicSiteCacheStale(locationId: number): void {
+function markPublicSiteCacheStale(locationId: number): void {
   if (locationId <= 0) return;
   try {
     localStorage.setItem(staleKey(locationId), String(Date.now()));
@@ -99,7 +99,7 @@ export function markPublicSiteCacheStale(locationId: number): void {
   }
 }
 
-export function clearPublicSiteCacheStale(locationId: number): void {
+function clearPublicSiteCacheStale(locationId: number): void {
   if (locationId <= 0) return;
   try {
     localStorage.removeItem(staleKey(locationId));
@@ -167,7 +167,7 @@ export function markPublicSiteSubdomainStale(customUrl: string): void {
 }
 
 /** Fingerprint site payload — refetch only when this changes or cache is marked stale. */
-export function buildPublicSiteVersionKey(
+function buildPublicSiteVersionKey(
   siteData: {
     locationdetail?: { id?: number; version?: number; modifiedon?: string | Date; templateid?: number };
     organisationdetail?: { version?: number; modifiedon?: string | Date };

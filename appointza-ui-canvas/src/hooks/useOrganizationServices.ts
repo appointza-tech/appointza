@@ -4,7 +4,7 @@ import { useToast } from '@/hooks/use-toast';
 import { OrganisationServicesService } from '@/services/organisationservices.service';
 import { invalidatePublicSiteCacheForLocation } from '@/utils/publicSiteCache.util';
 
-export const organizationServicesQueryKey = (
+const organizationServicesQueryKey = (
   organizationId?: number,
   locationId?: number,
 ) => ['organization-services', organizationId, locationId] as const;

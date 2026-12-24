@@ -79,7 +79,7 @@ export function useBookedAppointments(params: {
   });
 }
 
-export function useInvalidateBookedAppointments() {
+function useInvalidateBookedAppointments() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: ['booked-appointments'] });
 }

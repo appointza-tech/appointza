@@ -4,7 +4,7 @@ import { useToast } from '@/hooks/use-toast';
 import { EventService } from '@/services/event.service';
 import { invalidatePublicSiteCacheForLocation } from '@/utils/publicSiteCache.util';
 
-export const eventsQueryKey = (organizationId?: number, locationId?: number) =>
+const eventsQueryKey = (organizationId?: number, locationId?: number) =>
   ['events', organizationId, locationId] as const;
 
 export const useEvents = (

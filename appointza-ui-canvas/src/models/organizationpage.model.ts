@@ -1,4 +1,4 @@
-export interface OrganizationPageLocationDetail {
+interface OrganizationPageLocationDetail {
   id: number;
   organisationid: number;
   name: string;
@@ -25,7 +25,7 @@ export interface OrganizationPageLocationDetail {
   notes: string;
 }
 
-export interface OrganizationPageOrganisationDetail {
+interface OrganizationPageOrganisationDetail {
   id: number;
   name: string;
   gstnumber: string;
@@ -49,12 +49,12 @@ export interface OrganizationPageOrganisationDetail {
   notes: string;
 }
 
-export interface ServiceComboItem {
+interface ServiceComboItem {
   id: number;
   servicename: string;
 }
 
-export interface OrganizationPageService {
+interface OrganizationPageService {
   id: number;
   prize: number;
   timetaken: number;
@@ -78,7 +78,7 @@ export interface OrganizationPageService {
   notes: string;
 }
 
-export interface TimeSpan {
+interface TimeSpan {
   Ticks: number;
   Days: number;
   Hours: number;
@@ -92,7 +92,7 @@ export interface TimeSpan {
   TotalSeconds: number;
 }
 
-export interface OrganizationPageServiceTiming {
+interface OrganizationPageServiceTiming {
   id: number;
   organisationid: number;
   day_of_week: number;

@@ -87,11 +87,11 @@ const FALLBACK_PLANS: SubscriptionPlan[] = [
   },
 ];
 
-export const getFallbackPlans = (): SubscriptionPlan[] =>
+const getFallbackPlans = (): SubscriptionPlan[] =>
   FALLBACK_PLANS.map((plan) => ({ ...plan }));
 
 /** Paid tiers shown on billing / pricing (excludes Free signup tier). */
-export const getPaidFallbackPlans = (): SubscriptionPlan[] =>
+const getPaidFallbackPlans = (): SubscriptionPlan[] =>
   getFallbackPlans().filter((p) => p.plan_code !== "free");
 
 export const ensurePlansForDisplay = (
@@ -103,7 +103,7 @@ export const ensurePlansForDisplay = (
   return { plans: getFallbackPlans(), usedFallback: true };
 };
 
-export const SHARED_PLAN_FEATURES: string[] = [
+const SHARED_PLAN_FEATURES: string[] = [
   "Online scheduling & bookings",
   "Appointments, events & service catalog",
   "Staff, calendars & multi-location",
@@ -137,14 +137,14 @@ const formatPercent = (value: number) => {
   return value.toFixed(value % 1 === 0 ? 0 : 1);
 };
 
-export const getEffectiveCostPerBooking = (plan: SubscriptionPlan): number | null => {
+const getEffectiveCostPerBooking = (plan: SubscriptionPlan): number | null => {
   const price = Number(plan.monthly_price_inr ?? 0);
   const included = resolveFreeBookings(plan);
   if (price <= 0 || included <= 0) return null;
   return price / included;
 };
 
-export const formatEffectiveCostPerBooking = (plan: SubscriptionPlan): string => {
+const formatEffectiveCostPerBooking = (plan: SubscriptionPlan): string => {
   const cost = getEffectiveCostPerBooking(plan);
   if (cost == null) return "—";
   const rounded = Math.round(cost * 100) / 100;

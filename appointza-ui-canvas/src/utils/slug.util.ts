@@ -35,7 +35,7 @@ export const toSlug = (text: string): string => {
  * Normalizes a string for comparison purposes
  * Removes all spaces, hyphens, and special characters, converts to lowercase
  */
-export const normalize = (text: string): string => {
+const normalize = (text: string): string => {
   if (!text) return '';
 
   let normalized = text.toLowerCase();
@@ -53,7 +53,7 @@ export const normalize = (text: string): string => {
  * Checks if two strings match after normalization
  * Useful for comparing database values with URL slugs
  */
-export const normalizedEquals = (text1: string, text2: string): boolean => {
+const normalizedEquals = (text1: string, text2: string): boolean => {
   if (!text1 && !text2) return true;
   if (!text1 || !text2) return false;
 
@@ -63,7 +63,7 @@ export const normalizedEquals = (text1: string, text2: string): boolean => {
 /**
  * Checks if text1 contains text2 after normalization
  */
-export const normalizedContains = (text1: string, text2: string): boolean => {
+const normalizedContains = (text1: string, text2: string): boolean => {
   if (!text1 || !text2) return false;
 
   return normalize(text1).includes(normalize(text2));
@@ -89,7 +89,7 @@ export function normalizeCustomUrlSlug(stored: string | null | undefined): strin
 /**
  * Origin (scheme + host + port) from a stored custom URL — path/query in DB are ignored.
  */
-export function parseCustomSiteOrigin(
+function parseCustomSiteOrigin(
   customUrl: string,
   fallbackProtocol: string = typeof window !== "undefined" ? window.location.protocol : "https:"
 ): string | null {
@@ -110,12 +110,12 @@ export function parseCustomSiteOrigin(
 }
 
 /** True when the app is on the main marketing host (not an org subdomain). */
-export function isMainAppHostname(hostname: string): boolean {
+function isMainAppHostname(hostname: string): boolean {
   const h = (hostname || "").toLowerCase();
   return h === "appointza.com" || h === "www.appointza.com" || h === "localhost" || h === "127.0.0.1";
 }
 
-export function customSiteOriginsMatch(currentHref: string, customOrigin: string): boolean {
+function customSiteOriginsMatch(currentHref: string, customOrigin: string): boolean {
   try {
     const current = new URL(currentHref);
     const custom = new URL(customOrigin);

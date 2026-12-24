@@ -4,7 +4,7 @@ import { environment } from "@/utils/environment";
 
 type Env<T> = { item?: T; message?: string };
 
-export class SupportTicketService {
+class SupportTicketService {
   private http = new AxiosHelperUtils();
 
   get baseurl(): string {
