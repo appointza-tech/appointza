@@ -935,7 +935,32 @@ export default function RoomBookingPage() {
                   ) : null}
                   {(quote.room_total ?? 0) > 0 ? (
                     <div className="space-y-1">
-                      {quote.booking_type !== "hourly" && (quote.nights ?? 0) > 0 ? (
+                      {quote.booking_type !== "hourly" &&
+                      (quote.weekday_nights ?? 0) > 0 &&
+                      (quote.weekend_nights ?? 0) > 0 &&
+                      (quote.weekday_rate ?? 0) > 0 &&
+                      (quote.weekend_rate ?? 0) > 0 ? (
+                        <>
+                          <div className="flex justify-between gap-2">
+                            <span>
+                              {quote.weekday_nights} weekday night{quote.weekday_nights === 1 ? "" : "s"} ×{" "}
+                              {formatInr(quote.weekday_rate ?? 0)}
+                            </span>
+                            <span className="shrink-0 font-medium">
+                              {formatInr(quote.weekday_room_total ?? (quote.weekday_nights ?? 0) * (quote.weekday_rate ?? 0))}
+                            </span>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <span>
+                              {quote.weekend_nights} weekend night{quote.weekend_nights === 1 ? "" : "s"} ×{" "}
+                              {formatInr(quote.weekend_rate ?? 0)} (Fri–Sun)
+                            </span>
+                            <span className="shrink-0 font-medium">
+                              {formatInr(quote.weekend_room_total ?? (quote.weekend_nights ?? 0) * (quote.weekend_rate ?? 0))}
+                            </span>
+                          </div>
+                        </>
+                      ) : quote.booking_type !== "hourly" && (quote.nights ?? 0) > 0 ? (
                         <div className="flex justify-between gap-2">
                           <span>
                             {quote.nights} night{quote.nights === 1 ? "" : "s"} ×{" "}

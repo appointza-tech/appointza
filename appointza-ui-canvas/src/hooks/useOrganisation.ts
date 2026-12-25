@@ -5,7 +5,7 @@ import { OrganisationService } from '@/services/organisation.service';
 export const organisationQueryKey = (organisationId: number) =>
   ['organisation', organisationId] as const;
 
-export async function fetchOrganisation(
+async function fetchOrganisation(
   organisationId: number,
 ): Promise<Organisation | null> {
   if (organisationId <= 0) {

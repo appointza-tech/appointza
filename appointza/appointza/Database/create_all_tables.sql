@@ -134,7 +134,7 @@ CREATE TABLE IF NOT EXISTS staff (
 CREATE TABLE IF NOT EXISTS appoinment (
     id BIGSERIAL PRIMARY KEY,
     userid BIGINT,
-    organizationid BIGINT,
+    organisationid BIGINT,
     fromtime TIME,
     totime TIME,
     appoinmentdate DATE,
@@ -145,7 +145,7 @@ CREATE TABLE IF NOT EXISTS appoinment (
     createdon TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     modifiedby BIGINT,
     modifiedon TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    attributes_json JSONB DEFAULT '{}'::jsonb,
+    attributes JSONB DEFAULT '{}'::jsonb,
     isactive BOOLEAN DEFAULT true,
     issuspended BOOLEAN DEFAULT false,
     organisationlocationid BIGINT,
@@ -384,7 +384,7 @@ CREATE INDEX IF NOT EXISTS idx_staff_organisationid ON staff(organisationid);
 
 -- Appoinment indexes
 CREATE INDEX IF NOT EXISTS idx_appoinment_userid ON appoinment(userid);
-CREATE INDEX IF NOT EXISTS idx_appoinment_organizationid ON appoinment(organizationid);
+CREATE INDEX IF NOT EXISTS idx_appoinment_organisationid ON appoinment(organisationid);
 CREATE INDEX IF NOT EXISTS idx_appoinment_appoinmentdate ON appoinment(appoinmentdate);
 
 -- Payment indexes

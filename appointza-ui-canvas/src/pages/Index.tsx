@@ -35,18 +35,9 @@ const Index = () => {
         // Method 1: Check Capacitor platform
         const platform = Capacitor.getPlatform();
         console.log('Capacitor platform detected:', platform);
-        
-        // Method 2: Check for native bridge (most reliable)
-        const hasCapacitor = !!(window as any).Capacitor;
         const hasNativeBridge = !!(window as any).Capacitor?.isNative;
         // Method 3: Check for Capacitor's native flag (with fallback)
         const isNative = typeof Capacitor !== "undefined" && !!(Capacitor as any).isNative;
-
-        // Method 4: Check for Capacitor Plugins object presence
-        const hasPlugins =
-          typeof window !== "undefined" &&
-          !!(window as any).Capacitor &&
-          !!(window as any).Capacitor.Plugins;
         const href = window.location.href;
         const isCapacitorURL = href.startsWith('capacitor://') || href.startsWith('file://');
         

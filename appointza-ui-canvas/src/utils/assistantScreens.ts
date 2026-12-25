@@ -1,5 +1,5 @@
 /** Trusted frontend screen map — never navigate to AI-invented routes. */
-export const ASSISTANT_SCREENS: Record<string, string> = {
+const ASSISTANT_SCREENS: Record<string, string> = {
   dashboard: "/organization/dashboard",
   bookings: "/organization/appointments",
   clients: "/organization/clients",
@@ -18,7 +18,7 @@ export const ASSISTANT_SCREENS: Record<string, string> = {
 };
 
 /** Map current URL path → screenId for assistant context. */
-export const ROUTE_TO_SCREEN: Array<{ prefix: string; screenId: string }> = [
+const ROUTE_TO_SCREEN: Array<{ prefix: string; screenId: string }> = [
   { prefix: "/organization/clients", screenId: "clients" },
   { prefix: "/organization/appointments", screenId: "bookings" },
   { prefix: "/organization/services", screenId: "services" },

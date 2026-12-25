@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +46,7 @@ import { FilesService } from "@/services/files.service";
 import { AppoinmentService } from "@/services/appoinment.service";
 import { Organisation, OrganisationSelectReq } from "@/models/organisation.model";
 import { OrganisationLocation, OrganisationLocationSelectReq } from "@/models/organisationlocation.model";
-import { OrganisationServiceTiming, OrganisationServiceTimingSelectReq, Weeks } from "@/models/organisationservicetiming.model";
+import { OrganisationServiceTimingSelectReq, Weeks } from "@/models/organisationservicetiming.model";
 import { OrganisationServices, OrganisationServicesSelectReq } from "@/models/organisationservices.model";
 import {
   AppoinmentFinal,
@@ -54,7 +54,6 @@ import {
   AppoinmentSelectReq,
   UpdateStatusReq,
 } from "@/models/appoinment.model";
-import { DayOfWeekUtil } from "@/utils/dayofweek.util";
 import type { CreatePaymentOrderReq, VerifyPaymentReq } from "@/services/payment.service";
 import { environment } from "@/utils/environment";
 import { getServiceEffectivePriceForDate } from "@/utils/servicePricing.util";
@@ -442,7 +441,7 @@ const AppointmentBooking = () => {
         // If no records OR is_active = false, make it free booking
         if (paymentRequired && parseInt(organisationId || '0') > 0) {
     try {
-            const credentialsResponse = await fetch(`${environment.baseurl}/api/PaymentGatewayCredentials/Select`, {
+            const credentialsResponse = await fetch(`${environment.baseurl}/api/PaymentGatewayCredentials/PublicStatus`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -451,25 +450,17 @@ const AppointmentBooking = () => {
                 item: {
                   organization_id: parseInt(organisationId || '0'),
                   gateway_name: 'razorpay',
-                  is_active: true  // Only get active credentials
                 }
               })
             });
             
             if (credentialsResponse.ok) {
               const credentialsResult = await credentialsResponse.json();
-              const credentials = credentialsResult.item || [];
-              
-              // Check if we have at least one active Razorpay credential
-              // If no records found OR all are inactive, credentials.length will be 0
-              const hasActiveCredentials = credentials.length > 0 && 
-                credentials.some((cred: any) => cred.is_active === true && cred.gateway_name === 'razorpay');
+              const hasActiveCredentials = credentialsResult?.item?.is_active === true;
               
               setHasPaymentCredentials(hasActiveCredentials);
               console.log('💳 Payment credentials check:', {
-                found: credentials.length,
                 hasActive: hasActiveCredentials,
-                credentials: credentials
               });
               
               if (!hasActiveCredentials) {
@@ -982,56 +973,6 @@ const AppointmentBooking = () => {
       });
     } finally {
       setIsSubmittingBooking(false);
-    }
-  };
-
-  // Handle direct booking (without payment) - All bookings are free
-  const handleDirectBooking = async () => {
-    try {
-      // TODO: Future implementation - Payment integration
-      // setIsProcessingPayment(true);
-      
-      const appointment = new AppoinmentFinal();
-      appointment.appoinmentdate = sendToApi(selectedDate);
-      appointment.userid = user?.id || 0;
-      appointment.organisationlocationid = parseInt(organisationLocationId || '0');
-      appointment.organizationid = parseInt(organisationId || '0');
-      appointment.totime = selectedTimeSlot.totime;
-      appointment.fromtime = selectedTimeSlot.fromtime;
-      appointment.attributes.servicelist = selectedServices;
-
-      const response = await organisationServiceTimingService.Bookappoinment(appointment);
-
-      if (isBookingSuccessResponse(response)) {
-        setSelectedServices([]);
-        setSelectedTimeSlot(new AppoinmentFinal());
-        const ref = parseBookingReference(response);
-
-        toast({
-          title: "Appointment Booked Successfully!",
-          description: ref
-            ? `Reference ${ref}. Your appointment is confirmed.`
-            : "Your appointment has been booked successfully!",
-        });
-
-        navigate('/user/dashboard');
-      } else {
-        toast({
-          title: "Booking Error",
-          description: response || 'Unknown error occurred',
-          variant: "destructive"
-        });
-      }
-    } catch (error) {
-      console.error('Error booking appointment:', error);
-      toast({
-        title: "Error",
-        description: "There was an error booking your appointment. Please try again.",
-        variant: "destructive"
-      });
-    } finally {
-      // TODO: Future implementation - Payment integration
-      // setIsProcessingPayment(false);
     }
   };
 

@@ -46,4 +46,15 @@ public class WhatsAppWebhookSecurityTests
 
         Assert.False(WhatsAppWebhookSecurity.ValidateSignature(secret, "{\"a\": 1}", header));
     }
+
+    [Theory]
+    [InlineData("Development", true)]
+    [InlineData("Testing", true)]
+    [InlineData("Production", false)]
+    [InlineData("Staging", false)]
+    [InlineData(null, false)]
+    public void UnsignedWebhook_allowed_only_in_dev_or_testing(string? environment, bool allowed)
+    {
+        Assert.Equal(allowed, WhatsAppWebhookSecurity.AllowUnsignedWhenSecretMissing(environment));
+    }
 }

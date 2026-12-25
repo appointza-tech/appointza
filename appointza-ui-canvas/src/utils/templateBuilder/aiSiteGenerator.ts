@@ -1,5 +1,5 @@
 import type { TemplateBuilderBlock, TemplateBuilderPage } from "@/types/templateBuilder.types";
-import { createBlock, createDefaultHomePage, getDefaultBlockData } from "./defaults";
+import { createDefaultHomePage, getDefaultBlockData } from "./defaults";
 
 export type AiSiteChip =
   | "rooms"
@@ -124,4 +124,4 @@ export const AI_SITE_CHIPS: Array<{ id: AiSiteChip; label: string }> = [
   { id: "events", label: "Add events" },
 ];
 
-export { createBlock };
+;

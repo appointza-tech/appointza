@@ -28,7 +28,11 @@ import type {
 } from "@/models/whatsappCampaign.model";
 import { defaultCampaignFieldKeyForPlaceholder } from "@/models/whatsappCampaign.model";
 import { collectPlaceholderIndexes } from "@/utils/whatsappTemplate.util";
+<<<<<<< HEAD
 import { parseTemplateMappingKeys } from "@/utils/whatsappTemplateParams.util";
+=======
+import { CrmWhatsAppDripSequencesSection } from "@/pages/organization/crm/CrmWhatsAppDripSequencesSection";
+>>>>>>> 5b2033277ee66be042d6f6c4d95d77c2126236d0
 
 const campaignsApi = new WhatsAppCampaignService();
 const integrationsApi = new OrganisationCommunicationIntegrationService();
@@ -974,6 +978,7 @@ export default function CrmWhatsAppCampaigns() {
           </section>
         </div>
       </div>
+      <CrmWhatsAppDripSequencesSection />
     </div>
   );
 }

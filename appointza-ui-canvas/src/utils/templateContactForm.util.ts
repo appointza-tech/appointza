@@ -2,7 +2,7 @@
 
 const HANDLER_SCRIPT_ID = "appointza-contact-handler";
 
-export function upgradeContactFormsInHtml(html: string, organisationId: number): string {
+function upgradeContactFormsInHtml(html: string, organisationId: number): string {
   if (!html.includes("az-form") && !html.includes('id="contact"')) {
     return html;
   }
@@ -104,7 +104,7 @@ export function upgradeContactFormsInHtml(html: string, organisationId: number):
   return out;
 }
 
-export function buildContactFormHandlerScript(apiBase: string, organisationId = 0): string {
+function buildContactFormHandlerScript(apiBase: string, organisationId = 0): string {
   const base = (apiBase || "").replace(/\/+$/, "");
   const orgId = organisationId > 0 ? organisationId : 0;
   return `

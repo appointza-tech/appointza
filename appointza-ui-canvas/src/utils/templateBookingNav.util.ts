@@ -8,19 +8,19 @@ import {
 } from "@/utils/authNavigation.util";
 
 /** Turn template booking href into a path (pathname + search + hash). */
-export function resolveTemplateBookingPath(href: string): string {
+function resolveTemplateBookingPath(href: string): string {
   return toRelativeAppPath(href);
 }
 
 /** Booking from org subdomain always opens on the main app host (e.g. localhost:8083). */
-export function resolveMainAppBookingUrl(href: string): string {
+function resolveMainAppBookingUrl(href: string): string {
   const path = resolveTemplateBookingPath(href);
   if (!path || path === "/") return "";
   return getMainAppAuthUrl(path);
 }
 
 /** Hospitality stay booking (`/book?...`). */
-export function isGuestHospitalityBookPath(hrefOrPath: string): boolean {
+function isGuestHospitalityBookPath(hrefOrPath: string): boolean {
   const raw = (hrefOrPath || "").trim();
   if (!raw) return false;
   try {
@@ -37,7 +37,7 @@ export function isGuestHospitalityBookPath(hrefOrPath: string): boolean {
  * - Already logged in → open main-app booking path
  * - Guest → plain main-app /login (return path stashed; no ?from= clutter)
  */
-export function navigateToTemplateBooking(href: string, navigate: NavigateFunction): void {
+function navigateToTemplateBooking(href: string, navigate: NavigateFunction): void {
   const path = resolveTemplateBookingPath(href);
   if (!path || path === "/") return;
 
@@ -201,7 +201,7 @@ export function syncParentFromTemplateIframe(
   }
 }
 
-export function stripInjectedTemplateNavScripts(html: string): string {
+function stripInjectedTemplateNavScripts(html: string): string {
   return html
     .replace(/<script>[\s\S]*?MAIN_APP_ORIGIN[\s\S]*?<\/script>/gi, "")
     .replace(/<script>[\s\S]*?appointzaResolveMainAppOrigin[\s\S]*?<\/script>/gi, "")
@@ -222,7 +222,7 @@ ${buildTemplateBookingClickScript()}
 }
 
 /** Script injected into published template HTML — resolves login host at click time (not baked). */
-export function buildTemplateBookingClickScript(): string {
+function buildTemplateBookingClickScript(): string {
   return `
 (function () {
 ${MAIN_APP_ORIGIN_RESOLVER}

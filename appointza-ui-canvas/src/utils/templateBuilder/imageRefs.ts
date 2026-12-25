@@ -48,10 +48,6 @@ export function resolveGalleryImageSrcs(data: Record<string, unknown>): string[]
   return [...fromIds, ...external];
 }
 
-export function blockNeedsImageField(data: Record<string, unknown>): boolean {
-  return "image" in data;
-}
-
 export function blockNeedsGalleryField(data: Record<string, unknown>): boolean {
   return "images" in data && Array.isArray((data as { images?: unknown }).images);
 }

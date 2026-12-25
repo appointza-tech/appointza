@@ -12,7 +12,7 @@ export function formatOrganisationLocationLabel(
   return name || city || "";
 }
 
-export function organisationLocationToDetail(location: OrganisationLocation): LocationDetail {
+function organisationLocationToDetail(location: OrganisationLocation): LocationDetail {
   return {
     id: location.id,
     name: location.name || "",

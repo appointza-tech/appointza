@@ -50,9 +50,3 @@ export function toDateKey(date: Date): string {
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
-
-export function parseAppointmentDate(value: unknown): Date | null {
-  if (!value) return null;
-  const d = new Date(value as string);
-  return Number.isNaN(d.getTime()) ? null : d;
-}

@@ -16,6 +16,7 @@ import {
   Building2,
   ShieldCheck,
   FileBarChart2,
+  Share2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from "@/components/ui/button";
@@ -131,6 +132,7 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
   const hasBookingsAccess = hasAppointmentsAccess || hasEventsAccess;
   const hasServicesAccess = !isStaff || (userpermission?.editandviewCreateService === true || userpermission?.editandviewCreateEvent === true);
   const hasClientsAccess = !isStaff || userpermission?.editandviewClients === true;
+  const hasSocialAccess = !isStaff || userpermission?.editandviewSocial === true;
 
   const showBookingsNav = hasBookingsAccess && bookingsNavVisible(offerings);
   const showCatalogNav =
@@ -219,6 +221,11 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
           {hasClientsAccess && (
             <SidebarLink to="/organization/crm/contacts" icon={ContactRound} collapsed={isCollapsed}>
               CRM
+            </SidebarLink>
+          )}
+          {hasSocialAccess && (
+            <SidebarLink to="/organization/social/calendar" icon={Share2} collapsed={isCollapsed}>
+              Social
             </SidebarLink>
           )}
 

@@ -1,5 +1,5 @@
 import { OrganisationLocationService } from './organisationlocation.service';
-import { OrganisationLocation, OrganisationLocationSelectReq } from '../models/organisationlocation.model';
+import { OrganisationLocationSelectReq } from '../models/organisationlocation.model';
 
 export interface LocationDetail {
   id: number;

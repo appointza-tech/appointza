@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -31,20 +30,18 @@ import SettingsEmbeddedHeader from "@/components/layout/SettingsEmbeddedHeader";
 import { settingsEmbedded } from "@/lib/settingsEmbedded";
 import { org } from "@/lib/orgTheme";
 import { cn } from "@/lib/utils";
-import { 
-  MapPin, 
-  Plus, 
-  Edit, 
-  Trash, 
-  Loader2, 
+import {
+  MapPin,
+  Plus,
+  Edit,
+  Trash,
+  Loader2,
   Home,
-  Camera,
   X,
   Save,
   Search,
   Building2,
-  Upload,
-  ArrowLeft
+  ArrowLeft,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { normalizeCustomUrlSlug } from "@/utils/slug.util";
@@ -56,7 +53,7 @@ import { OrganisationLocation, OrganisationLocationDeleteReq } from "@/models/or
 import { OrganisationLocationService } from "@/services/organisationlocation.service";
 import { OrganisationService } from "@/services/organisation.service";
 import { Organisation, OrganisationType } from "@/models/organisation.model";
-import { FilesService } from "@/services/files.service";
+
 import { LocationPicker } from "@/components/organization/LocationPicker";
 import { GeocodingService } from "@/services/geocoding.service";
 import {
@@ -86,94 +83,6 @@ import {
 } from "@/hooks/useOrganisationLocations";
 import { organisationQueryKey, useOrganisation } from "@/hooks/useOrganisation";
 import { useReferenceValues } from "@/hooks/useReferenceValues";
-
-// Component for handling authenticated image loading
-const AuthenticatedImage = ({ imageId, alt, className, onError }: { 
-  imageId: number; 
-  alt: string; 
-  className: string; 
-  onError?: (e: React.SyntheticEvent<HTMLImageElement, Event>) => void;
-}) => {
-  const [imageUrl, setImageUrl] = useState<string>('');
-  const [isLoading, setIsLoading] = useState(true);
-  const filesService = useMemo(() => new FilesService(), []);
-
-  useEffect(() => {
-    const loadImage = async () => {
-      try {
-        setIsLoading(true);
-        // Get authentication token
-        const userContext = localStorage.getItem('user_context');
-        let authHeaders: Record<string, string> = {};
-        
-        if (userContext) {
-          const user = JSON.parse(userContext);
-          const token = user.accesstoken;
-          if (token) {
-            authHeaders['Authorization'] = `Bearer ${token}`;
-          }
-        }
-        
-        // Use fetch directly for binary data
-        const response = await fetch(filesService.getImageUrl(imageId), {
-          method: 'GET',
-          headers: {
-            'Accept': 'image/*',
-            ...authHeaders
-          }
-        });
-        
-        if (response.ok) {
-          const blob = await response.blob();
-          const url = URL.createObjectURL(blob);
-          setImageUrl(url);
-        } else {
-          // Fallback: try direct URL without authentication
-          setImageUrl(filesService.getImageUrl(imageId));
-        }
-      } catch (error) {
-        console.error('❌ Error loading image:', error);
-        setImageUrl('');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    if (imageId) {
-      loadImage();
-    }
-  }, [imageId, filesService]);
-
-  if (isLoading) {
-    return (
-      <div className={`${className} bg-gray-100 flex items-center justify-center`}>
-        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-gray-600"></div>
-      </div>
-    );
-  }
-
-  if (!imageUrl) {
-    return (
-      <div className={`${className} bg-gray-100 flex items-center justify-center`}>
-        <div className="text-center">
-          <svg className="w-6 h-6 text-gray-400 mx-auto mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-          </svg>
-          <div className="text-xs text-gray-500">ID: {imageId}</div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={imageUrl}
-      alt={alt}
-      className={className}
-      onError={onError}
-    />
-  );
-};
 
 /** Single-line address for cards — skips city/state/pin when already in addressline1. */
 function formatLocationCardAddress(loc: {
@@ -279,7 +188,6 @@ const LocationsScreen = ({
   // API services
   const locationService = useMemo(() => new OrganisationLocationService(), []);
   const organisationService = useMemo(() => new OrganisationService(), []);
-  const filesService = useMemo(() => new FilesService(), []);
 
   const [selectedReferenceValueIds, setSelectedReferenceValueIds] = useState<number[]>([]);
   

@@ -5,9 +5,9 @@ namespace appointza.Utils
     public class ApplicationEnvironment
     {
         public string postgresqlconnection { get; set; }
-        /// <summary>Campusza product database (school management domain).</summary>
-        public string campusza_postgresqlconnection { get; set; }
         public ApplicationEnvironmentAwsS3ConfigData awss3config { get; set; } = new ApplicationEnvironmentAwsS3ConfigData();
+        /// <summary>S3-compatible object storage (AWS S3 or Cloudflare R2). Empty keys fall back to local/DB files.</summary>
+        public ApplicationEnvironmentMediaStorage media_storage { get; set; } = new ApplicationEnvironmentMediaStorage();
         public string jwtsecret { get; set; }
         public ApplicationEnvironmentRazorpayConfigData razorpay { get; set; } = new ApplicationEnvironmentRazorpayConfigData();
         public ApplicationEnvironmentFirebaseConfigData firebase { get; set; } = new ApplicationEnvironmentFirebaseConfigData();
@@ -21,6 +21,27 @@ namespace appointza.Utils
         public ApplicationEnvironmentAI AI { get; set; } = new ApplicationEnvironmentAI();
         /// <summary>Optional platform SMTP fallback for transactional booking emails.</summary>
         public ApplicationEnvironmentPlatformEmailConfigData PlatformEmail { get; set; } = new ApplicationEnvironmentPlatformEmailConfigData();
+        /// <summary>Salespilot social publishing (OAuth apps, token vault, workers).</summary>
+        public ApplicationEnvironmentSalespilot salespilot { get; set; } = new ApplicationEnvironmentSalespilot();
+    }
+
+    public class ApplicationEnvironmentSalespilot
+    {
+        /// <summary>Master key that wraps per-record AES-GCM data keys. Prefer SALESPILOT_TOKEN_MASTER_KEY.</summary>
+        public string token_master_key { get; set; } = "";
+        public string meta_app_id { get; set; } = "";
+        public string meta_app_secret { get; set; } = "";
+        public string linkedin_client_id { get; set; } = "";
+        public string linkedin_client_secret { get; set; } = "";
+        public string linkedin_version { get; set; } = "202411";
+        public string oauth_redirect_uri { get; set; } = "";
+        /// <summary>When true, adapters never call live networks.</summary>
+        public bool sandbox_mode { get; set; } = false;
+        public int publish_poll_interval_ms { get; set; } = 5000;
+        public int publish_batch_size { get; set; } = 8;
+        public int max_publish_attempts { get; set; } = 6;
+        public int refresh_poll_interval_ms { get; set; } = 60000;
+        public int refresh_lookahead_hours { get; set; } = 24;
     }
 
     public class ApplicationEnvironmentPlatformEmailConfigData
@@ -33,6 +54,21 @@ namespace appointza.Utils
         public string FromName { get; set; } = "Appointza";
         public bool EnableSsl { get; set; } = true;
     }
+    public class ApplicationEnvironmentMediaStorage
+    {
+        /// <summary>auto | s3 | r2 | local. auto enables object storage when bucket + keys are set.</summary>
+        public string provider { get; set; } = "auto";
+        public string bucket { get; set; } = "";
+        public string access_key { get; set; } = "";
+        public string secret_key { get; set; } = "";
+        /// <summary>R2/S3-compatible endpoint, e.g. https://&lt;accountid&gt;.r2.cloudflarestorage.com</summary>
+        public string endpoint { get; set; } = "";
+        public string region { get; set; } = "auto";
+        /// <summary>Public CDN origin for uploaded objects, e.g. https://media.appointza.com</summary>
+        public string public_base_url { get; set; } = "";
+        public string path_prefix { get; set; } = "appointza";
+    }
+
     public class ApplicationEnvironmentAwsS3ConfigData
     {
         public bool iss3enabled { get; set; }

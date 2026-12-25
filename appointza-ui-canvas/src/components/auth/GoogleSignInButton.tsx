@@ -8,7 +8,7 @@ import { org } from "@/lib/orgTheme";
 import { cn } from "@/lib/utils";
 import { signInNativeGoogle } from "@/utils/capacitorGoogleAuth.util";
 
-export function GoogleMark({ className }: { className?: string }) {
+function GoogleMark({ className }: { className?: string }) {
   return (
     <svg className={cn("h-5 w-5 shrink-0", className)} viewBox="0 0 24 24" aria-hidden>
       <path

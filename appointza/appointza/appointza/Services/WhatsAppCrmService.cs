@@ -135,6 +135,13 @@ namespace appointza.Services
 
         public WhatsAppWebhookSetupDto GetWebhookSetup()
         {
+            // Verify token is a platform Meta secret. Only organisation operators with CRM access may read it.
+            var orgId = ResolveOrganisationId(0);
+            if (orgId <= 0)
+            {
+                throw new UnauthorizedAccessException("Organisation is required.");
+            }
+
             var token = GetWebhookVerifyToken();
             var secret = GetMetaAppSecret();
             if (string.IsNullOrEmpty(token))
@@ -156,11 +163,17 @@ namespace appointza.Services
             var appSecret = GetMetaAppSecret();
             if (string.IsNullOrEmpty(appSecret))
             {
-                // Dev convenience: accept inbound when app secret is not configured yet.
-                // Set ApplicationSettings:whatsapp:app_secret in production.
-                _logger.LogWarning(
-                    "whatsapp.app_secret is not configured — accepting webhook without signature check (dev only).");
-                return true;
+                var envName = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
+                if (WhatsAppWebhookSecurity.AllowUnsignedWhenSecretMissing(envName))
+                {
+                    _logger.LogWarning(
+                        "whatsapp.app_secret is not configured — accepting webhook without signature check (dev only).");
+                    return true;
+                }
+
+                _logger.LogError(
+                    "whatsapp.app_secret is not configured — rejecting unsigned webhook outside Development.");
+                return false;
             }
 
             return WhatsAppWebhookSecurity.ValidateSignature(appSecret, rawBody, signatureHeader);
@@ -2215,31 +2228,16 @@ namespace appointza.Services
         /// </summary>
         private long ResolveOrganisationId(long requested)
         {
-            long jwtOrg = 0;
-            try
+            var ctx = _requestState.usercontext;
+            var actor = CallerScope.ActorId(ctx);
+            if (actor <= 0)
             {
-                var ctx = _requestState.usercontext;
-                if (ctx != null && ctx.organisationid > 0)
-                {
-                    jwtOrg = ctx.organisationid;
-                }
-            }
-            catch
-            {
-                // ignore
+                // Webhook/worker paths have no user context; allow explicit org only when internal.
+                return requested > 0 ? requested : 0;
             }
 
-            if (jwtOrg > 0)
-            {
-                if (requested > 0 && requested != jwtOrg)
-                {
-                    throw new UnauthorizedAccessException("Cross-organisation access is not allowed.");
-                }
-                return jwtOrg;
-            }
-
-            // Webhook/worker paths have no user context; allow explicit org only when internal.
-            return requested > 0 ? requested : 0;
+            var resolver = new OrganisationScopeResolver(new TenantAccessService(_dbProvider, _requestState), _requestState);
+            return resolver.ResolveAsync(requested, requireClientsPermission: true).GetAwaiter().GetResult();
         }
 
         private async Task<bool> IsOptedOutAnyPurpose(IDb db, long organisationId, string customerWaId)

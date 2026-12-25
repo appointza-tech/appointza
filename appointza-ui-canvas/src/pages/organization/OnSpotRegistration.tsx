@@ -30,8 +30,7 @@ import { OrganisationServicesService } from "@/services/organisationservices.ser
 import { OrganisationServices, OrganisationServicesSelectReq } from "@/models/organisationservices.model";
 import { EventService } from "@/services/event.service";
 import { Event, EventSelectReq } from "@/models/event.model";
-import { OrganisationServiceTimingService } from "@/services/organisationservicetiming.service";
-import { AppoinmentFinal } from "@/models/appoinment.model";
+
 import { format } from "date-fns";
 
 const OnSpotRegistration = () => {
@@ -44,7 +43,6 @@ const OnSpotRegistration = () => {
   const usersService = useMemo(() => new UsersService(), []);
   const organisationServicesService = useMemo(() => new OrganisationServicesService(), []);
   const eventService = useMemo(() => new EventService(), []);
-  const organisationServiceTimingService = useMemo(() => new OrganisationServiceTimingService(), []);
 
   // Registration states
   const [step, setStep] = useState<"form" | "otp" | "booking">("form");

@@ -30,10 +30,11 @@ namespace appointza.Services
         CreditWalletService creditWalletService;
         OrganisationLoyaltyService organisationLoyaltyService;
         WhatsAppAutomationPublisher whatsAppAutomationPublisher;
+        TenantAccessService tenantAccess;
         IBookingEmailSender bookingEmailSender;
         BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService;
 
-        public AppoinmentService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ReferenceValueService referenceValueService, ReferenceTypeService referenceTypeService, /* PaymentService paymentService, */ TimelineService timelineService, WhatsAppMsg.Services.WhatsAppService whatsAppService, UsersService usersService, OrganisationService organisationService, OrganisationLocationService organisationLocationService, Sms.Services.SmsService smsService, CreditWalletService creditWalletService, OrganisationLoyaltyService organisationLoyaltyService, WhatsAppAutomationPublisher whatsAppAutomationPublisher, IBookingEmailSender bookingEmailSender, BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService)
+        public AppoinmentService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ReferenceValueService referenceValueService, ReferenceTypeService referenceTypeService, /* PaymentService paymentService, */ TimelineService timelineService, WhatsAppMsg.Services.WhatsAppService whatsAppService, UsersService usersService, OrganisationService organisationService, OrganisationLocationService organisationLocationService, Sms.Services.SmsService smsService, CreditWalletService creditWalletService, OrganisationLoyaltyService organisationLoyaltyService, WhatsAppAutomationPublisher whatsAppAutomationPublisher, TenantAccessService tenantAccess, IBookingEmailSender bookingEmailSender, BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -52,12 +53,22 @@ namespace appointza.Services
             this.organisationLoyaltyService = organisationLoyaltyService;
             this.bookingEmailSender = bookingEmailSender;
             this.whatsAppAutomationPublisher = whatsAppAutomationPublisher;
+            this.tenantAccess = tenantAccess;
+            this.bookingEmailSender = bookingEmailSender;
             this.bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
         }
 
         /// <summary>
         /// Appointments that still consume slot capacity (cancelled bookings free the slot).
         /// </summary>
+        async Task<Appoinment> RequireOwnedAppointment(IDb db, long id)
+        {
+            var existing = (await SelectTransaction(db, new AppoinmentSelectReq { id = id })).FirstOrDefault();
+            var scope = await tenantAccess.GetAsync();
+            scope.RequireAppointmentAccess(existing?.userid ?? 0, existing?.organizationid ?? 0);
+            return existing!;
+        }
+
         public static bool OccupiesBookingSlot(Appoinment? appointment)
         {
             if (appointment == null || !appointment.isactive)
@@ -69,8 +80,92 @@ namespace appointza.Services
             return !string.Equals(status, "CANCELLED", StringComparison.OrdinalIgnoreCase);
         }
 
+        public async Task AssertSlotAvailable(IDb db, Appoinment appoinment)
+        {
+            if (appoinment == null)
+            {
+                throw new InvalidOperationException("Appointment is required.");
+            }
+
+            if (appoinment.isfactory)
+            {
+                return;
+            }
+
+            if (appoinment.organisationlocationid <= 0 || appoinment.organizationid <= 0)
+            {
+                throw new InvalidOperationException("A location is required.");
+            }
+
+            var utcNow = DateTime.UtcNow;
+            if (IndiaClock.IsPastSlot(appoinment.appoinmentdate, appoinment.fromtime, utcNow))
+            {
+                throw new InvalidOperationException("That time has already passed.");
+            }
+
+            var day = IndiaClock.CalendarDate(appoinment.appoinmentdate);
+            var lockCommand = db.GetCommand("SELECT pg_advisory_xact_lock(hashtextextended(@token, 0))");
+            db.AddParameter(lockCommand, "token", DbTypes.Types.String).Value = BookingCapacity.LockToken(appoinment.organisationlocationid, day);
+            using (var locked = await db.Execute(lockCommand))
+            {
+                await locked.ReadAsync();
+            }
+
+            long counter = 1;
+            long openBefore = 0;
+            var timingCommand = db.GetCommand(@"
+                SELECT counter, openbefore FROM OrganisationServiceTiming
+                WHERE organisationlocationid = @loc AND organisationid = @org AND day_of_week = @dow
+                  AND COALESCE(isactive, true) = true
+                LIMIT 1");
+            db.AddParameter(timingCommand, "loc", DbTypes.Types.Long).Value = appoinment.organisationlocationid;
+            db.AddParameter(timingCommand, "org", DbTypes.Types.Long).Value = appoinment.organizationid;
+            db.AddParameter(timingCommand, "dow", DbTypes.Types.Integer).Value = BookingCapacity.DayNumber(day);
+            using (var reader = await db.Execute(timingCommand))
+            {
+                if (await reader.ReadAsync())
+                {
+                    if (!reader.IsDBNull(0)) counter = Convert.ToInt64(reader.GetValue(0));
+                    if (!reader.IsDBNull(1)) openBefore = Convert.ToInt64(reader.GetValue(1));
+                }
+            }
+
+            var orgCommand = db.GetCommand("SELECT attributes FROM Organisation WHERE id = @id LIMIT 1");
+            db.AddParameter(orgCommand, "id", DbTypes.Types.Long).Value = appoinment.organizationid;
+            using (var reader = await db.Execute(orgCommand))
+            {
+                if (await reader.ReadAsync() && !reader.IsDBNull(0))
+                {
+                    OrganisationAppointmentSettings.ApplyFromAttributes(reader.GetValue(0)?.ToString(), ref counter, ref openBefore);
+                }
+            }
+
+            if (openBefore > 0 && day.Date > IndiaClock.Today(utcNow).AddDays(openBefore))
+            {
+                throw new InvalidOperationException("That date is outside the booking window.");
+            }
+
+            var existing = await SelectTransaction(db, new AppoinmentSelectReq
+            {
+                organisationlocationid = appoinment.organisationlocationid,
+                organisationid = appoinment.organizationid,
+                appointmentdate = day
+            });
+            var overlaps = BookingCapacity.CountOverlaps(
+                existing.Where(row => row.id != appoinment.id)
+                    .Select(row => (row.fromtime, row.totime, OccupiesBookingSlot(row))),
+                appoinment.fromtime,
+                appoinment.totime);
+            if (BookingCapacity.Exceeds(overlaps, counter <= 0 ? 1 : counter))
+            {
+                throw new InvalidOperationException($"This time slot has reached maximum capacity ({counter} concurrent bookings).");
+            }
+        }
+
         public async Task<List<Appoinment>> Select(AppoinmentSelectReq req)
         {
+            var scope = await tenantAccess.GetAsync();
+            scope.ApplyAppointmentRead(req);
             List<Appoinment> result = null;
             using (IDb db = await dbprovider.GetDb())
             {
@@ -116,6 +211,8 @@ namespace appointza.Services
             queryBuilder.AddParameter("Appoinment.isactive", "=", "isactive", true, DbTypes.Types.Boolean);
 
             queryBuilder.AddOrderBy(QueryBuilder.Order.ASC, "Appoinment.id");
+            var paging = ListPaging.Normalize(req.page, req.pageSize, 500, 1000);
+            queryBuilder.AddLimitOffset(paging.pageSize, paging.offset);
             var command = queryBuilder.GetCommand(db);
             using (DbDataReader reader = await db.Execute(command))
             {
@@ -162,7 +259,17 @@ namespace appointza.Services
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
-                await this.InsertTransaction(db, appoinment);
+                await db.BeginTransaction();
+                try
+                {
+                    await this.InsertTransaction(db, appoinment);
+                    await db.CommitTransaction();
+                }
+                catch
+                {
+                    try { await db.RollbackTransaction(); } catch { /* already closed */ }
+                    throw;
+                }
             }
             return appoinment;
         }
@@ -177,12 +284,26 @@ namespace appointza.Services
                 )
                 RETURNING id;
                 ";
+            var scope = await tenantAccess.GetAsync();
+            appoinment.userid = scope.BookingUserId(appoinment.userid, appoinment.organizationid);
+            if (!scope.Operates(appoinment.organizationid))
+            {
+                appoinment.ispaid = false;
+            }
+            else
+            {
+                appoinment.organizationid = scope.OrganisationId;
+            }
+
+            await AssertSlotAvailable(db, appoinment);
+
+            var actorId = CallerScope.ActorId(requeststate.usercontext);
             appoinment.isactive = true;
             appoinment.version = 1;
             appoinment.createdon = DateTime.UtcNow;
-            appoinment.createdby = requeststate.usercontext.id;
+            appoinment.createdby = actorId;
             appoinment.modifiedon = DateTime.UtcNow;
-            appoinment.modifiedby = requeststate.usercontext.id;
+            appoinment.modifiedby = actorId;
 
             DbCommand command = db.GetCommand(query);
 
@@ -341,6 +462,20 @@ namespace appointza.Services
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
+                var existing = await RequireOwnedAppointment(db, appoinment.id);
+                var scope = await tenantAccess.GetAsync();
+                if (!scope.Operates(existing.organizationid))
+                {
+                    appoinment.userid = existing.userid;
+                    appoinment.organizationid = existing.organizationid;
+                    appoinment.organisationlocationid = existing.organisationlocationid;
+                    appoinment.ispaid = existing.ispaid;
+                }
+                else
+                {
+                    appoinment.organizationid = scope.OrganisationId;
+                }
+
                 await this.UpdateTransaction(db, appoinment);
             }
             return appoinment;
@@ -359,7 +494,7 @@ namespace appointza.Services
             var command = db.GetCommand(query);
 
             appoinment.modifiedon = DateTime.UtcNow;
-            appoinment.modifiedby = requeststate.usercontext.id;
+            appoinment.modifiedby = CallerScope.ActorId(requeststate.usercontext);
 
             db.AddParameter(command, "id", DbTypes.Types.Long).Value = appoinment.id;
             db.AddParameter(command, "userid", DbTypes.Types.Long).Value = appoinment.userid;
@@ -422,6 +557,7 @@ namespace appointza.Services
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
+                await RequireOwnedAppointment(db, appoinment.id);
                 result = await this.DeleteTransaction(db, appoinment);
 
             }
@@ -444,7 +580,7 @@ namespace appointza.Services
             DbCommand command = db.GetCommand(query);
             db.AddParameter(command, "id", DbTypes.Types.Long).Value = appointmentId;
             db.AddParameter(command, "modifiedon", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-            db.AddParameter(command, "modifiedby", DbTypes.Types.Long).Value = requeststate.usercontext?.id ?? 0;
+            db.AddParameter(command, "modifiedby", DbTypes.Types.Long).Value = CallerScope.ActorId(requeststate.usercontext);
             await db.ExecuteNonQuery(command);
         }
 
@@ -467,7 +603,7 @@ namespace appointza.Services
             DbCommand command = queryBuilder.GetCommand(db);
             db.AddParameter(command, "id", DbTypes.Types.Long).Value = appoinment.id;
             db.AddParameter(command, "version", DbTypes.Types.Integer).Value = appoinment.version;
-            db.AddParameter(command, "modifiedby", DbTypes.Types.Long).Value = requeststate.usercontext.id;
+            db.AddParameter(command, "modifiedby", DbTypes.Types.Long).Value = CallerScope.ActorId(requeststate.usercontext);
             db.AddParameter(command, "modifiedon", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
             if (await db.ExecuteNonQuery(command) > 0)
             {
@@ -481,6 +617,8 @@ namespace appointza.Services
         {
             try
             {
+                var scope = await tenantAccess.GetAsync();
+                scope.ApplyAppointmentRead(req);
                 List<BookedAppoinmentRes> result = null;
                 using (IDb db = await dbprovider.GetDb())
                 {
@@ -684,12 +822,7 @@ namespace appointza.Services
         {
             var result = new UpdateStatusRes { success = false, channels = new List<string>() };
 
-            Appoinment appoinment = (await this.SelectTransaction(db, new AppoinmentSelectReq { id = req.appoinmentid })).FirstOrDefault();
-
-            if (appoinment == null)
-            {
-                return result;
-            }
+            Appoinment appoinment = await RequireOwnedAppointment(db, req.appoinmentid);
 
             string oldStatusCode = appoinment.statuscode ?? "";
             var normalizedStatus = (req.statuscode ?? "").Trim().ToUpperInvariant();
@@ -872,7 +1005,7 @@ namespace appointza.Services
         {
             bool result = false;
 
-            Appoinment appoinment = (await this.SelectTransaction(db, new AppoinmentSelectReq { id = req.appoinmentid })).FirstOrDefault();
+            Appoinment appoinment = await RequireOwnedAppointment(db, req.appoinmentid);
 
             appoinment.status = (int)req.statusid;
             appoinment.statuscode = req.statuscode;

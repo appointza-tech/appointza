@@ -8,27 +8,22 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { NumberInput } from "@/components/ui/number-input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Calendar, CalendarClock, Clock, User, DollarSign, FileText, Plus, Save, Upload, Loader2, X, Check, Eye, Download } from "lucide-react";
+import { Calendar, CalendarClock, Clock, User, DollarSign } from "lucide-react";
 import { format } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { canRescheduleAppointmentStatus } from "@/utils/walkInBooking.util";
-import { Appoinment, BookedAppoinmentRes, TaskItem, FileItem } from "@/models/appoinment.model";
+import { BookedAppoinmentRes, FileItem } from "@/models/appoinment.model";
 import { AppoinmentService } from "@/services/appoinment.service";
 import { FilesService } from "@/services/files.service";
 import { ReferenceValueService } from "@/services/referencevalue.service";
-import { ReferenceTypeService } from "@/services/referencetype.service";
+
 import { ReferenceValue, ReferenceValueSelectReq } from "@/models/referencevalue.model";
 import { sortReferenceValuesByDisplayOrder } from "@/utils/referencevalue.util";
-import { ReferenceType, ReferenceTypeSelectReq } from "@/models/referencetype.model";
 import { Files, FilesSelectReq } from "@/models/files.model";
 import { useAuth } from "@/contexts/AuthContext";
 import FileViewer from "@/components/common/FileViewer";
@@ -44,13 +39,7 @@ interface UserAppointmentDetailsProps {
   onRefresh?: () => void;
 }
 
-interface Task {
-  id: number;
-  task: string;
-  completed: boolean;
-}
-
-const UserAppointmentDetails = ({ appointment, isOpen, onClose, onAppointmentUpdate, onRefresh }: UserAppointmentDetailsProps) => {
+const UserAppointmentDetails = ({ appointment, isOpen, onClose }: UserAppointmentDetailsProps) => {
   const { toast } = useToast();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -76,7 +65,6 @@ const UserAppointmentDetails = ({ appointment, isOpen, onClose, onAppointmentUpd
   const appointmentService = useMemo(() => new AppoinmentService(), []);
   const filesService = useMemo(() => new FilesService(), []);
   const referenceValueService = useMemo(() => new ReferenceValueService(), []);
-  const referenceTypeService = useMemo(() => new ReferenceTypeService(), []);
 
   // Update currentAppointment when appointment prop changes
   useEffect(() => {
@@ -168,18 +156,6 @@ const UserAppointmentDetails = ({ appointment, isOpen, onClose, onAppointmentUpd
             // Parse data type from notes
             const { datatype, description } = parseDataTypeFromNotes(task.notes || "");
             
-            const newTask: TaskItem = {
-              id: task.id,
-              taskname: task.displaytext,
-              description: description,
-              iscompleted: false,
-              completedon: null,
-              completedby: "",
-              priority: 0,
-              datatype: datatype || 'string',
-              value: getDefaultValueForDataType(datatype || 'string')
-            };
-            
             updatedAppointment.tasklist.tasks.push(newTask);
             hasNewTasks = true;
           }
@@ -266,67 +242,6 @@ const UserAppointmentDetails = ({ appointment, isOpen, onClose, onAppointmentUpd
     );
   };
 
-  // Combined save function for all appointment data
-  const handleSaveAll = async () => {
-    if (!currentAppointment.id) return;
-    
-    setIsSavingNotes(true);
-    try {
-      const updatedAppointment = { ...currentAppointment };
-      
-      // Update notes
-      updatedAppointment.notes = notes;
-      
-      // Apply local task values to the appointment tasks
-      if (updatedAppointment.tasklist && updatedAppointment.tasklist.tasks) {
-        updatedAppointment.tasklist.tasks = updatedAppointment.tasklist.tasks.map(task => ({
-          ...task,
-          value: localTaskValues[task.id] !== undefined ? localTaskValues[task.id] : task.value
-        }));
-      }
-      
-      console.log('Saving all appointment data:', { 
-        notes: updatedAppointment.notes,
-        tasklist: updatedAppointment.tasklist,
-        fileid: updatedAppointment.fileid,
-        localValues: localTaskValues 
-      });
-      
-      await appointmentService.update(updatedAppointment);
-      
-      // Clear local values after successful save
-      setLocalTaskValues({});
-      
-      // Update current appointment state
-      setCurrentAppointment(updatedAppointment);
-      
-      // Notify parent component of the update
-      if (onAppointmentUpdate) {
-        onAppointmentUpdate(updatedAppointment);
-      }
-      
-      toast({
-        title: "All Changes Saved",
-        description: "Notes, tasks, and files have been saved successfully.",
-      });
-      
-      // Close the dialog and refresh data
-      onClose();
-      if (onRefresh) {
-        onRefresh();
-      }
-    } catch (error) {
-      console.error('Error saving appointment:', error);
-      toast({
-        title: "Error",
-        description: "Failed to save changes. Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setIsSavingNotes(false);
-    }
-  };
-
   // Helper function to parse data type from task notes
   const parseDataTypeFromNotes = (notes: string): { datatype: string; description: string } => {
     if (!notes) return { datatype: "string", description: "" };
@@ -342,380 +257,6 @@ const UserAppointmentDetails = ({ appointment, isOpen, onClose, onAppointmentUpd
     }
     
     return { datatype: "string", description: notes };
-  };
-
-  // Helper function to get default value based on data type
-  const getDefaultValueForDataType = (datatype: string): any => {
-    switch (datatype.toLowerCase()) {
-      case 'string':
-      case 'text':
-        return '';
-      case 'number':
-      case 'integer':
-      case 'decimal':
-      case 'float':
-        return 0;
-      case 'boolean':
-        return false;
-      case 'date':
-      case 'datetime':
-        return new Date();
-      case 'time':
-        return new Date();
-      default:
-        return '';
-    }
-  };
-
-  // Render input field based on data type
-  const renderInputField = (task: TaskItem) => {
-    const handleValueChange = (newValue: any) => {
-      handleTaskValueUpdate(task.id, newValue);
-    };
-
-    // Use local value if available, otherwise use task.value
-    const currentValue = localTaskValues[task.id] !== undefined ? localTaskValues[task.id] : task.value;
-
-    // Default to string if no data type is specified
-    const dataType = task.datatype?.toLowerCase() || 'string';
-
-    switch (dataType) {
-      case 'string':
-      case 'text':
-        return (
-          <Input
-            type="text"
-            value={currentValue || ''}
-            onChange={(e) => handleValueChange(e.target.value)}
-            placeholder="Enter text value"
-            className="w-full"
-          />
-        );
-      
-      case 'number':
-      case 'integer':
-      case 'decimal':
-      case 'float':
-        return (
-          <NumberInput
-            float
-            value={typeof currentValue === "number" ? currentValue : 0}
-            onValueChange={handleValueChange}
-            placeholder="Enter number value"
-            className="w-full"
-          />
-        );
-      
-      case 'boolean':
-        return (
-          <div className="flex items-center space-x-2">
-            <input
-              type="checkbox"
-              checked={currentValue || false}
-              onChange={(e) => handleValueChange(e.target.checked)}
-              className="rounded"
-            />
-            <span className="text-sm text-muted-foreground">
-              {currentValue ? 'Yes' : 'No'}
-            </span>
-          </div>
-        );
-      
-      case 'date':
-        return (
-          <Input
-            type="date"
-            value={currentValue ? new Date(currentValue).toISOString().split('T')[0] : ''}
-            onChange={(e) => handleValueChange(new Date(e.target.value))}
-            className="w-full"
-          />
-        );
-      
-      case 'datetime':
-        return (
-          <Input
-            type="datetime-local"
-            value={currentValue ? new Date(currentValue).toISOString().slice(0, 16) : ''}
-            onChange={(e) => handleValueChange(new Date(e.target.value))}
-            className="w-full"
-          />
-        );
-      
-      case 'time':
-        return (
-          <Input
-            type="time"
-            value={currentValue ? new Date(currentValue).toTimeString().slice(0, 5) : ''}
-            onChange={(e) => {
-              const today = new Date();
-              const [hours, minutes] = e.target.value.split(':');
-              today.setHours(parseInt(hours), parseInt(minutes));
-              handleValueChange(today);
-            }}
-            className="w-full"
-          />
-        );
-      
-      default:
-        return (
-          <Input
-            type="text"
-            value={currentValue || ''}
-            onChange={(e) => handleValueChange(e.target.value)}
-            placeholder="Enter value"
-            className="w-full"
-          />
-        );
-    }
-  };
-
-  // Handle task value update (store locally, save when user clicks Save All)
-  const handleTaskValueUpdate = (taskId: number, newValue: any) => {
-    // Update the local state only
-    setLocalTaskValues(prev => ({
-      ...prev,
-      [taskId]: newValue
-    }));
-  };
-
-
-  const handleRemoveTask = async (taskId: number) => {
-    if (!currentAppointment.id) return;
-    
-    setIsSavingTask(true);
-    try {
-      // Remove task from appointment's tasklist.tasks
-      const updatedAppointment = { ...currentAppointment };
-      if (updatedAppointment.tasklist && updatedAppointment.tasklist.tasks) {
-        updatedAppointment.tasklist.tasks = updatedAppointment.tasklist.tasks.filter(task => task.id !== taskId);
-      }
-      
-      console.log('Removing task from appointment:', { taskId, tasklist: updatedAppointment.tasklist });
-      
-      // Update current appointment state
-      setCurrentAppointment(updatedAppointment);
-      
-      // Update the appointment prop (this will be saved when user clicks Save All)
-      if (onAppointmentUpdate) {
-        onAppointmentUpdate(updatedAppointment);
-      }
-      
-      toast({
-        title: "Task Removed",
-        description: "Task has been removed. Click 'Save All Changes' to save.",
-      });
-    } catch (error) {
-      console.error('Error removing task:', error);
-      toast({
-        title: "Error",
-        description: "Failed to remove task. Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setIsSavingTask(false);
-    }
-  };
-
-  const toggleTaskCompletion = async (taskId: number) => {
-    try {
-      const taskToUpdate = currentAppointment.tasklist?.tasks?.find(t => t.id === taskId);
-      if (!taskToUpdate) return;
-
-      // Update task completion status in appointment
-      const updatedAppointment = { ...currentAppointment };
-      if (updatedAppointment.tasklist && updatedAppointment.tasklist.tasks) {
-        updatedAppointment.tasklist.tasks = updatedAppointment.tasklist.tasks.map(task => 
-          task.id === taskId 
-            ? { 
-                ...task, 
-                iscompleted: !task.iscompleted,
-                completedon: !task.iscompleted ? new Date() : null,
-                completedby: !task.iscompleted ? "Current User" : ""
-              }
-            : task
-        );
-      }
-      
-      // Update current appointment state
-      setCurrentAppointment(updatedAppointment);
-      
-      // Update the appointment prop (this will be saved when user clicks Save All)
-      if (onAppointmentUpdate) {
-        onAppointmentUpdate(updatedAppointment);
-      }
-
-      toast({
-        title: "Task Updated",
-        description: `Task marked as ${!taskToUpdate.iscompleted ? 'completed' : 'active'}. Click 'Save All Changes' to save.`,
-      });
-    } catch (error) {
-      console.error('Error updating task:', error);
-      toast({
-        title: "Error",
-        description: "Failed to update task. Please try again.",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file || !user?.organisationid) return;
-
-    setIsUploadingFile(true);
-    try {
-      console.log('Uploading file:', { 
-        filename: file.name, 
-        filetype: file.type, 
-        size: file.size
-      });
-      
-      // Use the upload method which handles FormData properly
-      const fileIds = await filesService.upload([file]);
-      
-      if (fileIds && fileIds.length > 0) {
-      // Update appointment with new file
-      const updatedAppointment = { ...appointment };
-        if (!updatedAppointment.fileid) {
-          updatedAppointment.fileid = { files: [] };
-        }
-        if (!updatedAppointment.fileid.files) {
-          updatedAppointment.fileid.files = [];
-        }
-        
-        // Create FileItem with file details
-        const newFileItem: FileItem = {
-          id: fileIds[0],
-          filename: file.name,
-          filepath: "", // Will be set by server
-          filetype: file.type,
-          filesize: file.size,
-          uploadedon: new Date(),
-          uploadedby: user.username || "Current User"
-        };
-        
-        updatedAppointment.fileid.files.push(newFileItem);
-        
-        console.log('Adding file to appointment:', { fileId: fileIds[0], fileid: updatedAppointment.fileid });
-        
-        // Update the current appointment state
-        setCurrentAppointment(updatedAppointment);
-        
-        // Update the appointment prop (this will be saved when user clicks Save All)
-        if (onAppointmentUpdate) {
-          onAppointmentUpdate(updatedAppointment);
-        }
-      
-      toast({
-        title: "File Added",
-        description: "File has been added. Click 'Save All Changes' to save.",
-      });
-      }
-    } catch (error) {
-      console.error('Error uploading file:', error);
-      toast({
-        title: "Error",
-        description: "Failed to upload file. Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setIsUploadingFile(false);
-    }
-  };
-
-  const handleRemoveFile = async (fileId: number) => {
-    if (!currentAppointment.id) return;
-    
-    try {
-      const updatedAppointment = { ...currentAppointment };
-      if (updatedAppointment.fileid && updatedAppointment.fileid.files) {
-        updatedAppointment.fileid.files = updatedAppointment.fileid.files.filter(file => file.id !== fileId);
-      }
-      
-      console.log('Removing file from appointment:', { fileId, fileid: updatedAppointment.fileid });
-      
-      // Update current appointment state
-      setCurrentAppointment(updatedAppointment);
-      
-      // Update the appointment prop (this will be saved when user clicks Save All)
-      if (onAppointmentUpdate) {
-        onAppointmentUpdate(updatedAppointment);
-      }
-      
-      toast({
-        title: "File Removed",
-        description: "File has been removed. Click 'Save All Changes' to save.",
-      });
-    } catch (error) {
-      console.error('Error removing file:', error);
-      toast({
-        title: "Error",
-        description: "Failed to remove file. Please try again.",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleViewFile = (file: FileItem) => {
-    setSelectedFile(file);
-    setIsFileViewerOpen(true);
-  };
-
-  const handleDownloadFile = async (file: FileItem) => {
-    try {
-      const fileUrl = filesService.get(file.id);
-      
-      // Get authentication token
-      const userContext = localStorage.getItem('user_context');
-      let authHeaders: Record<string, string> = {};
-      
-      if (userContext) {
-        const user = JSON.parse(userContext);
-        const token = user.accesstoken;
-        if (token) {
-          authHeaders['Authorization'] = `Bearer ${token}`;
-        }
-      }
-
-      // Fetch file content
-      const response = await fetch(fileUrl, {
-        method: 'GET',
-        headers: {
-          'Accept': '*/*',
-          ...authHeaders
-        }
-      });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        
-        // Create download link
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = file.filename;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        
-        // Clean up
-        URL.revokeObjectURL(url);
-        
-        toast({
-          title: "Download started",
-          description: `Downloading ${file.filename}`,
-        });
-      } else {
-        throw new Error('Failed to download file');
-      }
-    } catch (error) {
-      console.error('Error downloading file:', error);
-      toast({
-        title: "Error",
-        description: "Failed to download file. Please try again.",
-        variant: "destructive",
-      });
-    }
   };
 
   return (

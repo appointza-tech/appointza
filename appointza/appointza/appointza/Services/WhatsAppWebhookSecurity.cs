@@ -58,6 +58,16 @@ namespace appointza.Services
             return CryptographicOperations.FixedTimeEquals(left, right);
         }
 
+        /// <summary>
+        /// Unsigned inbound webhooks are allowed only in Development/Testing when the Meta
+        /// app secret is not configured yet. Production must reject them.
+        /// </summary>
+        public static bool AllowUnsignedWhenSecretMissing(string? environmentName)
+        {
+            return string.Equals(environmentName, "Development", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(environmentName, "Testing", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static string ComputeSignatureHeader(string appSecret, string rawBody)
         {
             using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(appSecret));

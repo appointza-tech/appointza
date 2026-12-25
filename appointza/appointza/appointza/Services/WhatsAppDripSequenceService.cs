@@ -1068,13 +1068,10 @@ namespace appointza.Services
 
         private long RequireOrg()
         {
-            try
-            {
-                var ctx = _requestState.usercontext;
-                if (ctx != null && ctx.organisationid > 0) return ctx.organisationid;
-            }
-            catch { /* ignore */ }
-            throw new Exception("Organisation is required.");
+            var resolver = new OrganisationScopeResolver(new TenantAccessService(_dbProvider, _requestState), _requestState);
+            var orgId = resolver.ResolveAsync(0, requireClientsPermission: true).GetAwaiter().GetResult();
+            if (orgId <= 0) throw new Exception("Organisation is required.");
+            return orgId;
         }
 
         private static string NormalizePhone(string? value) =>

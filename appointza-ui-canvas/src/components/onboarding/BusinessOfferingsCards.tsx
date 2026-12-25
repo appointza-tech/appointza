@@ -2,14 +2,14 @@ import { BedDouble, CalendarCheck, CalendarDays, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { OnboardingOfferingKey } from "@/models/organisationOnboarding.model";
 
-export type BusinessOfferingOption = {
+type BusinessOfferingOption = {
   key: OnboardingOfferingKey;
   title: string;
   description: string;
   icon: typeof BedDouble;
 };
 
-export const BUSINESS_OFFERING_OPTIONS: BusinessOfferingOption[] = [
+const BUSINESS_OFFERING_OPTIONS: BusinessOfferingOption[] = [
   {
     key: "stay",
     title: "Stay & Accommodation",

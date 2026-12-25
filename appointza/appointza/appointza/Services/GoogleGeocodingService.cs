@@ -13,7 +13,7 @@ namespace appointza.Services
         {
             _httpClient = httpClient;
             _logger = logger;
-            // BUG-06: configuration / env only — never hard-code a Maps key fallback.
+            // Configuration / env only — never hard-code a Maps key fallback.
             _apiKey = (
                 configuration["GoogleMapsApiKey"]
                 ?? configuration["ApplicationSettings:GoogleMapsApiKey"]
@@ -39,6 +39,12 @@ namespace appointza.Services
                 }
 
                 // Construct the full address
+                if (string.IsNullOrWhiteSpace(_apiKey))
+                {
+                    _logger.LogWarning("GoogleMapsApiKey is not configured.");
+                    return new GeocodingResult { Success = false, ErrorMessage = "Google Maps API key is not configured." };
+                }
+
                 var fullAddress = BuildFullAddress(address1, address2, pincode, city, state, country);
                 
                 // Encode the address for URL

@@ -1,17 +1,17 @@
-export type IntegrationProvider = "whatsapp" | "email";
+type IntegrationProvider = "whatsapp" | "email";
 
-export type IntegrationStatus =
+type IntegrationStatus =
   | "connected"
   | "expired"
   | "disconnected"
   | "error"
   | "authorization_expired";
 
-export type WebhookStatus = "subscribed" | "not_subscribed" | "error";
+type WebhookStatus = "subscribed" | "not_subscribed" | "error";
 
 export type EmailProvider = "gmail" | "google_workspace" | "microsoft365" | "smtp";
 
-export interface WhatsAppConnectionSafe {
+interface WhatsAppConnectionSafe {
   id: number;
   integration_id: number;
   waba_id: string;
@@ -34,7 +34,7 @@ export interface WhatsAppConnectionSafe {
   inbound_delivery_message?: string;
 }
 
-export interface EmailConnectionSafe {
+interface EmailConnectionSafe {
   id: number;
   integration_id: number;
   email_provider: EmailProvider | string;

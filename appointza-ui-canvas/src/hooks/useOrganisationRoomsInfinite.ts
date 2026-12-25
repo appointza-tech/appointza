@@ -5,7 +5,7 @@ import { organisationRoomsQueryKey } from "@/hooks/useOrganisationRooms";
 
 export const ROOM_PAGE_SIZE = 60;
 
-export async function fetchOrganisationRoomsPage(
+async function fetchOrganisationRoomsPage(
   organisationId: number,
   locationId: number,
   skip = 0,

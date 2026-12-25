@@ -14,6 +14,7 @@ namespace appointza.Services
         private readonly IDbProvider _dbProvider;
         private readonly RequestState _requestState;
         private readonly ILogger<WhatsAppCampaignService> _logger;
+        private readonly OrganisationScopeResolver _orgScope;
 
         public WhatsAppCampaignService(
             IDbProvider dbProvider,
@@ -23,6 +24,7 @@ namespace appointza.Services
             _dbProvider = dbProvider;
             _requestState = requestState;
             _logger = logger;
+            _orgScope = new OrganisationScopeResolver(new TenantAccessService(dbProvider, requestState), requestState);
         }
 
         public async Task<List<WhatsAppCampaignDto>> Select(WhatsAppCampaignSelectReq req)
@@ -1272,13 +1274,9 @@ namespace appointza.Services
 
         private long RequireOrg()
         {
-            try
-            {
-                var ctx = _requestState.usercontext;
-                if (ctx != null && ctx.organisationid > 0) return ctx.organisationid;
-            }
-            catch { /* ignore */ }
-            throw new Exception("Organisation is required.");
+            var orgId = _orgScope.ResolveAsync(0, requireClientsPermission: true).GetAwaiter().GetResult();
+            if (orgId <= 0) throw new Exception("Organisation is required.");
+            return orgId;
         }
 
         private long SafeUserId()

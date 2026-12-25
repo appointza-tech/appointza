@@ -176,7 +176,7 @@ const buildVideoEmbedUrl = (raw: string): string => {
   }
 };
 
-export const resolveSiteOrganisationId = (siteData: SiteDetailsItem): number => {
+const resolveSiteOrganisationId = (siteData: SiteDetailsItem): number => {
   const fromOrg = siteData.organisationdetail?.id ?? 0;
   if (fromOrg > 0) return fromOrg;
   const fromLocation = siteData.locationdetail?.organisationid ?? 0;

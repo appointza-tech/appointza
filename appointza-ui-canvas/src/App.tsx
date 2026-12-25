@@ -116,7 +116,10 @@ const OrganizationPublicPage = lazy(() => import("./pages/OrganizationPublicPage
 const DynamicTemplatePage = lazy(() => import("./pages/DynamicTemplatePage"));
 const CustomDomainRedirect = lazy(() => import("./pages/CustomDomainRedirect"));
 const TurfDirectoryPage = lazy(() => import("./pages/TurfDirectoryPage"));
-const CampuszaStaff = lazy(() => import("./pages/campusza/Staff"));
+const SocialLayout = lazy(() => import("./pages/organization/social/SocialLayout"));
+const SocialAccounts = lazy(() => import("./pages/organization/social/SocialAccounts"));
+const SocialComposer = lazy(() => import("./pages/organization/social/SocialComposer"));
+const SocialCalendar = lazy(() => import("./pages/organization/social/SocialCalendar"));
 
 /** Lightweight route-chunk fallback — matches existing auth/loader styling. */
 const RouteChunkFallback = () => (
@@ -436,19 +439,18 @@ const AppRoutes = () => {
           <Route path="clients/:clientId/book" element={<ClientBookAppointment />} />
           <Route path="hospitality" element={<HospitalityContentPage />} />
           <Route path="assets" element={<OrganizationAssets />} />
+          <Route path="social" element={<SocialLayout />}>
+            <Route index element={<Navigate to="/organization/social/calendar" replace />} />
+            <Route path="accounts" element={<SocialAccounts />} />
+            <Route path="compose" element={<SocialComposer />} />
+            <Route path="calendar" element={<SocialCalendar />} />
+          </Route>
           <Route path="organisation" element={<OrganisationLegacyRedirect />} />
           <Route path="rooms" element={<Navigate to="/organization/hospitality" replace />} />
           <Route path="rooms/definitions" element={<RoomDefinitionsPage />} />
           <Route path="rooms/status" element={<RoomStatusPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
-        
-        {/* Campusza route - no Appointza layout */}
-        <Route path="/campusza/staff" element={
-          <ProtectedRouteWrapper redirectTo="/login">
-            <CampuszaStaff />
-          </ProtectedRouteWrapper>
-        } />
         
         {/* Catch-all route */}
         <Route path="*" element={<NotFound />} />

@@ -29,7 +29,6 @@ namespace appointza.Authentication.Services
         GoogleGeocodingService googlegeocodingservice;
   
         ILogger<UsersService> logger;
-        UserSocketService usersocketservice;
         OrganisationService organisationservice;
         StaffService staffService;
         public UsersService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, 
@@ -763,6 +762,7 @@ namespace appointza.Authentication.Services
             binary.Append(req.editandviewTemplates ? "1" : "0");
             binary.Append(req.editandviewPaymentSettings ? "1" : "0");
             binary.Append(req.editandviewBusinessvalues ? "1" : "0");
+            binary.Append(req.editandviewSocial ? "1" : "0");
             return BinaryToHex(binary.ToString());
         }
 

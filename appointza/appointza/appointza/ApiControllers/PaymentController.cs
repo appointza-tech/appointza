@@ -1,3 +1,4 @@
+using appointza.Authentication.Utils;
 using Microsoft.AspNetCore.Mvc;
 using appointza.Models;
 using appointza.Services;
@@ -7,6 +8,7 @@ namespace appointza.ApiControllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authenticate]
     public class PaymentController : ControllerBase
     {
         private readonly PaymentService paymentService;

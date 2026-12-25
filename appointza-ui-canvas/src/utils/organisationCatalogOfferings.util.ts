@@ -13,12 +13,6 @@ const OFFERING_ORDER: CatalogOfferingKind[] = ["services", "events", "rooms"];
 /** All selectable offering types in the organisation profile editor. */
 export const ALL_CATALOG_OFFERING_KINDS: CatalogOfferingKind[] = [...OFFERING_ORDER];
 
-export type CatalogOfferingAvailability = Record<CatalogOfferingKind, boolean>;
-
-export function emptyCatalogAvailability(): CatalogOfferingAvailability {
-  return { services: false, events: false, rooms: false };
-}
-
 export function parseCatalogOfferings(attributesJson?: string | null): CatalogOfferingKind[] {
   if (!attributesJson?.trim()) return [];
   try {
@@ -76,19 +70,6 @@ export function resolveInitialCatalogOfferings(
   return OFFERING_ORDER.filter((kind) => merged.has(kind));
 }
 
-export function resolveSelectedCatalogOfferings(
-  attributesJson: string | undefined,
-  organisationType: OrganisationType | string | undefined,
-  availability: CatalogOfferingAvailability,
-): CatalogOfferingKind[] {
-  const fromAttributes = parseCatalogOfferings(attributesJson);
-  const seed =
-    fromAttributes.length > 0
-      ? fromAttributes
-      : defaultOfferingsForOrganisationType(organisationType);
-  return OFFERING_ORDER.filter((kind) => availability[kind] && seed.includes(kind));
-}
-
 export function organisationTypeFromCatalogOfferings(
   offerings: CatalogOfferingKind[],
 ): OrganisationType {
@@ -97,12 +78,6 @@ export function organisationTypeFromCatalogOfferings(
   if (hasRooms && hasServiceSide) return "both";
   if (hasRooms) return "hospitality";
   return "service";
-}
-
-export function availableOfferingKinds(
-  availability: CatalogOfferingAvailability,
-): CatalogOfferingKind[] {
-  return OFFERING_ORDER.filter((kind) => availability[kind]);
 }
 
 export function normalizeCatalogTab(

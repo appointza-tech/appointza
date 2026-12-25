@@ -192,6 +192,8 @@ public string notes { get; set; }
         public long userid { get; set; }
          
         public DateTime? appointmentdate {  get; set; }
+        public int? page { get; set; }
+        public int? pageSize { get; set; }
     }
     public class AppoinmentDeleteReq
     {

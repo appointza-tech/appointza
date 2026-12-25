@@ -2,12 +2,12 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { OrganisationServicesSelectReq, PublicServiceCatalogueItem } from '@/models/organisationservices.model';
 import { OrganisationServicesService } from '@/services/organisationservices.service';
 
-export const PUBLIC_SERVICE_PAGE_SIZE = 80;
+const PUBLIC_SERVICE_PAGE_SIZE = 80;
 
-export const publicServiceCatalogueQueryKey = (search: string) =>
+const publicServiceCatalogueQueryKey = (search: string) =>
   ['public-service-catalogue', search] as const;
 
-export async function fetchPublicServiceCatalogue(
+async function fetchPublicServiceCatalogue(
   search = '',
   skip = 0,
   take = PUBLIC_SERVICE_PAGE_SIZE,

@@ -97,6 +97,15 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
       '/organization/crm/sales-profile': 'editandviewClients',
       '/organization/crm/business-profile': 'editandviewClients',
       '/organization/reference-values': 'editandviewBusinessvalues',
+      '/organization/timing': 'editandviewBusinessHours',
+      '/organization/staff': 'editandviewStaffManagement',
+      '/organization/templates': 'editandviewTemplates',
+      '/organization/template-builder': 'editandviewTemplates',
+      '/organization/payment-settings': 'editandviewPaymentSettings',
+      '/organization/social': 'editandviewSocial',
+      '/organization/social/accounts': 'editandviewSocial',
+      '/organization/social/compose': 'editandviewSocial',
+      '/organization/social/calendar': 'editandviewSocial',
     };
     
     // Check exact match first
@@ -132,6 +141,15 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
       }
     }
     
+    // Owner-only workspace screens stay hidden from staff, matching the sidebar.
+    if (
+      route.startsWith('/organization/hospitality') ||
+      route.startsWith('/organization/rooms') ||
+      route.startsWith('/organization/assets')
+    ) {
+      return false;
+    }
+
     // If route not in map, allow access (for routes like /organization/profile, etc.)
     return true;
   };

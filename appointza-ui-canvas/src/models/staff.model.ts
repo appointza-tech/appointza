@@ -46,11 +46,7 @@ export class UsersPermissionData {
   editandviewTemplates: boolean = false;
   editandviewPaymentSettings: boolean = false;
   editandviewBusinessvalues: boolean = false;
-}
-
-export class UsersPermissionGroupData {
-  view: boolean = false;
-  manage: boolean = false;
+  editandviewSocial: boolean = false;
 }
 
 export class StaffSelectReq {

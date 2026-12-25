@@ -166,10 +166,6 @@ Staff members only see menu items their **permissions** allow.
 - **Organization settings:** Notifications and preferences at business level.
 - **Profile / Settings hub:** Central place for **account profile**, **hours**, **staff**, **locations**, **templates**, **payments**, and **reference data** — individual tabs may be hidden for **staff** with limited permissions.
 
-### 3.14 Integrated products (if enabled)
-
-- **Campusza:** Staff menu for education-oriented features if your tenant uses it.
-
 ---
 
 ## 4. Tips and troubleshooting

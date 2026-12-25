@@ -1,7 +1,7 @@
 /** Calendar date helpers for event_date / from_date / to_date (no timezone shift). */
 
 /** Parse API date or datetime as local calendar date using the YYYY-MM-DD portion only. */
-export function parseApiDateOnly(raw: Date | string | null | undefined): Date | null {
+function parseApiDateOnly(raw: Date | string | null | undefined): Date | null {
   if (raw == null || raw === "") return null;
 
   if (raw instanceof Date) {
@@ -24,13 +24,6 @@ export function toDateInputValue(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
-}
-
-/** Parse `YYYY-MM-DD` from a date input as local midnight (not UTC). */
-export function parseDateInputValue(ymd: string): Date {
-  const [y, m, day] = ymd.split("-").map((p) => parseInt(p, 10));
-  if (!y || !m || !day) return new Date(NaN);
-  return new Date(y, m - 1, day, 0, 0, 0, 0);
 }
 
 /** Format any event date value as YYYY-MM-DD (for inputs, API, and storage). */

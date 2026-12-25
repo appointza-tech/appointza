@@ -90,16 +90,7 @@ export function isPublicSiteCacheStale(locationId: number): boolean {
   return localStorage.getItem(staleKey(locationId)) != null;
 }
 
-export function markPublicSiteCacheStale(locationId: number): void {
-  if (locationId <= 0) return;
-  try {
-    localStorage.setItem(staleKey(locationId), String(Date.now()));
-  } catch {
-    // ignore
-  }
-}
-
-export function clearPublicSiteCacheStale(locationId: number): void {
+function clearPublicSiteCacheStale(locationId: number): void {
   if (locationId <= 0) return;
   try {
     localStorage.removeItem(staleKey(locationId));
@@ -164,48 +155,4 @@ export function markPublicSiteSubdomainStale(customUrl: string): void {
   } catch {
     // ignore
   }
-}
-
-/** Fingerprint site payload — refetch only when this changes or cache is marked stale. */
-export function buildPublicSiteVersionKey(
-  siteData: {
-    locationdetail?: { id?: number; version?: number; modifiedon?: string | Date; templateid?: number };
-    organisationdetail?: { version?: number; modifiedon?: string | Date };
-    orgnaisatinservice?: Array<{ id?: number; version?: number; modifiedon?: string | Date }>;
-    OrganisationServiceTiming?: Array<{ id?: number; version?: number; modifiedon?: string | Date }>;
-    template_html?: string;
-    hospitality_profile?: { updated_at?: string } | null;
-    hospitality_rooms?: Array<{ id?: number; updated_at?: string }>;
-  },
-  publicEvents: Array<{ id?: number; updated_at?: string | Date; modifiedon?: string | Date }> = [],
-): string {
-  const loc = siteData.locationdetail ?? {};
-  const org = siteData.organisationdetail ?? {};
-  const services = siteData.orgnaisatinservice ?? [];
-  const timings = siteData.OrganisationServiceTiming ?? [];
-  const rooms = siteData.hospitality_rooms ?? [];
-
-  const part = (items: Array<{ id?: number; version?: number; modifiedon?: string | Date }>) =>
-    items
-      .map((item) => `${item.id ?? 0}:${item.version ?? 0}:${String(item.modifiedon ?? "")}`)
-      .join("|");
-
-  const eventsPart = publicEvents
-    .map((item) => `${item.id ?? 0}:${String(item.updated_at ?? item.modifiedon ?? "")}`)
-    .join("|");
-
-  return [
-    loc.id ?? 0,
-    loc.version ?? 0,
-    String(loc.modifiedon ?? ""),
-    loc.templateid ?? 0,
-    org.version ?? 0,
-    String(org.modifiedon ?? ""),
-    (siteData.template_html ?? "").length,
-    part(services),
-    part(timings),
-    eventsPart,
-    String(siteData.hospitality_profile?.updated_at ?? ""),
-    rooms.map((r) => `${r.id}:${r.updated_at ?? ""}`).join("|"),
-  ].join("::");
 }

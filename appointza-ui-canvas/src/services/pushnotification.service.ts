@@ -4,13 +4,6 @@ import { getFirebaseMessaging, getVapidKey, initializeFirebase } from '@/config/
 import { getToken } from 'firebase/messaging';
 import { UsersService } from './users.service';
 
-export interface PushNotificationPayload {
-  title: string;
-  body: string;
-  data?: Record<string, any>;
-  type?: string;
-}
-
 class PushNotificationService {
   private usersService: UsersService;
   private fcmToken: string | null = null;

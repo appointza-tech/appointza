@@ -43,10 +43,6 @@ export function organizationTemplatesRoute(isSetupComplete: boolean): string {
     : "/organization/templates";
 }
 
-export function locationNeedsWebsiteTemplate(templateid?: number | null): boolean {
-  return !templateid || templateid <= 0;
-}
-
 /** True when the location points at a template this organisation owns (saved in builder). */
 export function locationHasAssignedOrgTemplate(
   templateid: number | undefined | null,

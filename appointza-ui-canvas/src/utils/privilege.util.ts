@@ -1,55 +1,41 @@
 import { UsersPermissionData } from '@/models/users.model';
 
 /**
- * Utility functions for checking staff privileges
+ * Staff permissions are a single boolean per area (`editandview*`).
  */
 export class PrivilegeUtil {
-  /**
-   * Check if user has view access to a specific permission group
-   */
   static hasViewAccess(permission: UsersPermissionData | null | undefined, permissionGroup: keyof UsersPermissionData): boolean {
     if (!permission) return false;
-    const group = permission[permissionGroup];
-    return group?.view === true;
+    return permission[permissionGroup] === true;
   }
 
-  /**
-   * Check if user has manage access to a specific permission group
-   */
   static hasManageAccess(permission: UsersPermissionData | null | undefined, permissionGroup: keyof UsersPermissionData): boolean {
-    if (!permission) return false;
-    const group = permission[permissionGroup];
-    return group?.manage === true;
+    return this.hasViewAccess(permission, permissionGroup);
   }
 
-  /**
-   * Check if user has either view or manage access
-   */
   static hasAccess(permission: UsersPermissionData | null | undefined, permissionGroup: keyof UsersPermissionData): boolean {
-    return this.hasViewAccess(permission, permissionGroup) || this.hasManageAccess(permission, permissionGroup);
+    return this.hasViewAccess(permission, permissionGroup);
   }
 
-  /**
-   * Route to permission mapping
-   * Maps organization routes to required permission groups
-   */
   static getRequiredPermission(route: string): keyof UsersPermissionData | null {
     const routeMap: Record<string, keyof UsersPermissionData> = {
-      '/organization/dashboard': 'dashboard',
-      '/organization/appointments': 'approveappoinment',
-      '/organization/services': 'manageservices',
-      '/organization/timing': 'manageservices', // Timing is part of service management
-      '/organization/staff': 'createstaff',
-      '/organization/clients': 'viewcustomers',
-      '/organization/crm': 'viewcustomers',
+      '/organization/dashboard': 'editandviewDashboard',
+      '/organization/appointments': 'editandviewAppointments',
+      '/organization/services': 'editandviewCreateService',
+      '/organization/timing': 'editandviewBusinessHours',
+      '/organization/staff': 'editandviewStaffManagement',
+      '/organization/clients': 'editandviewClients',
+      '/organization/crm': 'editandviewClients',
+      '/organization/social': 'editandviewSocial',
+      '/organization/templates': 'editandviewTemplates',
+      '/organization/template-builder': 'editandviewTemplates',
+      '/organization/payment-settings': 'editandviewPaymentSettings',
     };
 
-    // Check exact match first
     if (routeMap[route]) {
       return routeMap[route];
     }
 
-    // Check if route starts with any mapped route
     for (const [mappedRoute, permission] of Object.entries(routeMap)) {
       if (route.startsWith(mappedRoute)) {
         return permission;
@@ -59,82 +45,40 @@ export class PrivilegeUtil {
     return null;
   }
 
-  /**
-   * Check if user can access a specific route
-   * @param permission User's permission data
-   * @param route Route path to check
-   * @param requireManage If true, requires manage access; if false, view access is sufficient
-   */
   static canAccessRoute(
     permission: UsersPermissionData | null | undefined,
     route: string,
-    requireManage: boolean = false
+    _requireManage: boolean = false
   ): boolean {
-    // If no permission data, deny access (for staff users)
     if (!permission) {
       return false;
     }
 
     const requiredPermission = this.getRequiredPermission(route);
-    
-    // If route doesn't require specific permission, allow access
     if (!requiredPermission) {
       return true;
     }
 
-    // Check access based on requirement
-    if (requireManage) {
-      return this.hasManageAccess(permission, requiredPermission);
-    } else {
-      return this.hasAccess(permission, requiredPermission);
-    }
+    return this.hasAccess(permission, requiredPermission);
   }
 
-  /**
-   * Check if staff user has dashboard access
-   */
   static hasDashboardAccess(permission: UsersPermissionData | null | undefined): boolean {
-    return this.hasAccess(permission, 'dashboard');
+    return this.hasAccess(permission, 'editandviewDashboard');
   }
 
-  /**
-   * Check if staff user has appointment access
-   */
-  static hasAppointmentAccess(permission: UsersPermissionData | null | undefined, requireManage: boolean = false): boolean {
-    if (requireManage) {
-      return this.hasManageAccess(permission, 'approveappoinment');
-    }
-    return this.hasAccess(permission, 'approveappoinment');
+  static hasAppointmentAccess(permission: UsersPermissionData | null | undefined, _requireManage: boolean = false): boolean {
+    return this.hasAccess(permission, 'editandviewAppointments');
   }
 
-  /**
-   * Check if staff user has service management access
-   */
-  static hasServiceAccess(permission: UsersPermissionData | null | undefined, requireManage: boolean = false): boolean {
-    if (requireManage) {
-      return this.hasManageAccess(permission, 'manageservices');
-    }
-    return this.hasAccess(permission, 'manageservices');
+  static hasServiceAccess(permission: UsersPermissionData | null | undefined, _requireManage: boolean = false): boolean {
+    return this.hasAccess(permission, 'editandviewCreateService');
   }
 
-  /**
-   * Check if staff user has location management access
-   */
-  static hasLocationAccess(permission: UsersPermissionData | null | undefined, requireManage: boolean = false): boolean {
-    if (requireManage) {
-      return this.hasManageAccess(permission, 'managelocations');
-    }
-    return this.hasAccess(permission, 'managelocations');
+  static hasLocationAccess(permission: UsersPermissionData | null | undefined, _requireManage: boolean = false): boolean {
+    return this.hasAccess(permission, 'editandviewLocationManagement');
   }
 
-  /**
-   * Check if staff user has staff management access
-   */
-  static hasStaffManagementAccess(permission: UsersPermissionData | null | undefined, requireManage: boolean = false): boolean {
-    if (requireManage) {
-      return this.hasManageAccess(permission, 'createstaff');
-    }
-    return this.hasAccess(permission, 'createstaff');
+  static hasStaffManagementAccess(permission: UsersPermissionData | null | undefined, _requireManage: boolean = false): boolean {
+    return this.hasAccess(permission, 'editandviewStaffManagement');
   }
 }
-

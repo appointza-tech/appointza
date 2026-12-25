@@ -1,17 +1,11 @@
-import { useState, useRef, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { NumberInput } from "@/components/ui/number-input";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -21,7 +15,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,7 +26,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  Check,
   Edit,
   Plus,
   Search,
@@ -43,15 +35,8 @@ import {
   ArrowRight,
   Layers,
   Calendar,
-  Users,
-  DollarSign,
-  MapPin,
-  Upload,
-  X,
-  Camera,
   Ticket,
   ClipboardList,
-  Save,
   LayoutGrid,
   List,
   MoreHorizontal,
@@ -80,7 +65,6 @@ import { useEvents } from "@/hooks/useEvents";
 import { useEventBookingForm } from "@/hooks/useEventBookingForm";
 import { EventFormFieldsEditor } from "@/components/organization/EventFormFieldsEditor";
 import { EventDetailsFormFields } from "@/components/organization/EventDetailsFormFields";
-import { ServicePricingFields } from "@/components/organization/ServicePricingFields";
 import { ResponsiveEditSheet } from "@/components/organization/ResponsiveEditSheet";
 import {
   ComboEditorFields,
@@ -223,17 +207,6 @@ const OrganizationServices = () => {
       setSelectedLocationId(locations[0].id);
     }
   }, [locations, selectedLocationId]);
-
-  const organisationDisplayName = useMemo(() => {
-    try {
-      const raw = localStorage.getItem("user_context");
-      if (!raw) return "Your business";
-      const parsed = JSON.parse(raw) as { organisationname?: string };
-      return parsed.organisationname?.trim() || "Your business";
-    } catch {
-      return "Your business";
-    }
-  }, []);
 
   // Event image upload state
   const [eventImages, setEventImages] = useState<number[]>([]);
@@ -939,14 +912,6 @@ const OrganizationServices = () => {
       eventToSave.remainingslot = eventToSave.slot_limit || 0;
     }
     return eventToSave;
-  };
-
-  const handleEnableClick = () => {
-    if (!isComplete && nextStep) {
-      navigate(onboardingStepRoute(nextStep));
-      return;
-    }
-    navigate("/organization/dashboard");
   };
 
   const filteredEvents = events.filter((eventItem) => {

@@ -22,7 +22,7 @@ type ServiceFormShellProps = {
   embedded?: boolean;
 };
 
-export function ServiceFormShell({
+function ServiceFormShell({
   title,
   description,
   icon: Icon,

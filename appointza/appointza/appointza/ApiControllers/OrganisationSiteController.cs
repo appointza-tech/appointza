@@ -188,7 +188,7 @@ namespace appointza.Controllers
                     });
                 }
 
-                var apiBaseUrl = $"{Request.Scheme}://{Request.Host}";
+                var apiBaseUrl = PublicRequestOrigin.From(Request);
                 var frontendBaseUrl = Request.Headers["Origin"].FirstOrDefault()
                     ?? Request.Headers["Referer"].FirstOrDefault()
                     ?? apiBaseUrl;
@@ -263,7 +263,7 @@ namespace appointza.Controllers
                     });
                 }
 
-                var apiBaseUrl = $"{Request.Scheme}://{Request.Host}";
+                var apiBaseUrl = PublicRequestOrigin.From(Request);
                 var frontendBaseUrl = Request.Headers["Origin"].FirstOrDefault()
                     ?? Request.Headers["Referer"].FirstOrDefault()
                     ?? apiBaseUrl;
@@ -748,7 +748,7 @@ namespace appointza.Controllers
                 return Ok(result);
             }
 
-            var apiBaseUrl = $"{Request.Scheme}://{Request.Host}";
+            var apiBaseUrl = PublicRequestOrigin.From(Request);
             var frontendBaseUrl = Request.Headers["Origin"].FirstOrDefault() ?? apiBaseUrl;
             var events = PublicTemplateContentRequirements.RequiresEvents(templateHtml)
                 ? await eventService.Select(new EventSelectReq

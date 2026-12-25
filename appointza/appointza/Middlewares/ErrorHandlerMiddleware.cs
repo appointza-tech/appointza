@@ -36,6 +36,19 @@ namespace appointza.Middlewares
                 response.ContentType = "application/json";
                 var traceId = Activity.Current?.Id ?? context.TraceIdentifier;
 
+                if (error is UnauthorizedAccessException)
+                {
+                    _logger.LogWarning("Unauthorized request {Path} {TraceId}", context.Request.Path, traceId);
+                    response.StatusCode = (int)HttpStatusCode.Unauthorized;
+                    await response.WriteAsync(JsonSerializer.Serialize(new
+                    {
+                        title = "Unauthorized",
+                        message = "Unauthorized",
+                        traceId,
+                    }));
+                    return;
+                }
+
                 if (error is AppException appEx)
                 {
                     _logger.LogWarning(appEx, "[HANDLED EXCEPTION] {Message}", appEx.Message);
@@ -44,6 +57,7 @@ namespace appointza.Middlewares
                     {
                         title = appEx.Message,
                         detail = appEx.Message,
+                        message = appEx.Message,
                         traceId,
                     };
                     await response.WriteAsync(JsonSerializer.Serialize(payload));
@@ -60,6 +74,7 @@ namespace appointza.Middlewares
                     {
                         title = "Something went wrong",
                         detail = error.Message,
+                        message = error.Message,
                         traceId,
                     };
                 }
@@ -68,6 +83,7 @@ namespace appointza.Middlewares
                     body = new
                     {
                         title = "Something went wrong",
+                        message = "An unexpected error occurred.",
                         traceId,
                     };
                 }

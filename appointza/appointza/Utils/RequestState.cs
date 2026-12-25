@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
 using appointza.Models;
-using appointza.Models.Campusza;
 using appointza.Services;
 
 namespace appointza.Utils
@@ -100,24 +99,12 @@ namespace appointza.Utils
                 return (bool)_ismobile;
             }
         }
+        public string RemoteIp =>
+            _accessor.HttpContext?.Connection.RemoteIpAddress?.ToString() ?? "";
+
         public String GetBaseUrl()
         {
-            return _accessor.HttpContext != null ? $"{_accessor.HttpContext.Request.Scheme}://{_accessor.HttpContext.Request.Host}" : "";
-        }
-
-        /// <summary>Campusza org UUID from JWT (campusza_usercontext), when present.</summary>
-        public string? CampuszaOrganizationId
-        {
-            get
-            {
-                if (_accessor.HttpContext?.Items["campusza_usercontext"] is UserLoginRes ctx
-                    && !string.IsNullOrWhiteSpace(ctx.organizationId))
-                {
-                    return ctx.organizationId.Trim();
-                }
-
-                return null;
-            }
+            return _accessor.HttpContext != null ? PublicRequestOrigin.From(_accessor.HttpContext.Request) : "";
         }
 
         private string? _useragent = null;

@@ -1,4 +1,4 @@
-export type WhatsAppCampaignStatus =
+type WhatsAppCampaignStatus =
   | "draft"
   | "validating"
   | "ready"

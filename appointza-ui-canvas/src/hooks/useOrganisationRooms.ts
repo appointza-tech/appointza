@@ -7,7 +7,7 @@ export const organisationRoomsQueryKey = (
   locationId: number,
 ) => ['organisation-rooms', organisationId, locationId] as const;
 
-export async function fetchOrganisationRooms(
+async function fetchOrganisationRooms(
   organisationId: number,
   locationId: number,
 ): Promise<OrganisationRoom[]> {

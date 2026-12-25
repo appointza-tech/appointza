@@ -11,7 +11,6 @@ using appointza.AI.Knowledge;
 using appointza.AI.Orchestration;
 using appointza.AI.Providers;
 using appointza.AI.Tools;
-using CampuszaServices = appointza.Services.Campusza;
 using Microsoft.Extensions.Options;
 
 namespace appointza
@@ -20,7 +19,6 @@ namespace appointza
     {
         public static void AddCustomServices(this IServiceCollection services)
         {
-            services.AddSingleton<UserSocketService>();
             services.AddSingleton<RequestResponseFileLogger>();
             services.AddSingleton<IQueryBuilderProvider, QueryBuilderProvider>();
             services.AddTransient<CustomCryptography>();
@@ -67,13 +65,18 @@ namespace appointza
             services.AddScoped<Authentication.Services.UserSessionService>(); // Changed from Transient to Scoped - moved to Authentication
             services.AddScoped<Authentication.Services.UsersService>(); // Changed from Transient to Scoped - moved to Authentication
             services.AddScoped<Authentication.Services.AuthService>(); // Authentication service
-            services.AddScoped<CampuszaAuthService>();
-            services.AddScoped<PlatformUserCredentialService>();
             services.AddScoped<UserProductProfileService>();
             services.AddScoped<ReferenceTypeService>(); // Changed from Transient to Scoped
             services.AddScoped<ReferenceValueService>();
             services.AddScoped<OrganisationServicesService>();
             services.AddScoped<OrganisationServiceTimingService>();
+            services.AddScoped<TenantAccessService>();
+            services.AddScoped<OrganisationScopeResolver>();
+            services.AddSingleton<PublicOrgCache>();
+            services.AddSingleton<IMediaStorageProvider>(sp =>
+                MediaStorageFactory.Create(
+                    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<ApplicationEnvironment>>().Value,
+                    sp.GetRequiredService<ILoggerFactory>()));
             services.AddScoped<AppoinmentService>();
             services.AddScoped<StaffService>();
             services.AddScoped<TimelineService>();
@@ -121,6 +124,26 @@ namespace appointza
             services.AddHostedService<WhatsAppCampaignWorker>();
             services.AddHostedService<WhatsAppDripSequenceWorker>();
             services.AddHostedService<WhatsAppAutomationWorker>();
+
+            // Salespilot social publishing
+            services.AddSingleton<SocialTokenVault>();
+            services.AddSingleton<SocialOAuthState>();
+            services.AddHttpClient<FacebookPageAdapter>(client => client.Timeout = TimeSpan.FromSeconds(30));
+            services.AddHttpClient<InstagramAdapter>(client => client.Timeout = TimeSpan.FromSeconds(45));
+            services.AddHttpClient<LinkedInAdapter>(client => client.Timeout = TimeSpan.FromSeconds(30));
+            services.AddHttpClient<ThreadsAdapter>(client => client.Timeout = TimeSpan.FromSeconds(45));
+            services.AddHttpClient<BlueskyAdapter>(client => client.Timeout = TimeSpan.FromSeconds(30));
+            services.AddTransient<ISocialNetworkAdapter>(sp => sp.GetRequiredService<FacebookPageAdapter>());
+            services.AddTransient<ISocialNetworkAdapter>(sp => sp.GetRequiredService<InstagramAdapter>());
+            services.AddTransient<ISocialNetworkAdapter>(sp => sp.GetRequiredService<LinkedInAdapter>());
+            services.AddTransient<ISocialNetworkAdapter>(sp => sp.GetRequiredService<ThreadsAdapter>());
+            services.AddTransient<ISocialNetworkAdapter>(sp => sp.GetRequiredService<BlueskyAdapter>());
+            services.AddScoped<SocialAdapterRegistry>();
+            services.AddScoped<SocialAccountService>();
+            services.AddScoped<SocialPostService>();
+            services.AddScoped<SocialPublishService>();
+            services.AddHostedService<SocialPublishWorker>();
+            services.AddHostedService<SocialTokenRefreshWorker>();
             services.AddSignalR();
             services.AddScoped<OrganisationCrmCatalogueService>();
             services.AddScoped<CrmLeadDiscoveryService>();
@@ -179,36 +202,6 @@ namespace appointza
             services.AddScoped<IToolDispatcher, ToolDispatcher>();
             services.AddScoped<ConversationContextService>();
             services.AddScoped<AssistantOrchestrator>();
-
-            // Campusza product services
-            services.AddScoped<CampuszaServices.UserLoginService>();
-            services.AddScoped<CampuszaServices.UserService>();
-            services.AddScoped<CampuszaServices.EmailService>();
-            services.AddScoped<CampuszaServices.OrganizationService>();
-            services.AddScoped<CampuszaServices.OrganizationRegistrationService>();
-            services.AddScoped<CampuszaServices.AssessmentService>();
-            services.AddScoped<CampuszaServices.AttendanceService>();
-            services.AddScoped<CampuszaServices.CertificateService>();
-            services.AddScoped<CampuszaServices.ClassConfigurationService>();
-            services.AddScoped<CampuszaServices.ClassService>();
-            services.AddScoped<CampuszaServices.DashboardService>();
-            services.AddScoped<CampuszaServices.DocumentRequirementStudentService>();
-            services.AddScoped<CampuszaServices.FeeService>();
-            services.AddScoped<CampuszaServices.GradeService>();
-            services.AddScoped<CampuszaServices.ReferenceValueService>();
-            services.AddScoped<CampuszaServices.ReportService>();
-            services.AddScoped<CampuszaServices.SettingsService>();
-            services.AddScoped<CampuszaServices.StaffService>();
-            services.AddScoped<CampuszaServices.StaffLeaveService>();
-            services.AddScoped<CampuszaServices.StaffReplacementService>();
-            services.AddScoped<CampuszaServices.StaffScheduleService>();
-            services.AddScoped<CampuszaServices.StudentGradeService>();
-            services.AddScoped<CampuszaServices.StudentPromotionService>();
-            services.AddScoped<CampuszaServices.StudentService>();
-            services.AddScoped<CampuszaServices.StudentTermService>();
-            services.AddScoped<CampuszaServices.SubjectService>();
-            services.AddScoped<CampuszaServices.TermService>();
-
         }
     }
 }

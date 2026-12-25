@@ -17,15 +17,6 @@ export type CreateAppointmentTaskValueInput = {
   notes?: string;
 };
 
-export function slugifyAppointmentValueIdentifier(label: string): string {
-  const base = label
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return base || "FIELD";
-}
-
 export function parseDataTypeFromNotes(notes: string): { datatype: string; description: string } {
   if (!notes) return { datatype: "string", description: "" };
 
@@ -46,7 +37,7 @@ export function parseDataTypeFromNotes(notes: string): { datatype: string; descr
   return { datatype: "string", description: notes };
 }
 
-export async function resolveAppointmentTaskReferenceTypeId(
+async function resolveAppointmentTaskReferenceTypeId(
   referenceTypeService: ReferenceTypeService,
   organizationId: number,
 ): Promise<number> {

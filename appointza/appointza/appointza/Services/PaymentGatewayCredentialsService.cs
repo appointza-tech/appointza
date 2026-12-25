@@ -1,6 +1,7 @@
 using appointza.Models;
 using appointza.Utils;
 using System.Data.Common;
+using System.Linq;
 
 namespace appointza.Services
 {
@@ -9,15 +10,47 @@ namespace appointza.Services
         IDbProvider dbprovider;
         IQueryBuilderProvider querybuilderprovider;
         RequestState requeststate;
+        TenantAccessService tenantAccess;
 
-        public PaymentGatewayCredentialsService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate)
+        public PaymentGatewayCredentialsService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, TenantAccessService tenantAccess)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
             this.requeststate = requeststate;
+            this.tenantAccess = tenantAccess;
+        }
+
+        public async Task<bool> HasActiveGateway(long organizationId, string gatewayName)
+        {
+            if (organizationId <= 0 || string.IsNullOrWhiteSpace(gatewayName))
+            {
+                return false;
+            }
+
+            var rows = await SelectUnscoped(new PaymentGatewayCredentialsSelectReq
+            {
+                organization_id = organizationId,
+                gateway_name = gatewayName,
+                is_active = true
+            });
+            return rows.Any(row => row.is_active && string.Equals(row.gateway_name, gatewayName, StringComparison.OrdinalIgnoreCase));
         }
 
         public async Task<List<PaymentGatewayCredentials>> Select(PaymentGatewayCredentialsSelectReq req)
+        {
+            var scope = await tenantAccess.GetAsync();
+            scope.RequireUser();
+            if (!scope.IsOrgOperator)
+            {
+                throw new UnauthorizedAccessException("Unauthorized");
+            }
+
+            req ??= new PaymentGatewayCredentialsSelectReq();
+            req.organization_id = scope.OrganisationId;
+            return await SelectUnscoped(req);
+        }
+
+        async Task<List<PaymentGatewayCredentials>> SelectUnscoped(PaymentGatewayCredentialsSelectReq req)
         {
             List<PaymentGatewayCredentials> result = null;
             using (IDb db = await dbprovider.GetDb())
@@ -94,9 +127,16 @@ namespace appointza.Services
 
         public async Task<PaymentGatewayCredentials> Insert(PaymentGatewayCredentialsInsertReq req)
         {
+            var scope = await tenantAccess.GetAsync();
+            scope.RequireUser();
+            if (!scope.Operates(req.organization_id))
+            {
+                throw new UnauthorizedAccessException("Unauthorized");
+            }
+
             PaymentGatewayCredentials credentials = new PaymentGatewayCredentials();
             credentials.gateway_id = req.gateway_id;
-            credentials.organization_id = req.organization_id;
+            credentials.organization_id = scope.OrganisationId;
             credentials.gateway_name = req.gateway_name;
             credentials.api_key = req.api_key;
             credentials.api_secret = req.api_secret;
@@ -181,8 +221,10 @@ namespace appointza.Services
                 }
 
                 var existingCred = existing[0];
+                var scope = await tenantAccess.GetAsync();
+                scope.RequireAppointmentAccess(0, existingCred.organization_id);
                 credentials.gateway_id = req.gateway_id ?? existingCred.gateway_id;
-                credentials.organization_id = req.organization_id ?? existingCred.organization_id;
+                credentials.organization_id = existingCred.organization_id;
                 credentials.gateway_name = req.gateway_name ?? existingCred.gateway_name;
                 
                 // For sensitive fields, preserve existing value if new value is null or empty (to avoid overwriting with masked/empty values)
@@ -243,6 +285,9 @@ namespace appointza.Services
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
+                var existing = await this.SelectTransaction(db, new PaymentGatewayCredentialsSelectReq { id = id });
+                var scope = await tenantAccess.GetAsync();
+                scope.RequireAppointmentAccess(0, existing.FirstOrDefault()?.organization_id ?? 0);
                 result = await this.DeleteTransaction(db, id);
             }
             return result;

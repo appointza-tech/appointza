@@ -1,4 +1,4 @@
-export interface AssistantClientContext {
+interface AssistantClientContext {
   screenId: string;
   language: string;
   currentUrl?: string;
@@ -37,14 +37,6 @@ export interface AssistantStatusResponse {
   aiConfigured: boolean;
   assistantName: string;
   provider: string;
-}
-
-export interface AssistantScreenDto {
-  screenId: string;
-  name: string;
-  description: string;
-  route: string;
-  keywords: string[];
 }
 
 export interface ChatBubble {

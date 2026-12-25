@@ -10,7 +10,7 @@ export const BLOCK_BACKGROUND_DEFAULTS = {
 
 export type BlockBackgroundData = typeof BLOCK_BACKGROUND_DEFAULTS;
 
-export function hasBlockBackground(data: Record<string, unknown>): boolean {
+function hasBlockBackground(data: Record<string, unknown>): boolean {
   const bgImageId = Number(data.backgroundImageId);
   const bgImage = String(data.backgroundImage ?? "").trim();
   const bgColor = String(data.backgroundColor ?? "").trim();
@@ -68,9 +68,4 @@ export function injectBlockBackground(html: string, data: Record<string, unknown
     }
     return `<${tag}${next}>${overlay}`;
   });
-}
-
-export function collectBackgroundImageIds(data: Record<string, unknown>): number[] {
-  const id = Number(data.backgroundImageId);
-  return Number.isFinite(id) && id > 0 ? [id] : [];
 }

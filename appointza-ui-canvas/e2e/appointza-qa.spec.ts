@@ -157,7 +157,7 @@ async function mockCommonAdminApis(page: Page, overrides?: {
       });
     }
     if (url.includes("/OrganisationRoom/Select")) {
-      return json(defaultRooms);
+      return json(overrides?.rooms ?? defaultRooms);
     }
     if (url.includes("/OrganisationRoom/Save") && method === "POST") {
       if (overrides?.onSaveRoom) {
@@ -514,7 +514,7 @@ test.describe("Appointza Room & Customer QA E2E", () => {
 
     // UC6: Cancelled room booking shows "Cancelled", not "Completed"
     await customerPage.goto("/user/my-room-bookings");
-    await expect(customerPage.getByText("Cancelled")).toBeVisible();
+    await expect(customerPage.getByText("Cancelled", { exact: true })).toBeVisible();
     await expect(customerPage.getByText("Completed")).toHaveCount(0);
 
     // UC13: /book displays weekend pricing & breakdown

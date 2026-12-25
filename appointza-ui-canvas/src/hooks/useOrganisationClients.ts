@@ -1,16 +1,16 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { ClientsSelectReq, ClientInfoRes } from '@/models/appoinment.model';
 import { AppoinmentService } from '@/services/appoinment.service';
 
 export const CLIENT_PAGE_SIZE = 80;
 
-export const organisationClientsQueryKey = (
+const organisationClientsQueryKey = (
   organisationId: number,
   organisationLocationId: number,
   search: string,
 ) => ['organisation-clients', organisationId, organisationLocationId, search] as const;
 
-export async function fetchOrganisationClients(
+async function fetchOrganisationClients(
   organisationId: number,
   organisationLocationId: number,
   search = '',
@@ -75,9 +75,4 @@ export function useOrganisationClients(params: {
     enabled: enabled && organisationId > 0,
     staleTime: 30_000,
   });
-}
-
-export function useInvalidateOrganisationClients() {
-  const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: ['organisation-clients'] });
 }

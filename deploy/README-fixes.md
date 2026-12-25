@@ -56,7 +56,7 @@ The API also adds the same headers via `SecurityHeadersMiddleware` (HSTS only wh
 |------|---------|
 | `/health/live` | Process up (no dependency checks) |
 | `/health/ready` | PostgreSQL (`ready` tag) only |
-| `/health` | Same as ready (optional redis/whatsapp/campusza do not fail it) |
+| `/health` | Same as ready (optional redis/whatsapp do not fail it) |
 
 Point uptime probes at `/health/live` or `/health/ready`. Responses are minimal JSON (`status` only) — no connection strings or exception text.
 
