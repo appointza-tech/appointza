@@ -74,12 +74,32 @@ export interface WhatsAppTemplateSyncResult {
 }
 
 export const TEMPLATE_VARIABLE_OPTIONS = [
+  { key: "lead_name", label: "Contact name" },
+  { key: "business_name", label: "Business name" },
+  { key: "owner_name", label: "Owner name" },
+  { key: "city", label: "City" },
+  { key: "area", label: "Area" },
+  { key: "category", label: "Category" },
+  { key: "website", label: "Website" },
+  { key: "phone", label: "Phone" },
   { key: "customer_name", label: "Customer name" },
-  { key: "organisation_name", label: "Organization name" },
+  { key: "organisation_name", label: "Your organization name" },
   { key: "booking_datetime", label: "Booking date & time" },
   { key: "service_name", label: "Service name" },
   { key: "event_name", label: "Event name" },
   { key: "booking_reference", label: "Booking / payment reference" },
+] as const;
+
+/** Default CRM outreach mapping: {{1}} contact name, {{2}} business name. */
+export const CRM_TEMPLATE_DEFAULT_FIELD_KEYS = [
+  "lead_name",
+  "business_name",
+  "city",
+  "area",
+  "phone",
+  "owner_name",
+  "category",
+  "website",
 ] as const;
 
 export type WhatsAppTemplateComponent = {

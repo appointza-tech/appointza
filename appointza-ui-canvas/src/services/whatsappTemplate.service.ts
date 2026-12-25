@@ -3,6 +3,7 @@ import type {
   WhatsAppTemplateCreateReq,
   WhatsAppTemplateDto,
   WhatsAppTemplateSyncResult,
+  WhatsAppTemplateVariableMapping,
 } from "@/models/whatsappTemplate.model";
 import { AxiosHelperUtils } from "@/utils/axioshelper.utils";
 import { environment } from "@/utils/environment";
@@ -79,6 +80,18 @@ export class WhatsAppTemplateService {
       {},
     );
     if (!resp.item) throw new Error("Failed to submit template.");
+    return resp.item;
+  }
+
+  async saveMappings(
+    id: number,
+    variable_mappings: WhatsAppTemplateVariableMapping[],
+  ): Promise<WhatsAppTemplateDto> {
+    const resp = await this.http.post<ActionRes<WhatsAppTemplateDto>>(
+      `${this.baseurl}/${id}/mappings`,
+      { variable_mappings },
+    );
+    if (!resp.item) throw new Error("Failed to save variable mapping.");
     return resp.item;
   }
 

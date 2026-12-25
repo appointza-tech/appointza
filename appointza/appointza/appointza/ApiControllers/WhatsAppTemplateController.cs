@@ -98,6 +98,22 @@ namespace appointza.ApiControllers
             }
         }
 
+        [HttpPost("{id:long}/mappings")]
+        public async Task<ActionResult<ActionRes<WhatsAppTemplateDto>>> SaveMappings(
+            long id,
+            [FromBody] WhatsAppTemplateMappingsReq? body)
+        {
+            try
+            {
+                var item = await _service.SaveMappings(id, body ?? new WhatsAppTemplateMappingsReq());
+                return Ok(new ActionRes<WhatsAppTemplateDto> { item = item });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));
+            }
+        }
+
         [HttpPost("{id:long}/submit")]
         public async Task<ActionResult<ActionRes<WhatsAppTemplateDto>>> Submit(long id)
         {

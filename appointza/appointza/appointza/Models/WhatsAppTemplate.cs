@@ -91,6 +91,11 @@ namespace appointza.Models
         public string label { get; set; } = string.Empty;
     }
 
+    public class WhatsAppTemplateMappingsReq
+    {
+        public List<WhatsAppTemplateVariableMapping> variable_mappings { get; set; } = new();
+    }
+
     public class WhatsAppTemplateSyncResult
     {
         public int upserted { get; set; }

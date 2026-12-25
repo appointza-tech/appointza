@@ -16,8 +16,9 @@ import { OrganisationCommunicationIntegrationService } from "@/services/organisa
 import { WhatsAppTemplateService } from "@/services/whatsappTemplate.service";
 import { WhatsAppDripSequenceService } from "@/services/whatsappDripSequence.service";
 import type { WhatsAppTemplateDto } from "@/models/whatsappTemplate.model";
+import { collectPlaceholderIndexes } from "@/utils/whatsappTemplate.util";
+import { parseTemplateMappingKeys } from "@/utils/whatsappTemplateParams.util";
 import type { WhatsAppDripSequenceDto } from "@/models/whatsappDripSequence.model";
-import { CAMPAIGN_FIELD_OPTIONS } from "@/models/whatsappCampaign.model";
 
 const dripApi = new WhatsAppDripSequenceService();
 const integrationsApi = new OrganisationCommunicationIntegrationService();
@@ -132,26 +133,31 @@ export function CrmWhatsAppDripSequencesSection() {
     setBusy(true);
     setError(null);
     try {
-      const defaultMapping = CAMPAIGN_FIELD_OPTIONS.slice(0, 2).map((f, i) => ({
-        placeholder: `{{${i + 1}}}`,
-        source_type: "field" as const,
-        source_key: f.key,
-        fixed_value: "",
-        fallback_value: "",
-        allow_empty: false,
-      }));
       const created = await dripApi.create({
         whatsapp_connection_id: connectionId,
         name: name.trim(),
         status: "active",
         category: "marketing",
         daily_send_limit: dailyLimit,
-        steps: steps.map((s, idx) => ({
-          step_index: idx,
-          delay_days: s.delay_days,
-          message_template_id: s.message_template_id,
-          variable_mapping: defaultMapping,
-        })),
+        steps: steps.map((s, idx) => {
+          const tpl = templates.find((t) => t.id === s.message_template_id) || null;
+          const body = tpl?.content || "";
+          const indexes = collectPlaceholderIndexes(body);
+          const keys = parseTemplateMappingKeys(tpl?.variable_mappings_json, indexes, tpl?.category, body);
+          return {
+            step_index: idx,
+            delay_days: s.delay_days,
+            message_template_id: s.message_template_id,
+            variable_mapping: indexes.map((n) => ({
+              placeholder: `{{${n}}}`,
+              source_type: "field" as const,
+              source_key: keys[n] || (n === 1 ? "lead_name" : "business_name"),
+              fixed_value: "",
+              fallback_value: n === 1 ? "there" : "your property",
+              allow_empty: false,
+            })),
+          };
+        }),
       });
       await dripApi.enroll(created.id, {
         audience: { sources: ["lead"], search: "", limit: 2000 },

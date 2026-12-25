@@ -967,7 +967,7 @@ namespace appointza.Services
                 throw new Exception("Recipient has opted out of WhatsApp messages.");
             }
 
-            var (templateName, languageCode, templateContent, componentsJson) = await LoadApprovedTemplate(
+            var (templateName, languageCode, templateContent, componentsJson, mappingsJson) = await LoadApprovedTemplate(
                 db,
                 orgId,
                 conversation.whatsapp_connection_id,
@@ -982,11 +982,26 @@ namespace appointza.Services
                 : conversation.customer_name;
             var headerParams = WhatsAppTemplateValidation.AlignParameterCount(
                 req.header_parameters, expectedHeader, fill);
+            var fieldBag = await LoadConversationFieldBag(db, orgId, conversation);
+            var orgName = await GetOrganisationNameSafe(db, orgId);
+            var autoBody = WhatsAppTemplateMappingHelper.ResolveBodyParameters(
+                mappingsJson,
+                componentsJson,
+                templateContent,
+                fieldBag,
+                fill,
+                conversation.customer_wa_id,
+                orgName,
+                req.body_parameters);
             var bodyParams = WhatsAppTemplateValidation.AlignParameterCount(
-                req.body_parameters, expectedBody, fill);
-            var preview = string.IsNullOrWhiteSpace(templateContent)
+                autoBody, expectedBody, fill);
+            var bodyText = WhatsAppTemplateMappingHelper.BodyText(componentsJson, templateContent);
+            var filled = WhatsAppTemplateMappingHelper.RenderBody(
+                string.IsNullOrWhiteSpace(bodyText) ? templateContent : bodyText,
+                bodyParams);
+            var preview = string.IsNullOrWhiteSpace(filled)
                 ? $"[template:{templateName}]"
-                : templateContent;
+                : filled;
 
             var now = DateTime.UtcNow;
             var messageId = await InsertMessage(
@@ -2708,14 +2723,14 @@ namespace appointza.Services
                 reader["display_name"]?.ToString() ?? "");
         }
 
-        private async Task<(string templateName, string languageCode, string content, string componentsJson)> LoadApprovedTemplate(
+        private async Task<(string templateName, string languageCode, string content, string componentsJson, string mappingsJson)> LoadApprovedTemplate(
             IDb db,
             long organisationId,
             long connectionId,
             long templateId)
         {
             using var command = db.GetCommand(@"
-                SELECT template_name, language_code, status, content, components_json
+                SELECT template_name, language_code, status, content, components_json, variable_mappings_json
                 FROM message_templates
                 WHERE id = @id
                   AND organisation_id = @organisation_id
@@ -2738,11 +2753,128 @@ namespace appointza.Services
                 throw new Exception($"Template is not approved (status: {status}).");
             }
 
+            var mappingsJson = "[]";
+            try
+            {
+                mappingsJson = reader["variable_mappings_json"]?.ToString() ?? "[]";
+            }
+            catch
+            {
+                mappingsJson = "[]";
+            }
+
             return (
                 reader["template_name"]?.ToString() ?? "",
                 reader["language_code"]?.ToString() ?? "en",
                 reader["content"]?.ToString() ?? "",
-                reader["components_json"]?.ToString() ?? "[]");
+                reader["components_json"]?.ToString() ?? "[]",
+                mappingsJson);
+        }
+
+        private async Task<Dictionary<string, string>> LoadConversationFieldBag(
+            IDb db,
+            long organisationId,
+            WhatsAppConversationDto conversation)
+        {
+            if (conversation.enquiry_id is > 0)
+            {
+                var byId = await LoadEnquiryFieldBag(db, organisationId, conversation.enquiry_id.Value);
+                if (byId.Count > 0) return byId;
+            }
+
+            var phone = WhatsAppInboundContactRules.NormalizePhoneDigits(conversation.customer_wa_id);
+            if (!string.IsNullOrEmpty(phone))
+            {
+                try
+                {
+                    using var command = db.GetCommand(@"
+                        SELECT id, name, owner_name, business_name, city, area, category, website, mobile
+                        FROM enquiries
+                        WHERE organisation_id = @organisation_id
+                          AND COALESCE(mobile, '') <> ''
+                        ORDER BY id DESC
+                        LIMIT 400;");
+                    db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+                    using var reader = await db.Execute(command);
+                    while (await reader.ReadAsync())
+                    {
+                        var mobile = WhatsAppInboundContactRules.NormalizePhoneDigits(reader["mobile"]?.ToString());
+                        if (string.IsNullOrEmpty(mobile)) continue;
+                        if (mobile == phone || (mobile.Length >= 10 && phone.Length >= 10 && mobile[^10..] == phone[^10..]))
+                        {
+                            return WhatsAppCampaignVariableResolver.LeadFieldBag(
+                                reader["name"]?.ToString(),
+                                reader["owner_name"]?.ToString(),
+                                reader["business_name"]?.ToString(),
+                                reader["city"]?.ToString(),
+                                reader["area"]?.ToString(),
+                                reader["category"]?.ToString(),
+                                reader["website"]?.ToString(),
+                                reader["mobile"]?.ToString());
+                        }
+                    }
+                }
+                catch { /* fall through */ }
+            }
+
+            return WhatsAppCampaignVariableResolver.LeadFieldBag(
+                conversation.customer_name,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                conversation.customer_wa_id);
+        }
+
+        private async Task<Dictionary<string, string>> LoadEnquiryFieldBag(IDb db, long organisationId, long enquiryId)
+        {
+            try
+            {
+                using var command = db.GetCommand(@"
+                    SELECT name, owner_name, business_name, city, area, category, website, mobile
+                    FROM enquiries
+                    WHERE id = @id AND organisation_id = @organisation_id
+                    LIMIT 1;");
+                db.AddParameter(command, "id", DbTypes.Types.Long).Value = enquiryId;
+                db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+                using var reader = await db.Execute(command);
+                if (!await reader.ReadAsync()) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                return WhatsAppCampaignVariableResolver.LeadFieldBag(
+                    reader["name"]?.ToString(),
+                    reader["owner_name"]?.ToString(),
+                    reader["business_name"]?.ToString(),
+                    reader["city"]?.ToString(),
+                    reader["area"]?.ToString(),
+                    reader["category"]?.ToString(),
+                    reader["website"]?.ToString(),
+                    reader["mobile"]?.ToString());
+            }
+            catch
+            {
+                return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        private async Task<string> GetOrganisationNameSafe(IDb db, long organisationId)
+        {
+            foreach (var sql in new[]
+                     {
+                         "SELECT name FROM organisation WHERE id = @id LIMIT 1;",
+                         "SELECT name FROM organisations WHERE id = @id LIMIT 1;",
+                     })
+            {
+                try
+                {
+                    using var command = db.GetCommand(sql);
+                    db.AddParameter(command, "id", DbTypes.Types.Long).Value = organisationId;
+                    using var reader = await db.Execute(command);
+                    if (await reader.ReadAsync()) return reader["name"]?.ToString() ?? "";
+                }
+                catch { /* try next table name */ }
+            }
+            return "";
         }
 
         private static string Truncate(string value, int max) =>

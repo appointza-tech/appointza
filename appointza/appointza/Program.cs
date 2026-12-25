@@ -73,7 +73,8 @@ builder.Services.AddCors(options =>
                   "Idempotency-Key",
                   "X-Organization-Id",
                   "X-Requested-With",
-                  "Accept")
+                  "Accept",
+                  "x-signalr-user-agent")
               .AllowCredentials()
               .SetPreflightMaxAge(TimeSpan.FromHours(1)));
 });

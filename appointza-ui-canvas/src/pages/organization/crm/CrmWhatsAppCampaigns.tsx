@@ -28,6 +28,7 @@ import type {
 } from "@/models/whatsappCampaign.model";
 import { defaultCampaignFieldKeyForPlaceholder } from "@/models/whatsappCampaign.model";
 import { collectPlaceholderIndexes } from "@/utils/whatsappTemplate.util";
+import { parseTemplateMappingKeys } from "@/utils/whatsappTemplateParams.util";
 
 const campaignsApi = new WhatsAppCampaignService();
 const integrationsApi = new OrganisationCommunicationIntegrationService();
@@ -85,8 +86,12 @@ function statusLabel(status: string): string {
       return "Ready";
     case "scheduled":
       return "Scheduled";
+    case "validating":
+      return "Checking…";
+    case "draft":
+      return "Not sent";
     default:
-      return status || "Draft";
+      return status || "Not sent";
   }
 }
 
@@ -188,14 +193,29 @@ function buildDefaultMappings(
   } catch {
     /* ignore */
   }
-  return collectPlaceholderIndexes(body).map((n) => ({
-    placeholder: `{{${n}}}`,
-    source_type: "field",
-    source_key: defaultCampaignFieldKeyForPlaceholder(n, sources),
-    fixed_value: "",
-    fallback_value: n === 1 ? "there" : "your property",
-    allow_empty: false,
-  }));
+  const indexes = collectPlaceholderIndexes(body);
+  const stored = parseTemplateMappingKeys(
+    template.variable_mappings_json,
+    indexes,
+    template.category,
+    body,
+  );
+  return indexes.map((n) => {
+    const sourceKey = stored[n] || defaultCampaignFieldKeyForPlaceholder(n, sources);
+    return {
+      placeholder: `{{${n}}}`,
+      source_type: "field",
+      source_key: sourceKey,
+      fixed_value: "",
+      fallback_value:
+        sourceKey === "city" || sourceKey === "area"
+          ? "your area"
+          : n === 1
+            ? "there"
+            : "your property",
+      allow_empty: false,
+    };
+  });
 }
 
 /**
@@ -251,14 +271,14 @@ export default function CrmWhatsAppCampaigns() {
     );
   }, [people, peopleSearch]);
 
-  const loadList = useCallback(async () => {
-    setLoading(true);
+  const loadList = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       setList(await campaignsApi.select({ limit: 30 }));
     } catch {
-      setList([]);
+      if (!silent) setList([]);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -309,6 +329,17 @@ export default function CrmWhatsAppCampaigns() {
     void loadSetup();
     void loadPeople();
   }, [loadList, loadSetup, loadPeople]);
+
+  useEffect(() => {
+    const active = list.some((c) =>
+      ["queued", "dispatching", "validating", "ready"].includes((c.status || "").toLowerCase()),
+    );
+    if (!active) return;
+    const timer = window.setInterval(() => {
+      void loadList(true);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [list, loadList]);
 
   const togglePerson = (id: number) => {
     setSelectedLeadIds((prev) => {
@@ -403,6 +434,7 @@ export default function CrmWhatsAppCampaigns() {
       const validated = await campaignsApi.validate(created.id);
       if (!validated.is_valid || !validated.campaign) {
         setError(validated.errors?.join(" ") || "Not ready to send. Check the template and group.");
+        await loadList();
         return;
       }
 
@@ -417,6 +449,7 @@ export default function CrmWhatsAppCampaigns() {
       await loadList();
     } catch (err) {
       setError(apiError(err, "Send failed. Nothing was marked as delivered."));
+      await loadList();
     } finally {
       setBusy(false);
     }
@@ -567,7 +600,7 @@ export default function CrmWhatsAppCampaigns() {
                         No contacts with a phone number. Add leads under CRM → Contacts first.
                       </p>
                     ) : (
-                      <div className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-[#eef1f5] p-2">
+                      <div className="max-h-[28rem] space-y-1 overflow-y-auto rounded-lg border border-[#eef1f5] p-2">
                         {filteredPeople.map((p) => {
                           const on = selectedLeadIds.has(p.id);
                           return (
@@ -913,6 +946,13 @@ export default function CrmWhatsAppCampaigns() {
                           : ""}
                         {(c.failed_count ?? 0) > 0 ? ` · ${c.failed_count} failed` : ""}
                       </p>
+                      {c.validation_summary ? (
+                        <p className="mt-0.5 text-[12px] text-[#667085]">{c.validation_summary}</p>
+                      ) : ["draft", "validating"].includes((c.status || "").toLowerCase()) ? (
+                        <p className="mt-0.5 text-[12px] text-[#b45309]">
+                          This send did not finish. Pick the people again and send.
+                        </p>
+                      ) : null}
                     </div>
                     {["queued", "dispatching", "paused", "ready", "scheduled"].includes(
                       (c.status || "").toLowerCase(),

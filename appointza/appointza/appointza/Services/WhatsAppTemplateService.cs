@@ -193,7 +193,9 @@ namespace appointza.Services
             var componentsJson = JsonSerializer.Serialize(components);
             var bodyPreview = WhatsAppTemplateValidation.ExtractBodyPreview(componentsJson);
             var headerType = WhatsAppTemplateValidation.ExtractHeaderType(componentsJson);
-            var mappingsJson = JsonSerializer.Serialize(req.variable_mappings ?? new List<WhatsAppTemplateVariableMapping>());
+            var bodyPlaceholders = WhatsAppTemplateMappingHelper.CollectPlaceholders(req.body_text);
+            var mappingsJson = JsonSerializer.Serialize(
+                WhatsAppTemplateMappingHelper.Normalize(req.variable_mappings, bodyPlaceholders));
             var now = DateTime.UtcNow;
 
             long templateId;
@@ -331,6 +333,40 @@ namespace appointza.Services
                 db.AddParameter(command, "provider_status", DbTypes.Types.String).Value = providerStatus;
                 db.AddParameter(command, "last_synced_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
                 db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+                await db.ExecuteNonQuery(command);
+            }
+
+            return (await GetTemplate(db, orgId, id))!;
+        }
+
+        public async Task<WhatsAppTemplateDto> SaveMappings(long id, WhatsAppTemplateMappingsReq req)
+        {
+            var orgId = ResolveOrganisationId();
+            if (orgId <= 0) throw new Exception("Organisation is required.");
+
+            using var db = await _dbProvider.GetDb();
+            await db.Connect();
+
+            var existing = await GetTemplate(db, orgId, id)
+                ?? throw new Exception("Template not found.");
+
+            var body = WhatsAppTemplateMappingHelper.BodyText(existing.components_json, existing.content);
+            var placeholders = WhatsAppTemplateMappingHelper.CollectPlaceholders(body);
+            var normalized = WhatsAppTemplateMappingHelper.Normalize(req?.variable_mappings, placeholders);
+            var errors = WhatsAppTemplateMappingHelper.Validate(normalized, body);
+            if (errors.Count > 0) throw new Exception(string.Join(" ", errors));
+
+            var json = JsonSerializer.Serialize(normalized);
+            using (var command = db.GetCommand(@"
+                UPDATE message_templates
+                SET variable_mappings_json = @variable_mappings_json,
+                    updated_at = @updated_at
+                WHERE id = @id AND organisation_id = @organisation_id;"))
+            {
+                db.AddParameter(command, "variable_mappings_json", DbTypes.Types.String).Value = json;
+                db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+                db.AddParameter(command, "id", DbTypes.Types.Long).Value = id;
+                db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
                 await db.ExecuteNonQuery(command);
             }
 

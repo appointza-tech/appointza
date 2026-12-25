@@ -41,6 +41,8 @@ import type {
 import type { WhatsAppTemplateDto } from "@/models/whatsappTemplate.model";
 import { WhatsAppCrmService } from "@/services/whatsappCrm.service";
 import { WhatsAppTemplateService } from "@/services/whatsappTemplate.service";
+import { EnquiryService } from "@/services/enquiry.service";
+import type { Enquiry } from "@/models/enquiry.model";
 import { OrganisationCommunicationIntegrationService } from "@/services/organisationCommunicationIntegration.service";
 import { resolveOrganisationId } from "@/utils/organisationContext.util";
 import { cn } from "@/lib/utils";
@@ -63,7 +65,12 @@ import {
   buildBodyParametersFromLead,
   collectTemplatePlaceholders,
   extractTemplateBodyText,
+  fillStoredTemplateText,
+  labelForLeadFieldKey,
   leadFieldsFromContact,
+  parseTemplateMappingKeys,
+  phoneDigitsMatch,
+  type LeadFieldBag,
 } from "@/utils/whatsappTemplateParams.util";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,6 +85,7 @@ import {
 const PAGE_SIZE = 40;
 const api = new WhatsAppCrmService();
 const templateApi = new WhatsAppTemplateService();
+const enquiryApi = new EnquiryService();
 const integrationsApi = new OrganisationCommunicationIntegrationService();
 const WA_SETTINGS_HREF = "/organization/profile?tab=whatsapp";
 
@@ -199,6 +207,9 @@ export default function CrmUnifiedInbox() {
   const [approvedTemplates, setApprovedTemplates] = useState<WhatsAppTemplateDto[]>([]);
   const [templateId, setTemplateId] = useState<string>("");
   const [templateBodyParams, setTemplateBodyParams] = useState<string[]>([]);
+  const [templateFieldKeys, setTemplateFieldKeys] = useState<Record<number, string>>({});
+  const [selectedLeadFields, setSelectedLeadFields] = useState<LeadFieldBag | null>(null);
+  const enquiryCacheRef = useRef<Enquiry[] | null>(null);
   const [sendingTemplate, setSendingTemplate] = useState(false);
   const [waConnected, setWaConnected] = useState<boolean | null>(null);
   const [waBusinessPhone, setWaBusinessPhone] = useState("");
@@ -702,19 +713,150 @@ export default function CrmUnifiedInbox() {
   );
 
   useEffect(() => {
-    if (!selectedTemplate || !selected) {
-      setTemplateBodyParams([]);
+    if (!selected) {
+      setSelectedLeadFields(null);
       return;
     }
-    const indexes = collectTemplatePlaceholders(
-      extractTemplateBodyText(selectedTemplate.components_json || "", selectedTemplate.content || ""),
-    );
-    const lead = leadFieldsFromContact({
+    let cancelled = false;
+    const fallback = leadFieldsFromContact({
       name: conversationDisplayName(selected),
       mobile: selected.customer_wa_id,
     });
-    setTemplateBodyParams(buildBodyParametersFromLead(indexes, lead));
-  }, [selectedTemplate?.id, selected?.id]);
+    setSelectedLeadFields(fallback);
+    void (async () => {
+      if (orgId <= 0) return;
+      try {
+        let enquiry: Enquiry | undefined;
+        const enquiryId = Number(selected.enquiry_id ?? 0);
+        if (enquiryId > 0) {
+          const rows = await enquiryApi.select({
+            id: enquiryId,
+            organisation_id: orgId,
+            status: "",
+            source: "",
+            is_active: null,
+          });
+          enquiry = rows[0];
+        }
+        if (!enquiry) {
+          if (!enquiryCacheRef.current) {
+            enquiryCacheRef.current = await enquiryApi.selectByOrganisation(orgId);
+          }
+          enquiry = enquiryCacheRef.current.find((row) =>
+            phoneDigitsMatch(row.mobile, selected.customer_wa_id),
+          );
+        }
+        if (cancelled) return;
+        setSelectedLeadFields(
+          leadFieldsFromContact({
+            name: enquiry?.name || conversationDisplayName(selected),
+            owner_name: enquiry?.owner_name,
+            business_name: enquiry?.business_name,
+            city: enquiry?.city,
+            area: enquiry?.area,
+            category: enquiry?.category,
+            website: enquiry?.website,
+            mobile: enquiry?.mobile || selected.customer_wa_id,
+          }),
+        );
+      } catch {
+        /* keep conversation-name fallback */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selected?.id, selected?.enquiry_id, selected?.customer_wa_id, orgId]);
+
+  useEffect(() => {
+    if (!selectedTemplate || !selected) {
+      setTemplateBodyParams([]);
+      setTemplateFieldKeys({});
+      return;
+    }
+    let cancelled = false;
+    const indexes = collectTemplatePlaceholders(
+      extractTemplateBodyText(selectedTemplate.components_json || "", selectedTemplate.content || ""),
+    );
+    const bodyText = extractTemplateBodyText(
+      selectedTemplate.components_json || "",
+      selectedTemplate.content || "",
+    );
+    const mappingKeys = parseTemplateMappingKeys(
+      selectedTemplate.variable_mappings_json,
+      indexes,
+      selectedTemplate.category,
+      bodyText,
+    );
+    setTemplateFieldKeys(mappingKeys);
+
+    const applyLead = (enquiry?: Enquiry | null) => {
+      const lead = leadFieldsFromContact({
+        name: enquiry?.name || conversationDisplayName(selected),
+        owner_name: enquiry?.owner_name,
+        business_name: enquiry?.business_name,
+        city: enquiry?.city,
+        area: enquiry?.area,
+        category: enquiry?.category,
+        website: enquiry?.website,
+        mobile: enquiry?.mobile || selected.customer_wa_id,
+        organisation_name: (() => {
+          try {
+            const ctx = JSON.parse(localStorage.getItem("user_context") || "{}") as {
+              organisationname?: string;
+            };
+            return ctx.organisationname || "";
+          } catch {
+            return "";
+          }
+        })(),
+      });
+      setTemplateBodyParams(buildBodyParametersFromLead(indexes, lead, {}, mappingKeys));
+    };
+
+    applyLead(null);
+
+    void (async () => {
+      if (orgId <= 0) return;
+      try {
+        let enquiry: Enquiry | undefined;
+        const enquiryId = Number(selected.enquiry_id ?? 0);
+        if (enquiryId > 0) {
+          const rows = await enquiryApi.select({
+            id: enquiryId,
+            organisation_id: orgId,
+            status: "",
+            source: "",
+            is_active: null,
+          });
+          enquiry = rows[0];
+        }
+        if (!enquiry) {
+          if (!enquiryCacheRef.current) {
+            enquiryCacheRef.current = await enquiryApi.selectByOrganisation(orgId);
+          }
+          enquiry = enquiryCacheRef.current.find((row) =>
+            phoneDigitsMatch(row.mobile, selected.customer_wa_id),
+          );
+        }
+        if (!cancelled) applyLead(enquiry ?? null);
+      } catch {
+        /* keep conversation-name fallback */
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selectedTemplate?.id,
+    selectedTemplate?.variable_mappings_json,
+    selectedTemplate?.category,
+    selected?.id,
+    selected?.enquiry_id,
+    selected?.customer_wa_id,
+    orgId,
+  ]);
 
   const templateLivePreview = useMemo(
     () => applyTemplatePreview(selectedTemplateBody, templateBodyParams),
@@ -1201,7 +1343,14 @@ export default function CrmUnifiedInbox() {
                           <StatusTicks status={c.last_message_status} />
                         )}
                         <p className="truncate text-[13px] text-[#667781]">
-                          {conversationPreviewText(c.last_message_preview) || "—"}
+                          {fillStoredTemplateText(
+                            conversationPreviewText(c.last_message_preview) || "—",
+                            leadFieldsFromContact({
+                              name: conversationDisplayName(c),
+                              business_name: conversationDisplayName(c),
+                              mobile: c.customer_wa_id,
+                            }),
+                          )}
                         </p>
                         {c.unread_count > 0 && (
                           <span className="ml-auto shrink-0 rounded-full bg-[#25d366] px-1.5 py-0.5 text-[10px] font-semibold text-white">
@@ -1379,7 +1528,19 @@ export default function CrmUnifiedInbox() {
                               messageType={m.message_type}
                             />
                           ) : (
-                            <p className="whitespace-pre-wrap break-words pr-1">{messageBody(m)}</p>
+                            <p className="whitespace-pre-wrap break-words pr-1">
+                              {(() => {
+                                const raw = messageBody(m);
+                                const lead =
+                                  selectedLeadFields ||
+                                  leadFieldsFromContact({
+                                    name: selected ? conversationDisplayName(selected) : "",
+                                    business_name: selected ? conversationDisplayName(selected) : "",
+                                    mobile: selected?.customer_wa_id,
+                                  });
+                                return fillStoredTemplateText(raw, lead);
+                              })()}
+                            </p>
                           )}
                           <div className="mt-0.5 flex items-center justify-end gap-1 pl-8">
                             <time
@@ -1463,7 +1624,7 @@ export default function CrmUnifiedInbox() {
                         {selectedTemplatePlaceholders.map((n, idx) => (
                           <div key={n}>
                             <label className="text-[11px] font-medium text-[#667781]">
-                              {`{{${n}}}`}
+                              {`{{${n}}}`} · {labelForLeadFieldKey(templateFieldKeys[n] || "")}
                             </label>
                             <Input
                               className="mt-1 h-8 border-[#d1d7db] bg-white"

@@ -111,9 +111,12 @@ namespace appointza.Services
             db.AddParameter(command, "created_at", DbTypes.Types.DateTime).Value = now;
             db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = now;
 
-            using var reader = await db.Execute(command);
-            if (!await reader.ReadAsync()) throw new Exception("Failed to create campaign.");
-            var id = Convert.ToInt64(reader["id"]);
+            long id;
+            using (var reader = await db.Execute(command))
+            {
+                if (!await reader.ReadAsync()) throw new Exception("Failed to create campaign.");
+                id = Convert.ToInt64(reader["id"]);
+            }
             return (await GetCampaign(db, orgId, id))!;
         }
 
@@ -170,8 +173,7 @@ namespace appointza.Services
             db.AddParameter(command, "status", DbTypes.Types.String).Value = WhatsAppCampaignStatuses.Draft;
             db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
 
-            using var reader = await db.Execute(command);
-            // Execute may not return rowcount via reader; re-fetch and check version bump.
+            await db.ExecuteNonQuery(command);
             var updated = await GetCampaign(db, orgId, id) ?? throw new Exception("Campaign not found.");
             if (updated.version == existing.version)
             {
@@ -211,86 +213,106 @@ namespace appointza.Services
 
             await SetStatus(db, orgId, id, campaign.version, WhatsAppCampaignStatuses.Validating);
 
-            var errors = new List<string>();
-            if (string.IsNullOrWhiteSpace(campaign.name)) errors.Add("Campaign name is required.");
-            if (campaign.whatsapp_connection_id <= 0) errors.Add("WhatsApp connection is required.");
-            if (campaign.message_template_id is not > 0) errors.Add("An approved template is required.");
-
             try
             {
-                await EnsureConnectionOwned(db, orgId, campaign.whatsapp_connection_id);
-            }
-            catch (Exception ex)
-            {
-                errors.Add(ex.Message);
-            }
+                var errors = new List<string>();
+                if (string.IsNullOrWhiteSpace(campaign.name)) errors.Add("Campaign name is required.");
+                if (campaign.whatsapp_connection_id <= 0) errors.Add("WhatsApp connection is required.");
+                if (campaign.message_template_id is not > 0) errors.Add("An approved template is required.");
 
-            WhatsAppTemplateDto? template = null;
-            if (campaign.message_template_id is > 0)
-            {
                 try
                 {
-                    template = await EnsureApprovedTemplate(
-                        db, orgId, campaign.whatsapp_connection_id, campaign.message_template_id.Value);
+                    await EnsureConnectionOwned(db, orgId, campaign.whatsapp_connection_id);
                 }
                 catch (Exception ex)
                 {
                     errors.Add(ex.Message);
                 }
+
+                WhatsAppTemplateDto? template = null;
+                if (campaign.message_template_id is > 0)
+                {
+                    try
+                    {
+                        template = await EnsureApprovedTemplate(
+                            db, orgId, campaign.whatsapp_connection_id, campaign.message_template_id.Value);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex.Message);
+                    }
+                }
+
+                var audienceConfig = DeserializeAudience(campaign.audience_configuration);
+                var mappings = CorrectCampaignMappings(
+                    DeserializeMappings(campaign.variable_mapping), template);
+                errors.AddRange(ValidateMappings(mappings, template));
+
+                var audience = await BuildAudiencePreview(
+                    db, orgId, audienceConfig, campaign.category, 20);
+
+                if (audience.eligible_count <= 0)
+                {
+                    errors.Add("No eligible recipients after consent and phone validation.");
+                }
+
+                // Persist recipient snapshot for audit / Phase 6.
+                await ReplaceRecipients(db, orgId, id, audienceConfig, campaign.category);
+
+                var isValid = errors.Count == 0;
+                var summary = isValid
+                    ? $"Ready: {audience.eligible_count} eligible, {audience.excluded_count} excluded of {audience.selected_count} selected."
+                    : string.Join(" ", errors);
+
+                var nextStatus = isValid ? WhatsAppCampaignStatuses.Ready : WhatsAppCampaignStatuses.Draft;
+                using (var command = db.GetCommand(@"
+                    UPDATE whatsapp_campaigns
+                    SET status = @status,
+                        selected_count = @selected_count,
+                        eligible_count = @eligible_count,
+                        excluded_count = @excluded_count,
+                        variable_mapping = @variable_mapping,
+                        validation_summary = @validation_summary,
+                        validated_at = @validated_at,
+                        version = version + 1,
+                        updated_at = @updated_at
+                    WHERE id = @id AND organisation_id = @organisation_id;"))
+                {
+                    db.AddParameter(command, "id", DbTypes.Types.Long).Value = id;
+                    db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
+                    db.AddParameter(command, "status", DbTypes.Types.String).Value = nextStatus;
+                    db.AddParameter(command, "selected_count", DbTypes.Types.Integer).Value = audience.selected_count;
+                    db.AddParameter(command, "eligible_count", DbTypes.Types.Integer).Value = audience.eligible_count;
+                    db.AddParameter(command, "excluded_count", DbTypes.Types.Integer).Value = audience.excluded_count;
+                    db.AddParameter(command, "variable_mapping", DbTypes.Types.String).Value =
+                        JsonSerializer.Serialize(mappings);
+                    db.AddParameter(command, "validation_summary", DbTypes.Types.String).Value = summary;
+                    db.AddParameter(command, "validated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+                    db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+                    await db.ExecuteNonQuery(command);
+                }
+
+                return new WhatsAppCampaignValidateResult
+                {
+                    is_valid = isValid,
+                    errors = errors,
+                    campaign = await GetCampaign(db, orgId, id),
+                    audience = audience,
+                };
             }
-
-            var audienceConfig = DeserializeAudience(campaign.audience_configuration);
-            var mappings = DeserializeMappings(campaign.variable_mapping);
-            errors.AddRange(ValidateMappings(mappings, template));
-
-            var audience = await BuildAudiencePreview(
-                db, orgId, audienceConfig, campaign.category, 20);
-
-            if (audience.eligible_count <= 0)
+            catch (Exception ex)
             {
-                errors.Add("No eligible recipients after consent and phone validation.");
+                _logger.LogError(ex, "WhatsApp campaign {CampaignId} validation failed (org {OrgId})", id, orgId);
+                try
+                {
+                    await SetStatus(db, orgId, id, campaign.version, WhatsAppCampaignStatuses.Draft);
+                }
+                catch (Exception resetEx)
+                {
+                    _logger.LogWarning(resetEx, "Could not reset WhatsApp campaign {CampaignId} to draft", id);
+                }
+                throw;
             }
-
-            // Persist recipient snapshot for audit / Phase 6.
-            await ReplaceRecipients(db, orgId, id, audienceConfig, campaign.category);
-
-            var isValid = errors.Count == 0;
-            var summary = isValid
-                ? $"Ready: {audience.eligible_count} eligible, {audience.excluded_count} excluded of {audience.selected_count} selected."
-                : string.Join(" ", errors);
-
-            var nextStatus = isValid ? WhatsAppCampaignStatuses.Ready : WhatsAppCampaignStatuses.Draft;
-            using (var command = db.GetCommand(@"
-                UPDATE whatsapp_campaigns
-                SET status = @status,
-                    selected_count = @selected_count,
-                    eligible_count = @eligible_count,
-                    excluded_count = @excluded_count,
-                    validation_summary = @validation_summary,
-                    validated_at = @validated_at,
-                    version = version + 1,
-                    updated_at = @updated_at
-                WHERE id = @id AND organisation_id = @organisation_id;"))
-            {
-                db.AddParameter(command, "id", DbTypes.Types.Long).Value = id;
-                db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
-                db.AddParameter(command, "status", DbTypes.Types.String).Value = nextStatus;
-                db.AddParameter(command, "selected_count", DbTypes.Types.Integer).Value = audience.selected_count;
-                db.AddParameter(command, "eligible_count", DbTypes.Types.Integer).Value = audience.eligible_count;
-                db.AddParameter(command, "excluded_count", DbTypes.Types.Integer).Value = audience.excluded_count;
-                db.AddParameter(command, "validation_summary", DbTypes.Types.String).Value = summary;
-                db.AddParameter(command, "validated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-                db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-                await db.Execute(command);
-            }
-
-            return new WhatsAppCampaignValidateResult
-            {
-                is_valid = isValid,
-                errors = errors,
-                campaign = await GetCampaign(db, orgId, id),
-                audience = audience,
-            };
         }
 
         public async Task<WhatsAppCampaignPreviewResult> PreviewMessages(long id, WhatsAppCampaignPreviewReq req)
@@ -307,7 +329,8 @@ namespace appointza.Services
 
             var template = await EnsureApprovedTemplate(
                 db, orgId, campaign.whatsapp_connection_id, campaign.message_template_id.Value);
-            var mappings = DeserializeMappings(campaign.variable_mapping);
+            var mappings = CorrectCampaignMappings(
+                DeserializeMappings(campaign.variable_mapping), template);
             var orgName = await GetOrganisationName(db, orgId);
 
             var sampleLimit = Math.Clamp(req.sample_count <= 0 ? 3 : req.sample_count, 1, 10);
@@ -400,7 +423,7 @@ namespace appointza.Services
             db.AddParameter(command, "timezone", DbTypes.Types.String).Value =
                 string.IsNullOrWhiteSpace(req.timezone) ? "UTC" : req.timezone.Trim();
             db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-            await db.Execute(command);
+            await db.ExecuteNonQuery(command);
 
             var updated = await GetCampaign(db, orgId, id);
             if (updated == null || updated.status != WhatsAppCampaignStatuses.Scheduled)
@@ -438,7 +461,7 @@ namespace appointza.Services
             db.AddParameter(command, "expected_version", DbTypes.Types.Integer).Value = expected;
             db.AddParameter(command, "status", DbTypes.Types.String).Value = WhatsAppCampaignStatuses.Cancelled;
             db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-            await db.Execute(command);
+            await db.ExecuteNonQuery(command);
 
             return (await GetCampaign(db, orgId, id))!;
         }
@@ -527,7 +550,7 @@ namespace appointza.Services
             {
                 db.AddParameter(del, "campaign_id", DbTypes.Types.Long).Value = campaignId;
                 db.AddParameter(del, "organisation_id", DbTypes.Types.Long).Value = organisationId;
-                await db.Execute(del);
+                await db.ExecuteNonQuery(del);
             }
 
             var candidates = await CollectCandidates(db, organisationId, config);
@@ -603,7 +626,7 @@ namespace appointza.Services
                         ? WhatsAppCampaignRecipientProcessingStatuses.Pending
                         : WhatsAppCampaignRecipientProcessingStatuses.Skipped;
                 db.AddParameter(insert, "created_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-                await db.Execute(insert);
+                await db.ExecuteNonQuery(insert);
             }
         }
 
@@ -946,7 +969,7 @@ namespace appointza.Services
             db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = orgId;
             db.AddParameter(command, "status", DbTypes.Types.String).Value = status;
             db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-            await db.Execute(command);
+            await db.ExecuteNonQuery(command);
         }
 
         private async Task<List<WhatsAppCampaignRecipientSample>> LoadRecipientSamples(
@@ -993,6 +1016,28 @@ namespace appointza.Services
                 // table name may differ; ignore
             }
             return "";
+        }
+
+        private static List<WhatsAppCampaignVariableMap> CorrectCampaignMappings(
+            List<WhatsAppCampaignVariableMap> mappings,
+            WhatsAppTemplateDto? template)
+        {
+            if (template == null || mappings.Count == 0) return mappings;
+            var body = ExtractTemplateParts(template.components_json).body;
+            if (string.IsNullOrWhiteSpace(body)) body = template.content ?? "";
+            foreach (var map in mappings)
+            {
+                var index = 0;
+                var ph = WhatsAppCampaignVariableResolver.NormalizePlaceholder(map.placeholder);
+                if (ph.StartsWith("{{") && ph.EndsWith("}}") &&
+                    int.TryParse(ph.Trim('{', '}'), out var n))
+                {
+                    index = n;
+                }
+                if (index <= 0) continue;
+                map.source_key = WhatsAppTemplateMappingHelper.CorrectMappingKey(index, map.source_key, body);
+            }
+            return mappings;
         }
 
         private static List<string> ValidateMappings(List<WhatsAppCampaignVariableMap> mappings, WhatsAppTemplateDto? template)

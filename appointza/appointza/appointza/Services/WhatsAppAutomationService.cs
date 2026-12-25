@@ -831,7 +831,16 @@ namespace appointza.Services
 
             var vars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             await LoadAndMergeVariables(db, exec, rule, vars);
-            var (headerParams, bodyParams, unresolved) = BuildTemplateParameters(template.components_json, vars, rule.variable_mapping);
+            var automationMaps = WhatsAppTemplateMappingHelper.PreferTemplateThenSaved(
+                DeserializeMappings(rule.variable_mapping),
+                template.variable_mappings_json,
+                template.components_json,
+                template.content);
+            var resolvedAuto = WhatsAppCampaignVariableResolver.Resolve(
+                automationMaps, vars, exec.recipient_display_name, exec.recipient_phone_normalized, "");
+            foreach (var kv in resolvedAuto) vars[kv.Key] = kv.Value;
+            var (headerParams, bodyParams, unresolved) = BuildTemplateParameters(
+                template.components_json, vars, JsonSerializer.Serialize(automationMaps));
             if (unresolved.Count > 0)
             {
                 await MarkExecution(db, exec, WhatsAppAutomationExecutionStatuses.Failed,
@@ -1178,7 +1187,7 @@ namespace appointza.Services
         {
             using var command = db.GetCommand(@"
                 SELECT id, organisation_id, whatsapp_connection_id, template_name, language_code, category,
-                       components_json, provider_template_id, status, provider_status, content
+                       components_json, provider_template_id, status, provider_status, content, variable_mappings_json
                 FROM message_templates
                 WHERE id = @id
                   AND organisation_id = @organisation_id
@@ -1208,6 +1217,7 @@ namespace appointza.Services
                 status = status,
                 provider_status = reader["provider_status"]?.ToString() ?? "",
                 content = reader["content"]?.ToString() ?? "",
+                variable_mappings_json = reader["variable_mappings_json"]?.ToString() ?? "[]",
             };
         }
 

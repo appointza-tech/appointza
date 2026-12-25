@@ -23,8 +23,12 @@ import { cn } from "@/lib/utils";
 import type {
   WhatsAppTemplateCreateReq,
   WhatsAppTemplateDto,
+  WhatsAppTemplateVariableMapping,
 } from "@/models/whatsappTemplate.model";
-import { TEMPLATE_VARIABLE_OPTIONS } from "@/models/whatsappTemplate.model";
+import {
+  CRM_TEMPLATE_DEFAULT_FIELD_KEYS,
+  TEMPLATE_VARIABLE_OPTIONS,
+} from "@/models/whatsappTemplate.model";
 import { WhatsAppTemplateService } from "@/services/whatsappTemplate.service";
 import {
   applyPreviewValues,
@@ -52,6 +56,7 @@ type DraftForm = {
   body_text: string;
   footer_text: string;
   body_examples: string[];
+  mapping_keys: Record<number, string>;
   submit: boolean;
 };
 
@@ -65,6 +70,7 @@ const emptyDraft = (): DraftForm => ({
   body_text: "",
   footer_text: "",
   body_examples: [],
+  mapping_keys: {},
   submit: true,
 });
 
@@ -87,6 +93,9 @@ export default function CrmWhatsAppTemplates() {
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [previewValues, setPreviewValues] = useState<Record<string, string>>({});
+  const [mappingDraft, setMappingDraft] = useState<Record<number, string>>({});
+  const [mappingBusy, setMappingBusy] = useState(false);
+  const [mappingMsg, setMappingMsg] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -113,7 +122,20 @@ export default function CrmWhatsAppTemplates() {
     setDraft((prev) => {
       const next = [...prev.body_examples];
       while (next.length < indexes.length) next.push("");
-      return { ...prev, body_examples: next.slice(0, Math.max(indexes.length, next.length)) };
+      const mapping_keys = { ...prev.mapping_keys };
+      for (const idx of indexes) {
+        if (!mapping_keys[idx]) {
+          mapping_keys[idx] =
+            CRM_TEMPLATE_DEFAULT_FIELD_KEYS[
+              Math.min(idx - 1, CRM_TEMPLATE_DEFAULT_FIELD_KEYS.length - 1)
+            ];
+        }
+      }
+      return {
+        ...prev,
+        body_examples: next.slice(0, Math.max(indexes.length, next.length)),
+        mapping_keys,
+      };
     });
   }, [draft.body_text]);
 
@@ -186,6 +208,24 @@ export default function CrmWhatsAppTemplates() {
     const next: Record<string, string> = {};
     for (const i of indexes) next[String(i)] = previewValues[String(i)] || `Sample ${i}`;
     setPreviewValues(next);
+    const stored: Record<number, string> = {};
+    try {
+      const rows = JSON.parse(selected.variable_mappings_json || "[]") as WhatsAppTemplateVariableMapping[];
+      for (const row of Array.isArray(rows) ? rows : []) {
+        const index = Number(row.index) > 0 ? Number(row.index) : Number(String(row.placeholder || "").replace(/\D/g, ""));
+        if (index > 0 && row.mapping_key) stored[index] = row.mapping_key;
+      }
+    } catch {
+      /* ignore */
+    }
+    const mappingNext: Record<number, string> = {};
+    for (const i of indexes) {
+      mappingNext[i] =
+        stored[i] ||
+        CRM_TEMPLATE_DEFAULT_FIELD_KEYS[Math.min(i - 1, CRM_TEMPLATE_DEFAULT_FIELD_KEYS.length - 1)];
+    }
+    setMappingDraft(mappingNext);
+    setMappingMsg(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset samples when template changes
   }, [selected?.id]);
 
@@ -202,6 +242,39 @@ export default function CrmWhatsAppTemplates() {
       setActionError(msg);
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const onSaveMappings = async () => {
+    if (!selected) return;
+    const parts = templatePreviewParts(selected);
+    const indexes = collectPlaceholderIndexes(parts.body?.text || selected.content || "");
+    const variable_mappings: WhatsAppTemplateVariableMapping[] = indexes.map((index) => {
+      const mapping_key =
+        mappingDraft[index] ||
+        CRM_TEMPLATE_DEFAULT_FIELD_KEYS[Math.min(index - 1, CRM_TEMPLATE_DEFAULT_FIELD_KEYS.length - 1)];
+      const opt = TEMPLATE_VARIABLE_OPTIONS.find((o) => o.key === mapping_key);
+      return {
+        index,
+        placeholder: `{{${index}}}`,
+        mapping_key,
+        label: opt?.label || mapping_key,
+      };
+    });
+    setMappingBusy(true);
+    setMappingMsg(null);
+    setActionError(null);
+    try {
+      const updated = await api.saveMappings(selected.id, variable_mappings);
+      setTemplates((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      setMappingMsg("Saved. Inbox, campaigns, and automations will fill these fields automatically.");
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (err instanceof Error ? err.message : "Could not save mapping.");
+      setActionError(msg);
+    } finally {
+      setMappingBusy(false);
     }
   };
 
@@ -262,12 +335,20 @@ export default function CrmWhatsAppTemplates() {
     setCreating(true);
     setCreateError(null);
     const indexes = collectPlaceholderIndexes(draft.body_text);
-    const mappings = indexes.map((index) => ({
-      index,
-      placeholder: `{{${index}}}`,
-      mapping_key: TEMPLATE_VARIABLE_OPTIONS[Math.min(index - 1, TEMPLATE_VARIABLE_OPTIONS.length - 1)]?.key || "customer_name",
-      label: TEMPLATE_VARIABLE_OPTIONS[Math.min(index - 1, TEMPLATE_VARIABLE_OPTIONS.length - 1)]?.label || `Variable ${index}`,
-    }));
+    const mappings = indexes.map((index) => {
+      const mapping_key =
+        draft.mapping_keys[index] ||
+        CRM_TEMPLATE_DEFAULT_FIELD_KEYS[
+          Math.min(index - 1, CRM_TEMPLATE_DEFAULT_FIELD_KEYS.length - 1)
+        ];
+      const opt = TEMPLATE_VARIABLE_OPTIONS.find((o) => o.key === mapping_key);
+      return {
+        index,
+        placeholder: `{{${index}}}`,
+        mapping_key,
+        label: opt?.label || `Variable ${index}`,
+      };
+    });
 
     const body: WhatsAppTemplateCreateReq = {
       template_name: draft.template_name.trim().toLowerCase(),
@@ -595,18 +676,59 @@ export default function CrmWhatsAppTemplates() {
                 </div>
 
                 <div className="rounded-lg border border-[#e6eaf0] bg-white p-4">
-                  <h4 className="text-[13px] font-semibold text-[#1a1a1a]">Campaign variable map</h4>
+                  <h4 className="text-[13px] font-semibold text-[#1a1a1a]">Variable mapping</h4>
                   <p className="mt-1 text-[11px] text-[#8b95a5]">
-                    Prepared for later campaigns. Not used for sending in this phase.
+                    Choose which CRM field fills each {"{{n}}"}. Sending uses this map automatically.
                   </p>
-                  <ul className="mt-3 space-y-2 text-[12px] text-[#5b6572]">
-                    {TEMPLATE_VARIABLE_OPTIONS.map((opt) => (
-                      <li key={opt.key} className="rounded-md bg-[#f8fafc] px-2 py-1.5">
-                        <span className="font-medium text-[#1a1a1a]">{opt.label}</span>
-                        <span className="ml-2 text-[#9aa3b2]">{opt.key}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {collectPlaceholderIndexes(
+                    templatePreviewParts(selected).body?.text || selected.content || "",
+                  ).length === 0 ? (
+                    <p className="mt-3 text-[12px] text-[#5b6572]">This template has no variables.</p>
+                  ) : (
+                    <div className="mt-3 space-y-2">
+                      {collectPlaceholderIndexes(
+                        templatePreviewParts(selected).body?.text || selected.content || "",
+                      ).map((idx) => (
+                        <div key={idx}>
+                          <Label className="text-[11px] text-[#667085]">{`{{${idx}}} matches`}</Label>
+                          <Select
+                            value={
+                              mappingDraft[idx] ||
+                              CRM_TEMPLATE_DEFAULT_FIELD_KEYS[
+                                Math.min(idx - 1, CRM_TEMPLATE_DEFAULT_FIELD_KEYS.length - 1)
+                              ]
+                            }
+                            onValueChange={(v) =>
+                              setMappingDraft((prev) => ({ ...prev, [idx]: v }))
+                            }
+                          >
+                            <SelectTrigger className="mt-1 h-8">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {TEMPLATE_VARIABLE_OPTIONS.map((opt) => (
+                                <SelectItem key={opt.key} value={opt.key}>
+                                  {opt.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      ))}
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="mt-1"
+                        disabled={mappingBusy}
+                        onClick={() => void onSaveMappings()}
+                      >
+                        {mappingBusy ? "Saving…" : "Save mapping"}
+                      </Button>
+                      {mappingMsg ? (
+                        <p className="text-[11px] text-[#067647]">{mappingMsg}</p>
+                      ) : null}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -646,10 +768,16 @@ export default function CrmWhatsAppTemplates() {
                       variant="outline"
                       className="h-8"
                       onClick={() => {
+                        const presetBody = templatePresetCreateBody(p);
+                        const mapping_keys: Record<number, string> = {};
+                        for (const m of presetBody.variable_mappings || []) {
+                          mapping_keys[m.index] = m.mapping_key;
+                        }
                         setDraft({
                           ...emptyDraft(),
                           ...p.draft,
                           body_examples: [...p.draft.body_examples],
+                          mapping_keys,
                         });
                       }}
                     >
@@ -746,20 +874,50 @@ export default function CrmWhatsAppTemplates() {
                 />
               </div>
               {collectPlaceholderIndexes(draft.body_text).map((idx, i) => (
-                <div key={idx}>
-                  <Label htmlFor={`ex-${idx}`}>Sample for {`{{${idx}}}`}</Label>
-                  <Input
-                    id={`ex-${idx}`}
-                    value={draft.body_examples[i] || ""}
-                    onChange={(e) =>
-                      setDraft((d) => {
-                        const next = [...d.body_examples];
-                        next[i] = e.target.value;
-                        return { ...d, body_examples: next };
-                      })
-                    }
-                    className="mt-1"
-                  />
+                <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <Label>{`{{${idx}}} matches`}</Label>
+                    <Select
+                      value={
+                        draft.mapping_keys[idx] ||
+                        CRM_TEMPLATE_DEFAULT_FIELD_KEYS[
+                          Math.min(idx - 1, CRM_TEMPLATE_DEFAULT_FIELD_KEYS.length - 1)
+                        ]
+                      }
+                      onValueChange={(v) =>
+                        setDraft((d) => ({
+                          ...d,
+                          mapping_keys: { ...d.mapping_keys, [idx]: v },
+                        }))
+                      }
+                    >
+                      <SelectTrigger className="mt-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TEMPLATE_VARIABLE_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.key} value={opt.key}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor={`ex-${idx}`}>Sample for {`{{${idx}}}`}</Label>
+                    <Input
+                      id={`ex-${idx}`}
+                      value={draft.body_examples[i] || ""}
+                      onChange={(e) =>
+                        setDraft((d) => {
+                          const next = [...d.body_examples];
+                          next[i] = e.target.value;
+                          return { ...d, body_examples: next };
+                        })
+                      }
+                      className="mt-1"
+                    />
+                  </div>
                 </div>
               ))}
               <div>

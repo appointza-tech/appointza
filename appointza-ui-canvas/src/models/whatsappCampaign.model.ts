@@ -191,7 +191,7 @@ export function defaultCampaignFieldKeyForPlaceholder(
     (audienceSources?.length ?? 0) > 0 &&
     audienceSources!.every((s) => s === "lead");
   if (leadOnly) {
-    const leadDefaults = ["lead_name", "owner_name", "business_name", "city", "phone"] as const;
+    const leadDefaults = ["lead_name", "business_name", "city", "area", "phone"] as const;
     return leadDefaults[Math.min(Math.max(index - 1, 0), leadDefaults.length - 1)];
   }
   return CAMPAIGN_FIELD_OPTIONS[Math.min(Math.max(index - 1, 0), CAMPAIGN_FIELD_OPTIONS.length - 1)].key;
