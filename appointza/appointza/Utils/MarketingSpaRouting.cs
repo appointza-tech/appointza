@@ -18,6 +18,8 @@ public static class MarketingSpaRouting
         "/contact",
         "/privacy",
         "/terms",
+        "/delete-account",
+        "/deleteaccount",
         "/blog",
         "/demo",
         "/login",

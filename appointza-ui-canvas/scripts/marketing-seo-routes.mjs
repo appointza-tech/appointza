@@ -77,6 +77,13 @@ export const marketingSeoRoutes = [
     canonical: `${SITE}/terms`,
   },
   {
+    path: "/delete-account",
+    title: "Delete Account",
+    description:
+      "Request deletion of your Appointza account and personal data. Email developer@appointza.com for account deletion requests.",
+    canonical: `${SITE}/delete-account`,
+  },
+  {
     path: "/blog",
     title: "Blog",
     description:
