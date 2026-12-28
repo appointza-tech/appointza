@@ -28,6 +28,7 @@ namespace appointza.Services
 
         public async Task ProcessDueTargetsAsync(CancellationToken ct)
         {
+            _vault.EnsureConfigured();
             using var db = await _dbProvider.GetDb();
             await db.Connect();
             await SocialSchemaBootstrap.EnsureAsync(db);
@@ -49,6 +50,7 @@ namespace appointza.Services
 
         public async Task RefreshExpiringTokensAsync(CancellationToken ct)
         {
+            _vault.EnsureConfigured();
             using var db = await _dbProvider.GetDb();
             await db.Connect();
             await SocialSchemaBootstrap.EnsureAsync(db);
@@ -388,6 +390,15 @@ namespace appointza.Services
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             _logger.LogInformation("Salespilot publish worker started (poll={PollMs}ms)", _pollMs);
+            using (var initialScope = _scopeFactory.CreateScope())
+            {
+                var vault = initialScope.ServiceProvider.GetRequiredService<SocialTokenVault>();
+                if (!vault.IsConfigured)
+                {
+                    _logger.LogWarning("Salespilot publish worker paused because the social token master key is not configured.");
+                    return;
+                }
+            }
             while (!stoppingToken.IsCancellationRequested)
             {
                 try
@@ -427,6 +438,15 @@ namespace appointza.Services
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             _logger.LogInformation("Salespilot token refresh worker started (poll={PollMs}ms)", _pollMs);
+            using (var initialScope = _scopeFactory.CreateScope())
+            {
+                var vault = initialScope.ServiceProvider.GetRequiredService<SocialTokenVault>();
+                if (!vault.IsConfigured)
+                {
+                    _logger.LogWarning("Salespilot token refresh worker paused because the social token master key is not configured.");
+                    return;
+                }
+            }
             while (!stoppingToken.IsCancellationRequested)
             {
                 try

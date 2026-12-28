@@ -250,16 +250,19 @@ namespace appointza.Services
                     DeserializeMappings(campaign.variable_mapping), template);
                 errors.AddRange(ValidateMappings(mappings, template));
 
-                var audience = await BuildAudiencePreview(
-                    db, orgId, audienceConfig, campaign.category, 20);
+                var candidates = await CollectCandidates(db, orgId, audienceConfig);
+                var consentMap = await LoadConsentMapAsync(db, orgId, campaign.category);
+                var evaluated = EvaluateAudience(
+                    candidates, consentMap, audienceConfig, campaign.category, 20);
+                var audience = evaluated.Preview;
 
                 if (audience.eligible_count <= 0)
                 {
                     errors.Add("No eligible recipients after consent and phone validation.");
                 }
 
-                // Persist recipient snapshot for audit / Phase 6.
-                await ReplaceRecipients(db, orgId, id, audienceConfig, campaign.category);
+                // Persist recipient snapshot in bulk batches for audit / Phase 6.
+                await ReplaceRecipientsBulk(db, orgId, id, evaluated.Recipients, evaluated.PhonesToAttest);
 
                 var isValid = errors.Count == 0;
                 var summary = isValid
@@ -468,7 +471,7 @@ namespace appointza.Services
             return (await GetCampaign(db, orgId, id))!;
         }
 
-        private async Task<WhatsAppCampaignAudiencePreviewResult> BuildAudiencePreview(
+        public async Task<WhatsAppCampaignAudiencePreviewResult> BuildAudiencePreview(
             IDb db,
             long organisationId,
             WhatsAppCampaignAudienceConfig config,
@@ -476,28 +479,59 @@ namespace appointza.Services
             int sampleLimit)
         {
             var candidates = await CollectCandidates(db, organisationId, config);
+            var consentMap = await LoadConsentMapAsync(db, organisationId, purpose);
+            return EvaluateAudience(candidates, consentMap, config, purpose, sampleLimit).Preview;
+        }
+
+        private async Task<Dictionary<string, string>> LoadConsentMapAsync(
+            IDb db,
+            long organisationId,
+            string purpose)
+        {
+            purpose = NormalizePurpose(purpose);
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            using var command = db.GetCommand(@"
+                SELECT phone_normalized, status
+                FROM whatsapp_communication_consent
+                WHERE organisation_id = @organisation_id
+                  AND purpose = @purpose;");
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+            db.AddParameter(command, "purpose", DbTypes.Types.String).Value = purpose;
+            using var reader = await db.Execute(command);
+            while (await reader.ReadAsync())
+            {
+                var phone = reader["phone_normalized"]?.ToString() ?? "";
+                if (string.IsNullOrEmpty(phone)) continue;
+                map[phone] = reader["status"]?.ToString() ?? WhatsAppConsentStatuses.Unknown;
+            }
+            return map;
+        }
+
+        private static AudienceEvaluationResult EvaluateAudience(
+            List<AudienceCandidate> candidates,
+            IReadOnlyDictionary<string, string> consentMap,
+            WhatsAppCampaignAudienceConfig config,
+            string purpose,
+            int sampleLimit)
+        {
             var result = new WhatsAppCampaignAudiencePreviewResult();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var samples = new List<WhatsAppCampaignRecipientSample>();
+            var recipients = new List<PreparedRecipient>();
+            var phonesToAttest = new List<string>();
+            var attestedSet = new HashSet<string>(StringComparer.Ordinal);
+            var marketing = IsMarketingPurpose(purpose);
 
             foreach (var c in candidates)
             {
                 var phone = NormalizePhone(c.phone);
-                var key = phone;
-                if (string.IsNullOrEmpty(key) || !seen.Add(key))
+                if (!string.IsNullOrEmpty(phone) && phone.Length >= 10 && !seen.Add(phone))
                 {
-                    if (!string.IsNullOrEmpty(c.phone) && string.IsNullOrEmpty(key))
-                    {
-                        // invalid phone counted below
-                    }
-                    else if (!string.IsNullOrEmpty(key))
-                    {
-                        result.selected_count++;
-                        result.excluded_count++;
-                        Bump(result.exclusion_reasons, "duplicate");
-                        MaybeSample(samples, sampleLimit, c, phone, "excluded", "duplicate");
-                        continue;
-                    }
+                    result.selected_count++;
+                    result.excluded_count++;
+                    Bump(result.exclusion_reasons, "duplicate");
+                    MaybeSample(samples, sampleLimit, c, phone, "excluded", "duplicate");
+                    continue;
                 }
 
                 result.selected_count++;
@@ -507,44 +541,66 @@ namespace appointza.Services
                     result.excluded_count++;
                     Bump(result.exclusion_reasons, "invalid_phone");
                     MaybeSample(samples, sampleLimit, c, phone, "excluded", "invalid_phone");
+                    if (!string.IsNullOrEmpty(phone))
+                    {
+                        recipients.Add(new PreparedRecipient(c, phone, "excluded", "invalid_phone",
+                            WhatsAppCampaignRecipientProcessingStatuses.Skipped));
+                    }
                     continue;
                 }
 
-                var consent = await GetConsentStatus(db, organisationId, phone, purpose);
+                var consent = consentMap.TryGetValue(phone, out var storedConsent)
+                    ? storedConsent
+                    : WhatsAppConsentStatuses.Unknown;
+
                 if (consent == WhatsAppConsentStatuses.OptedOut)
                 {
                     result.excluded_count++;
                     Bump(result.exclusion_reasons, "opted_out");
                     MaybeSample(samples, sampleLimit, c, phone, "excluded", "opted_out");
+                    recipients.Add(new PreparedRecipient(c, phone, "excluded", "opted_out",
+                        WhatsAppCampaignRecipientProcessingStatuses.Skipped));
                     continue;
                 }
 
                 // Marketing requires opted_in unless the org user attested permission in CRM UI.
                 // Opted-out is always blocked. Utility/transactional allow unknown with valid phone.
-                if (IsMarketingPurpose(purpose)
+                if (marketing
                     && consent != WhatsAppConsentStatuses.OptedIn
                     && !config.attested_marketing_consent)
                 {
                     result.excluded_count++;
                     Bump(result.exclusion_reasons, "missing_consent");
                     MaybeSample(samples, sampleLimit, c, phone, "excluded", "missing_consent");
+                    recipients.Add(new PreparedRecipient(c, phone, "excluded", "missing_consent",
+                        WhatsAppCampaignRecipientProcessingStatuses.Skipped));
                     continue;
+                }
+
+                if (config.attested_marketing_consent
+                    && marketing
+                    && consent != WhatsAppConsentStatuses.OptedIn
+                    && attestedSet.Add(phone))
+                {
+                    phonesToAttest.Add(phone);
                 }
 
                 result.eligible_count++;
                 MaybeSample(samples, sampleLimit, c, phone, "eligible", "");
+                recipients.Add(new PreparedRecipient(c, phone, "eligible", "",
+                    WhatsAppCampaignRecipientProcessingStatuses.Pending));
             }
 
             result.samples = samples;
-            return result;
+            return new AudienceEvaluationResult(result, recipients, phonesToAttest);
         }
 
-        private async Task ReplaceRecipients(
+        private async Task ReplaceRecipientsBulk(
             IDb db,
             long organisationId,
             long campaignId,
-            WhatsAppCampaignAudienceConfig config,
-            string purpose)
+            List<PreparedRecipient> recipients,
+            List<string> phonesToAttest)
         {
             using (var del = db.GetCommand(@"
                 DELETE FROM whatsapp_campaign_recipients
@@ -555,111 +611,89 @@ namespace appointza.Services
                 await db.ExecuteNonQuery(del);
             }
 
-            var candidates = await CollectCandidates(db, organisationId, config);
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var c in candidates)
+            await UpsertMarketingConsentAttestedBatch(db, organisationId, phonesToAttest);
+
+            const int batchSize = 200;
+            var now = DateTime.UtcNow;
+            for (var start = 0; start < recipients.Count; start += batchSize)
             {
-                var phone = NormalizePhone(c.phone);
-                string eligibility;
-                string reason;
+                var count = Math.Min(batchSize, recipients.Count - start);
+                var valuesSql = new List<string>(count);
+                using var insert = db.GetCommand();
+                db.AddParameter(insert, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+                db.AddParameter(insert, "campaign_id", DbTypes.Types.Long).Value = campaignId;
+                db.AddParameter(insert, "created_at", DbTypes.Types.DateTime).Value = now;
 
-                if (string.IsNullOrEmpty(phone) || phone.Length < 10)
+                for (var i = 0; i < count; i++)
                 {
-                    eligibility = "excluded";
-                    reason = "invalid_phone";
-                    phone = phone ?? "";
-                }
-                else if (!seen.Add(phone))
-                {
-                    continue; // unique constraint — skip duplicates entirely
-                }
-                else
-                {
-                    var consent = await GetConsentStatus(db, organisationId, phone, purpose);
-                    if (consent == WhatsAppConsentStatuses.OptedOut)
-                    {
-                        eligibility = "excluded";
-                        reason = "opted_out";
-                    }
-                    else if (IsMarketingPurpose(purpose)
-                        && consent != WhatsAppConsentStatuses.OptedIn
-                        && !config.attested_marketing_consent)
-                    {
-                        eligibility = "excluded";
-                        reason = "missing_consent";
-                    }
-                    else
-                    {
-                        eligibility = "eligible";
-                        reason = "";
-                        if (config.attested_marketing_consent
-                            && IsMarketingPurpose(purpose)
-                            && consent != WhatsAppConsentStatuses.OptedIn)
-                        {
-                            await UpsertMarketingConsentAttested(db, organisationId, phone);
-                        }
-                    }
+                    var item = recipients[start + i];
+                    var c = item.Candidate;
+                    valuesSql.Add(
+                        $"(@organisation_id, @campaign_id, @st{i}, @si{i}, @ci{i}, @ei{i}, @dn{i}, @ph{i}, @el{i}, @er{i}, @ps{i}, @created_at)");
+
+                    db.AddParameter(insert, $"st{i}", DbTypes.Types.String).Value = c.source_type;
+                    db.AddParameter(insert, $"si{i}", DbTypes.Types.Long).Value = c.source_id > 0 ? c.source_id : DBNull.Value;
+                    db.AddParameter(insert, $"ci{i}", DbTypes.Types.Long).Value = c.customer_id > 0 ? c.customer_id : DBNull.Value;
+                    db.AddParameter(insert, $"ei{i}", DbTypes.Types.Long).Value = c.enquiry_id > 0 ? c.enquiry_id : DBNull.Value;
+                    db.AddParameter(insert, $"dn{i}", DbTypes.Types.String).Value = Truncate(c.display_name, 200);
+                    db.AddParameter(insert, $"ph{i}", DbTypes.Types.String).Value = item.Phone;
+                    db.AddParameter(insert, $"el{i}", DbTypes.Types.String).Value = item.Eligibility;
+                    db.AddParameter(insert, $"er{i}", DbTypes.Types.String).Value = item.Reason;
+                    db.AddParameter(insert, $"ps{i}", DbTypes.Types.String).Value = item.ProcessingStatus;
                 }
 
-                if (string.IsNullOrEmpty(phone)) continue;
-
-                using var insert = db.GetCommand(@"
+                insert.CommandText = @"
                     INSERT INTO whatsapp_campaign_recipients (
                         organisation_id, campaign_id, source_type, source_id, customer_id, enquiry_id,
                         display_name, phone_normalized, eligibility_status, exclusion_reason,
                         processing_status, created_at
-                    ) VALUES (
-                        @organisation_id, @campaign_id, @source_type, @source_id, @customer_id, @enquiry_id,
-                        @display_name, @phone_normalized, @eligibility_status, @exclusion_reason,
-                        @processing_status, @created_at
-                    );");
-                db.AddParameter(insert, "organisation_id", DbTypes.Types.Long).Value = organisationId;
-                db.AddParameter(insert, "campaign_id", DbTypes.Types.Long).Value = campaignId;
-                db.AddParameter(insert, "source_type", DbTypes.Types.String).Value = c.source_type;
-                db.AddParameter(insert, "source_id", DbTypes.Types.Long).Value = c.source_id > 0 ? c.source_id : DBNull.Value;
-                db.AddParameter(insert, "customer_id", DbTypes.Types.Long).Value = c.customer_id > 0 ? c.customer_id : DBNull.Value;
-                db.AddParameter(insert, "enquiry_id", DbTypes.Types.Long).Value = c.enquiry_id > 0 ? c.enquiry_id : DBNull.Value;
-                db.AddParameter(insert, "display_name", DbTypes.Types.String).Value = Truncate(c.display_name, 200);
-                db.AddParameter(insert, "phone_normalized", DbTypes.Types.String).Value = phone;
-                db.AddParameter(insert, "eligibility_status", DbTypes.Types.String).Value = eligibility;
-                db.AddParameter(insert, "exclusion_reason", DbTypes.Types.String).Value = reason;
-                db.AddParameter(insert, "processing_status", DbTypes.Types.String).Value =
-                    eligibility == "eligible"
-                        ? WhatsAppCampaignRecipientProcessingStatuses.Pending
-                        : WhatsAppCampaignRecipientProcessingStatuses.Skipped;
-                db.AddParameter(insert, "created_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+                    ) VALUES " + string.Join(", ", valuesSql) + ";";
+
                 await db.ExecuteNonQuery(insert);
             }
         }
 
-        private async Task UpsertMarketingConsentAttested(IDb db, long organisationId, string phone)
+        private async Task UpsertMarketingConsentAttestedBatch(IDb db, long organisationId, List<string> phones)
         {
-            using var command = db.GetCommand(@"
-                INSERT INTO whatsapp_communication_consent (
-                    organisation_id, phone_normalized, purpose, status, source,
-                    consented_at, withdrawn_at, notes, created_at, updated_at
-                ) VALUES (
-                    @organisation_id, @phone_normalized, @purpose, @status, @source,
-                    @consented_at, NULL, @notes, @now, @now
-                )
-                ON CONFLICT (organisation_id, phone_normalized, purpose) DO UPDATE SET
-                    status = EXCLUDED.status,
-                    source = EXCLUDED.source,
-                    consented_at = COALESCE(whatsapp_communication_consent.consented_at, EXCLUDED.consented_at),
-                    withdrawn_at = NULL,
-                    notes = EXCLUDED.notes,
-                    updated_at = EXCLUDED.updated_at
-                WHERE whatsapp_communication_consent.status IS DISTINCT FROM @opted_out;");
-            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
-            db.AddParameter(command, "phone_normalized", DbTypes.Types.String).Value = phone;
-            db.AddParameter(command, "purpose", DbTypes.Types.String).Value = WhatsAppConsentPurposes.Marketing;
-            db.AddParameter(command, "status", DbTypes.Types.String).Value = WhatsAppConsentStatuses.OptedIn;
-            db.AddParameter(command, "source", DbTypes.Types.String).Value = "crm_attested";
-            db.AddParameter(command, "consented_at", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-            db.AddParameter(command, "notes", DbTypes.Types.String).Value = "Attested by org user in CRM Send WhatsApp";
-            db.AddParameter(command, "now", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-            db.AddParameter(command, "opted_out", DbTypes.Types.String).Value = WhatsAppConsentStatuses.OptedOut;
-            await db.ExecuteNonQuery(command);
+            if (phones.Count == 0) return;
+
+            const int batchSize = 500;
+            var now = DateTime.UtcNow;
+            for (var start = 0; start < phones.Count; start += batchSize)
+            {
+                var count = Math.Min(batchSize, phones.Count - start);
+                var valuesSql = new List<string>(count);
+                using var command = db.GetCommand();
+                db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+                db.AddParameter(command, "purpose", DbTypes.Types.String).Value = WhatsAppConsentPurposes.Marketing;
+                db.AddParameter(command, "status", DbTypes.Types.String).Value = WhatsAppConsentStatuses.OptedIn;
+                db.AddParameter(command, "source", DbTypes.Types.String).Value = "crm_attested";
+                db.AddParameter(command, "notes", DbTypes.Types.String).Value = "Attested by org user in CRM Send WhatsApp";
+                db.AddParameter(command, "now", DbTypes.Types.DateTime).Value = now;
+                db.AddParameter(command, "opted_out", DbTypes.Types.String).Value = WhatsAppConsentStatuses.OptedOut;
+
+                for (var i = 0; i < count; i++)
+                {
+                    valuesSql.Add($"(@organisation_id, @ph{i}, @purpose, @status, @source, @now, NULL, @notes, @now, @now)");
+                    db.AddParameter(command, $"ph{i}", DbTypes.Types.String).Value = phones[start + i];
+                }
+
+                command.CommandText = @"
+                    INSERT INTO whatsapp_communication_consent (
+                        organisation_id, phone_normalized, purpose, status, source,
+                        consented_at, withdrawn_at, notes, created_at, updated_at
+                    ) VALUES " + string.Join(", ", valuesSql) + @"
+                    ON CONFLICT (organisation_id, phone_normalized, purpose) DO UPDATE SET
+                        status = EXCLUDED.status,
+                        source = EXCLUDED.source,
+                        consented_at = COALESCE(whatsapp_communication_consent.consented_at, EXCLUDED.consented_at),
+                        withdrawn_at = NULL,
+                        notes = EXCLUDED.notes,
+                        updated_at = EXCLUDED.updated_at
+                    WHERE whatsapp_communication_consent.status IS DISTINCT FROM @opted_out;";
+
+                await db.ExecuteNonQuery(command);
+            }
         }
 
         private async Task<List<AudienceCandidate>> CollectCandidates(
@@ -857,23 +891,6 @@ namespace appointza.Services
             }
 
             return list;
-        }
-
-        private async Task<string> GetConsentStatus(IDb db, long organisationId, string phone, string purpose)
-        {
-            purpose = NormalizePurpose(purpose);
-            using var command = db.GetCommand(@"
-                SELECT status FROM whatsapp_communication_consent
-                WHERE organisation_id = @organisation_id
-                  AND phone_normalized = @phone_normalized
-                  AND purpose = @purpose
-                LIMIT 1;");
-            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
-            db.AddParameter(command, "phone_normalized", DbTypes.Types.String).Value = phone;
-            db.AddParameter(command, "purpose", DbTypes.Types.String).Value = purpose;
-            using var reader = await db.Execute(command);
-            if (!await reader.ReadAsync()) return WhatsAppConsentStatuses.Unknown;
-            return reader["status"]?.ToString() ?? WhatsAppConsentStatuses.Unknown;
         }
 
         private async Task EnsureConnectionOwned(IDb db, long organisationId, long connectionId)
@@ -1301,5 +1318,17 @@ namespace appointza.Services
             public string category { get; set; } = "";
             public string website { get; set; } = "";
         }
+
+        private sealed record PreparedRecipient(
+            AudienceCandidate Candidate,
+            string Phone,
+            string Eligibility,
+            string Reason,
+            string ProcessingStatus);
+
+        private sealed record AudienceEvaluationResult(
+            WhatsAppCampaignAudiencePreviewResult Preview,
+            List<PreparedRecipient> Recipients,
+            List<string> PhonesToAttest);
     }
 }

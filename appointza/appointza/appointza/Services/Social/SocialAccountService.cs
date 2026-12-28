@@ -45,6 +45,7 @@ namespace appointza.Services
         public async Task<SocialOAuthStartRes> StartOAuthAsync(SocialOAuthStartReq req)
         {
             SocialAccess.Require(_requestState.usercontext, SocialAction.ManageAccounts);
+            _vault.EnsureConfigured();
             var network = (req.network ?? "").Trim().ToLowerInvariant();
             if (!SocialNetworks.IsPhase1(network) || network == SocialNetworks.Bluesky)
                 throw new Exception("Start OAuth is available for Facebook Pages, Instagram, LinkedIn, and Threads.");
@@ -87,6 +88,7 @@ namespace appointza.Services
         public async Task<SocialAccountDto> CompleteOAuthAsync(string code, string state)
         {
             var payload = _oauthState.Verify(state);
+            _vault.EnsureConfigured();
             using var db = await OpenAsync();
             var adapter = _adapters.Get(payload.network);
             SocialOAuthExchangeResult exchanged;
@@ -117,6 +119,7 @@ namespace appointza.Services
         public async Task<SocialAccountDto> ConnectBlueskyAsync(SocialBlueskyConnectReq req)
         {
             SocialAccess.Require(_requestState.usercontext, SocialAction.ManageAccounts);
+            _vault.EnsureConfigured();
             using var db = await OpenAsync();
             var orgId = await ResolveOrgIdAsync(db);
             SocialOAuthExchangeResult exchanged;
@@ -147,6 +150,7 @@ namespace appointza.Services
         public async Task<SocialAccountDto> SandboxConnectAsync(SocialSandboxConnectReq req)
         {
             SocialAccess.Require(_requestState.usercontext, SocialAction.ManageAccounts);
+            _vault.EnsureConfigured();
             var network = (req.network ?? "").Trim().ToLowerInvariant();
             if (!SocialNetworks.IsPhase1(network))
                 throw new Exception("Sandbox connect is limited to Phase 1 networks.");

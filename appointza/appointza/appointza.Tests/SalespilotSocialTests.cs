@@ -30,8 +30,39 @@ public class SalespilotSocialTests
     {
         var settings = Options.Create(new ApplicationEnvironment { salespilot = new ApplicationEnvironmentSalespilot() });
         var env = new FakeHostEnvironment { EnvironmentName = Environments.Production };
-        var ex = Assert.Throws<InvalidOperationException>(() => new SocialTokenVault(settings, env));
+        var vault = new SocialTokenVault(settings, env);
+        Assert.False(vault.IsConfigured);
+        var ex = Assert.Throws<InvalidOperationException>(() => vault.Encrypt("access-secret-token", null));
         Assert.Contains("SALESPILOT_TOKEN_MASTER_KEY", ex.Message);
+        var decryptEx = Assert.Throws<InvalidOperationException>(() =>
+            vault.Decrypt(Array.Empty<byte>(), null, Array.Empty<byte>()));
+        Assert.Contains("SALESPILOT_TOKEN_MASTER_KEY", decryptEx.Message);
+    }
+
+    [Fact]
+    public void TokenVault_DerivesKeyFromServerSecret_AndSupportsLaterDedicatedKey()
+    {
+        var env = new FakeHostEnvironment { EnvironmentName = Environments.Production };
+        var settings = new ApplicationEnvironment
+        {
+            jwtsecret = "test-server-secret-with-sufficient-length-123456",
+            salespilot = new ApplicationEnvironmentSalespilot()
+        };
+        var derived = new SocialTokenVault(Options.Create(settings), env);
+        Assert.True(derived.IsConfigured);
+        var encrypted = derived.Encrypt("access-secret-token", "refresh-secret-token");
+        Assert.Equal("access-secret-token",
+            derived.Decrypt(encrypted.AccessTokenEnc, encrypted.RefreshTokenEnc, encrypted.DekWrapped).AccessToken);
+
+        settings.salespilot.token_master_key = "another-dedicated-test-secret-with-sufficient-length";
+        var dedicated = new SocialTokenVault(Options.Create(settings), env);
+        var decrypted = dedicated.Decrypt(encrypted.AccessTokenEnc, encrypted.RefreshTokenEnc, encrypted.DekWrapped);
+        Assert.Equal("access-secret-token", decrypted.AccessToken);
+        Assert.Equal("refresh-secret-token", decrypted.RefreshToken);
+
+        settings.salespilot.token_master_key = SocialTokenVault.DevFallbackMasterKey;
+        var insecure = new SocialTokenVault(Options.Create(settings), env);
+        Assert.False(insecure.IsConfigured);
     }
 
     [Theory]

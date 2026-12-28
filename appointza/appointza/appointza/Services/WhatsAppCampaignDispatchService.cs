@@ -751,6 +751,7 @@ namespace appointza.Services
             WhatsAppTemplateDto? template = null;
             List<WhatsAppCampaignVariableMap> mappings = DeserializeMappings(campaign.variable_mapping);
             string orgName = await GetOrganisationName(db, campaign.organisation_id);
+            IReadOnlyDictionary<string, string>? consentMap = null;
 
             try
             {
@@ -760,6 +761,7 @@ namespace appointza.Services
                     template = await EnsureApprovedTemplate(
                         db, campaign.organisation_id, campaign.whatsapp_connection_id, campaign.message_template_id.Value);
                 }
+                consentMap = await LoadConsentMapAsync(db, campaign.organisation_id, campaign.category);
             }
             catch (Exception ex)
             {
@@ -781,7 +783,7 @@ namespace appointza.Services
                 }
 
                 await DispatchOneRecipient(
-                    db, campaign, recipientId, connection, template, mappings, orgName, maxAttempts, cancellationToken);
+                    db, campaign, recipientId, connection, template, mappings, orgName, maxAttempts, consentMap, cancellationToken);
 
                 if (delayMs > 0)
                 {
@@ -808,6 +810,7 @@ namespace appointza.Services
             List<WhatsAppCampaignVariableMap> mappings,
             string orgName,
             int maxAttempts,
+            IReadOnlyDictionary<string, string>? consentMap,
             CancellationToken cancellationToken)
         {
             var recipient = await LoadRecipient(db, campaign.organisation_id, campaign.id, recipientId);
@@ -866,7 +869,9 @@ namespace appointza.Services
                 return;
             }
 
-            var consent = await GetConsentStatus(db, campaign.organisation_id, phone, campaign.category);
+            var consent = consentMap != null
+                ? (consentMap.TryGetValue(phone, out var mappedConsent) ? mappedConsent : WhatsAppConsentStatuses.Unknown)
+                : await GetConsentStatus(db, campaign.organisation_id, phone, campaign.category);
             if (consent == WhatsAppConsentStatuses.OptedOut)
             {
                 await MarkRecipientOutcome(
@@ -1588,6 +1593,34 @@ namespace appointza.Services
                 content = reader["content"]?.ToString() ?? "",
                 variable_mappings_json = reader["variable_mappings_json"]?.ToString() ?? "[]",
             };
+        }
+
+        private async Task<Dictionary<string, string>> LoadConsentMapAsync(IDb db, long organisationId, string purpose)
+        {
+            purpose = (purpose ?? "").Trim().ToLowerInvariant() switch
+            {
+                "utility" => WhatsAppConsentPurposes.Utility,
+                "transactional" => WhatsAppConsentPurposes.Transactional,
+                _ => WhatsAppConsentPurposes.Marketing,
+            };
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            using var command = db.GetCommand(@"
+                SELECT phone_normalized, status
+                FROM whatsapp_communication_consent
+                WHERE organisation_id = @organisation_id
+                  AND purpose = @purpose;");
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+            db.AddParameter(command, "purpose", DbTypes.Types.String).Value = purpose;
+            using var reader = await db.Execute(command);
+            while (await reader.ReadAsync())
+            {
+                var phone = reader["phone_normalized"]?.ToString() ?? "";
+                if (!string.IsNullOrEmpty(phone))
+                {
+                    map[phone] = reader["status"]?.ToString() ?? WhatsAppConsentStatuses.Unknown;
+                }
+            }
+            return map;
         }
 
         private async Task<string> GetConsentStatus(IDb db, long organisationId, string phone, string purpose)

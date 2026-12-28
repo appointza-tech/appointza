@@ -65,16 +65,22 @@ export default function SocialAccounts() {
     setBusy(network);
     try {
       if (network === "bluesky") {
-        await api.connectBluesky(bskyId || "sandbox.bsky.social", bskyPass || "sandbox");
+        if (!bskyId.trim() || !bskyPass.trim()) {
+          throw new Error("Enter your Bluesky handle and app password.");
+        }
+        await api.connectBluesky(bskyId.trim(), bskyPass.trim());
+        setBskyPass("");
       } else {
         const start = await api.startOAuth(network);
         if (start.sandbox || !start.authorize_url) {
-          await api.sandboxConnect(network);
-          toast({ title: "Sandbox account connected", description: start.message || "Live OAuth keys are not configured." });
-        } else {
-          window.location.href = start.authorize_url;
-          return;
+          const label = PHASE1_NETWORKS.find((n) => n.id === network)?.label || network;
+          const keys = network === "linkedin"
+            ? "linkedin_client_id and linkedin_client_secret"
+            : "meta_app_id and meta_app_secret";
+          throw new Error(`${label} is not configured for real accounts. Set ${keys} under ApplicationSettings:salespilot on the server and restart the backend.`);
         }
+        window.location.href = start.authorize_url;
+        return;
       }
       await load();
     } catch (error) {

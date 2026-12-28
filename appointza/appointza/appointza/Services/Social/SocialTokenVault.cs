@@ -15,11 +15,39 @@ namespace appointza.Services
     public class SocialTokenVault
     {
         public const string DevFallbackMasterKey = "appointza-dev-salespilot-token-master-key";
-        private readonly byte[] _masterKey;
+        private readonly byte[]? _masterKey;
+        private readonly byte[]? _derivedKey;
+        private readonly string? _configurationError;
+
+        public bool IsConfigured => _masterKey != null;
 
         public SocialTokenVault(
             IOptions<ApplicationEnvironment> appSettings,
             IHostEnvironment? environment = null)
+        {
+            try
+            {
+                _masterKey = LoadMasterKey(appSettings, environment);
+                _derivedKey = DeriveKey(appSettings.Value?.jwtsecret);
+            }
+            catch (InvalidOperationException ex)
+            {
+                // Listing accounts does not need the key. Encryption and decryption still fail closed.
+                _configurationError = ex.Message;
+            }
+        }
+
+        public void EnsureConfigured()
+        {
+            _ = MasterKey;
+        }
+
+        private byte[] MasterKey =>
+            _masterKey ?? throw new InvalidOperationException(_configurationError ?? "Salespilot token vault is not configured.");
+
+        private static byte[] LoadMasterKey(
+            IOptions<ApplicationEnvironment> appSettings,
+            IHostEnvironment? environment)
         {
             var configured = appSettings.Value?.salespilot?.token_master_key?.Trim() ?? "";
             if (string.IsNullOrWhiteSpace(configured))
@@ -36,6 +64,9 @@ namespace appointza.Services
             {
                 if (!allowFallback)
                 {
+                    var derived = DeriveKey(appSettings.Value?.jwtsecret);
+                    if (derived != null) return derived;
+
                     throw new InvalidOperationException(
                         "Salespilot token vault is not configured. Set ApplicationSettings:salespilot:token_master_key " +
                         "or the SALESPILOT_TOKEN_MASTER_KEY environment variable to a long random secret before storing social OAuth tokens.");
@@ -48,11 +79,27 @@ namespace appointza.Services
                     "Salespilot token_master_key must not use the development default outside Development/Testing.");
             }
 
-            _masterKey = SHA256.HashData(Encoding.UTF8.GetBytes(configured));
+            return SHA256.HashData(Encoding.UTF8.GetBytes(configured));
+        }
+
+        private static byte[]? DeriveKey(string? serverSecret)
+        {
+            var secret = serverSecret?.Trim();
+            if (string.IsNullOrWhiteSpace(secret) ||
+                string.Equals(secret, DevFallbackMasterKey, StringComparison.Ordinal))
+                return null;
+
+            return HKDF.DeriveKey(
+                HashAlgorithmName.SHA256,
+                Encoding.UTF8.GetBytes(secret),
+                32,
+                salt: Encoding.UTF8.GetBytes("appointza-salespilot-token-vault"),
+                info: Encoding.UTF8.GetBytes("appointza-social-oauth-tokens-v1"));
         }
 
         public SocialEncryptedTokenRecord Encrypt(string accessToken, string? refreshToken)
         {
+            EnsureConfigured();
             if (string.IsNullOrEmpty(accessToken))
                 throw new ArgumentException("Access token is required.", nameof(accessToken));
 
@@ -63,7 +110,7 @@ namespace appointza.Services
                 {
                     AccessTokenEnc = EncryptWithKey(dek, accessToken),
                     RefreshTokenEnc = string.IsNullOrEmpty(refreshToken) ? null : EncryptWithKey(dek, refreshToken),
-                    DekWrapped = EncryptWithKey(_masterKey, Convert.ToBase64String(dek)),
+                    DekWrapped = EncryptWithKey(MasterKey, Convert.ToBase64String(dek)),
                 };
             }
             finally
@@ -74,7 +121,16 @@ namespace appointza.Services
 
         public SocialTokenSet Decrypt(byte[] accessTokenEnc, byte[]? refreshTokenEnc, byte[] dekWrapped)
         {
-            var dekB64 = DecryptWithKey(_masterKey, dekWrapped);
+            string dekB64;
+            try
+            {
+                dekB64 = DecryptWithKey(MasterKey, dekWrapped);
+            }
+            catch (CryptographicException) when (_derivedKey != null)
+            {
+                // Allow tokens saved with the derived key to remain readable after a dedicated key is added.
+                dekB64 = DecryptWithKey(_derivedKey, dekWrapped);
+            }
             var dek = Convert.FromBase64String(dekB64);
             try
             {

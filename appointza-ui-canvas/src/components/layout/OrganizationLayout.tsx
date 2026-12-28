@@ -6,6 +6,12 @@ import {
 } from "@/utils/orgSidebar.util";
 import { useNavigate, useLocation } from "react-router-dom";
 import OrganizationSidebar from "./OrganizationSidebar";
+import { AssistantNavButton } from "@/components/ai-assistant/AssistantNavButton";
+import {
+  ASSISTANT_PANEL_WIDTH,
+  updateAssistantPanel,
+  useAssistantPanel,
+} from "@/components/ai-assistant/assistantPanel";
 import OnboardingSidebar from "./OnboardingSidebar";
 import OrganizationTopBar from "./OrganizationTopBar";
 import DashboardSwitcher from "./DashboardSwitcher";
@@ -37,6 +43,7 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
   const location = useLocation();
   const isMobile = useIsMobile();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readOrgSidebarCollapsed);
+  const assistantPanel = useAssistantPanel();
   /** While CRM (2nd) nav is open, allow a one-session expand without rewriting user preference. */
   const [secondaryNavExpandedOverride, setSecondaryNavExpandedOverride] = useState(false);
   const isProfileSettingsRoute = location.pathname.startsWith("/organization/profile");
@@ -159,12 +166,25 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
   const isCrmPage = /^\/organization\/crm(\/|$)/.test(location.pathname);
   /** CRM layout shows a secondary sidebar — collapse the primary to icon-only. */
   const secondaryNavOpen = isCrmPage && !isMobile;
-  const effectiveSidebarCollapsed = secondaryNavOpen
-    ? !secondaryNavExpandedOverride
-    : sidebarCollapsed;
+  const effectiveSidebarCollapsed = assistantPanel.open
+    ? true
+    : secondaryNavOpen
+      ? !secondaryNavExpandedOverride
+      : sidebarCollapsed;
 
   const handleSidebarCollapsedChange = useCallback(
     (collapsed: boolean) => {
+      if (assistantPanel.open) {
+        updateAssistantPanel({ open: false });
+        if (!collapsed) {
+          if (secondaryNavOpen) setSecondaryNavExpandedOverride(true);
+          else {
+            setSidebarCollapsed(false);
+            writeOrgSidebarCollapsed(false);
+          }
+        }
+        return;
+      }
       if (secondaryNavOpen) {
         setSecondaryNavExpandedOverride(!collapsed);
         return;
@@ -172,12 +192,12 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
       setSidebarCollapsed(collapsed);
       writeOrgSidebarCollapsed(collapsed);
     },
-    [secondaryNavOpen],
+    [secondaryNavOpen, assistantPanel.open],
   );
 
   useEffect(() => {
     if (!secondaryNavOpen) setSecondaryNavExpandedOverride(false);
-  }, [secondaryNavOpen]);
+  }, [secondaryNavOpen, assistantPanel.open]);
 
   useEffect(() => {
     const syncFromStorage = () => setSidebarCollapsed(readOrgSidebarCollapsed());
@@ -335,16 +355,34 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
           onCollapsedChange={handleSidebarCollapsedChange}
         />
       )}
+      {!isMobile ? (
+        <div className="fixed inset-x-0 bottom-0 z-40 hidden justify-start border-t border-[#e6eaf0] bg-white px-2 py-1 md:flex lg:hidden">
+          <div className="w-44">
+            <AssistantNavButton />
+          </div>
+        </div>
+      ) : null}
       <div
         className={cn(
           "h-dvh overflow-hidden transition-all duration-300",
+          !isMobile && assistantPanel.available && "md:max-lg:pb-12",
           isMobile
             ? "safe-area-top pl-0 pb-20"
             : effectiveSidebarCollapsed
               ? `pt-12 ${ORG_SIDEBAR_OFFSET_CLASS.collapsed}`
               : `pt-12 ${ORG_SIDEBAR_OFFSET_CLASS.expanded}`,
         )}
-        style={isMobile ? { paddingBottom: "calc(5rem + var(--safe-area-bottom))" } : undefined}
+        style={
+          isMobile
+            ? { paddingBottom: "calc(5rem + var(--safe-area-bottom))" }
+            : assistantPanel.open && assistantPanel.left > 0
+              ? {
+                  paddingLeft: `${
+                    (effectiveSidebarCollapsed ? 72 : 256) + ASSISTANT_PANEL_WIDTH
+                  }px`,
+                }
+              : undefined
+        }
       >
         <main
           className={cn(

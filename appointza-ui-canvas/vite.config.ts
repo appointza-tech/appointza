@@ -34,7 +34,8 @@ function listenToBrowserOrigin(listenUrl: string): string {
 function readAppointzaUrls(filePath: string): { backendListen: string; frontendApiBaseUrl: string } | null {
   if (!fs.existsSync(filePath)) return null;
   try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const raw = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+    const parsed = JSON.parse(raw);
     return {
       backendListen: String(parsed.backendListen || "").trim().replace(/\/+$/, ""),
       frontendApiBaseUrl: String(parsed.frontendApiBaseUrl || "").trim().replace(/\/+$/, ""),

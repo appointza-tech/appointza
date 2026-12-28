@@ -7,9 +7,10 @@ import {
   ContactRound,
   ConciergeBell,
   Users,
-  Share2,
+  // Share2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { AssistantNavButton } from '@/components/ai-assistant/AssistantNavButton';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrganisationCatalogOfferings } from '@/hooks/useOrganisationCatalogOfferings';
 import {
@@ -63,7 +64,7 @@ const OrganizationBottomNav = () => {
     (userpermission?.editandviewCreateService === true ||
       userpermission?.editandviewCreateEvent === true);
   const hasClientsAccess = !isStaff || userpermission?.editandviewClients === true;
-  const hasSocialAccess = !isStaff || userpermission?.editandviewSocial === true;
+  // const hasSocialAccess = !isStaff || userpermission?.editandviewSocial === true;
 
   const showBookingsNav = hasBookingsAccess && bookingsNavVisible(offerings);
   const showCatalogNav =
@@ -110,6 +111,7 @@ const OrganizationBottomNav = () => {
       shortLabel: 'CRM',
       hasAccess: hasClientsAccess,
     },
+    /*
     {
       id: 'social',
       to: '/organization/social/calendar',
@@ -118,6 +120,7 @@ const OrganizationBottomNav = () => {
       shortLabel: 'Social',
       hasAccess: hasSocialAccess,
     },
+    */
     {
       id: 'hospitality',
       to: '/organization/hospitality?section=room-status',
@@ -143,7 +146,8 @@ const OrganizationBottomNav = () => {
       className="fixed bottom-0 left-0 right-0 z-50 border-t border-stone-200 bg-white shadow-none safe-area-sides lg:hidden"
       aria-label="Organization navigation"
     >
-      <div className="flex min-h-[3.75rem] w-full overflow-x-auto pb-[env(safe-area-inset-bottom,0px)] pt-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex w-full pb-[env(safe-area-inset-bottom,0px)]">
+      <div className="flex min-h-[3.75rem] min-w-0 flex-1 overflow-x-auto pt-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         {visibleNavItems.map((item) => {
           const Icon = item.icon;
           const pathOnly = item.to.split('?')[0];
@@ -185,6 +189,10 @@ const OrganizationBottomNav = () => {
             </Link>
           );
         })}
+      </div>
+      <div className="flex shrink-0 pt-1">
+        <AssistantNavButton mobile />
+      </div>
       </div>
     </nav>
   );

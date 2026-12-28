@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AssistantNavButton } from "@/components/ai-assistant/AssistantNavButton";
 import { cn } from "@/lib/utils";
 import {
   ORG_SIDEBAR_WIDTH_CLASS,
@@ -226,6 +227,7 @@ export default function OnboardingSidebar({
               </Link>
             );
           })}
+          <AssistantNavButton mobile />
         </div>
       </nav>
     );
@@ -329,6 +331,7 @@ export default function OnboardingSidebar({
         </div>
 
         <div className={cn("mt-auto shrink-0 border-t border-[#e6eaf0] p-2")}>
+          <AssistantNavButton collapsed={isCollapsed} />
           {!isCollapsed ? (
             <p className="px-3 py-2 text-[11px] leading-snug text-[#9aa3b2]">
               Complete these steps to unlock your full workspace.

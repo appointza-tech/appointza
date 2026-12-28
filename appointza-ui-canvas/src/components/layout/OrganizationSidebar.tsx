@@ -16,7 +16,7 @@ import {
   Building2,
   ShieldCheck,
   FileBarChart2,
-  Share2,
+  // Share2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import {
   catalogServicesNavTo,
 } from '@/utils/organisationCatalogOfferings.util';
 import OrganizationBottomNav from './OrganizationBottomNav';
+import { AssistantNavButton } from '@/components/ai-assistant/AssistantNavButton';
 import { OrganizationSidebarLocation } from './OrganizationSidebarLocation';
 
 const SidebarLink = ({ 
@@ -132,7 +133,7 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
   const hasBookingsAccess = hasAppointmentsAccess || hasEventsAccess;
   const hasServicesAccess = !isStaff || (userpermission?.editandviewCreateService === true || userpermission?.editandviewCreateEvent === true);
   const hasClientsAccess = !isStaff || userpermission?.editandviewClients === true;
-  const hasSocialAccess = !isStaff || userpermission?.editandviewSocial === true;
+  // const hasSocialAccess = !isStaff || userpermission?.editandviewSocial === true;
 
   const showBookingsNav = hasBookingsAccess && bookingsNavVisible(offerings);
   const showCatalogNav =
@@ -223,11 +224,11 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
               CRM
             </SidebarLink>
           )}
-          {hasSocialAccess && (
+          {/* {hasSocialAccess && (
             <SidebarLink to="/organization/social/calendar" icon={Share2} collapsed={isCollapsed}>
               Social
             </SidebarLink>
-          )}
+          )} */}
 
           <SidebarLink to="/organization/reports" icon={FileBarChart2} collapsed={isCollapsed}>
             Reports
@@ -247,6 +248,7 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
         </div>
 
         <div className={cn("mt-auto shrink-0 border-t border-[#e6eaf0] p-2")}>
+          <AssistantNavButton collapsed={isCollapsed} />
           <SidebarLink to="/organization/profile" icon={Settings} collapsed={isCollapsed}>
             Account & Settings
           </SidebarLink>
