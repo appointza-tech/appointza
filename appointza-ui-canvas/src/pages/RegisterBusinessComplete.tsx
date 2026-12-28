@@ -35,6 +35,7 @@ import {
   writeOnboardingCompleteCache,
 } from "@/utils/organizationOnboarding.util";
 import { USER_POST_LOGIN_PATH } from "@/utils/postAuthNavigation";
+import { crmFeatures } from "@/utils/crmFeatures.util";
 
 const continueBtnClass =
   "h-12 min-h-12 w-full touch-manipulation rounded-md border border-[#528ff0] bg-[#528ff0] text-[15px] font-semibold text-white shadow-none hover:bg-[#3d7ae8] disabled:opacity-50 disabled:hover:bg-[#528ff0]";
@@ -197,14 +198,18 @@ const RegisterBusinessComplete = () => {
       href: "/organization/payment-settings",
       icon: CreditCard,
     },
-    {
-      id: "notifications",
-      label: "Set up notifications",
-      description: "WhatsApp, email or SMS reminders for customers.",
-      done: false,
-      href: "/organization/crm/whatsapp/automations",
-      icon: Bell,
-    },
+    ...(crmFeatures.enabled
+      ? [
+          {
+            id: "notifications",
+            label: "Set up notifications",
+            description: "WhatsApp, email or SMS reminders for customers.",
+            done: false,
+            href: "/organization/crm/whatsapp/automations",
+            icon: Bell,
+          },
+        ]
+      : []),
   ];
 
   const unfinished = checklist.filter((item) => !item.done);

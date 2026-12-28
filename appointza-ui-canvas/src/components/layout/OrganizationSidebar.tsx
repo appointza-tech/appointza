@@ -31,6 +31,7 @@ import {
 import OrganizationBottomNav from './OrganizationBottomNav';
 import { AssistantNavButton } from '@/components/ai-assistant/AssistantNavButton';
 import { OrganizationSidebarLocation } from './OrganizationSidebarLocation';
+import { crmFeatures } from '@/utils/crmFeatures.util';
 
 const SidebarLink = ({ 
   to, 
@@ -219,7 +220,7 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
               Customers
             </SidebarLink>
           )}
-          {hasClientsAccess && (
+          {hasClientsAccess && crmFeatures.enabled && (
             <SidebarLink to="/organization/crm/contacts" icon={ContactRound} collapsed={isCollapsed}>
               CRM
             </SidebarLink>

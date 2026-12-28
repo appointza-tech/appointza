@@ -12,6 +12,7 @@ import { Capacitor } from '@capacitor/core';
 import { isOrganisationSubdomainHost } from "@/utils/orgPublicSiteUrl.util";
 import { mustUseMainAppForAuth, redirectToLogin } from "@/utils/authNavigation.util";
 import { isPublicBookingPagePath } from "@/utils/publicBookingRoute.util";
+import { crmFeatures } from "@/utils/crmFeatures.util";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 // Super-admin shell stays mounted (Angular-style): eager layout/guard so only the right-side page chunks suspend.
@@ -390,33 +391,44 @@ const AppRoutes = () => {
             path="event-bookings"
             element={<Navigate to="/organization/appointments?kind=events" replace />}
           />
-          <Route path="crm" element={<CrmLayout />}>
-            {/* BUG-49: CRM hub redirects to leads until KPI dashboard is ready */}
-            <Route index element={<Navigate to="/organization/crm/contacts" replace />} />
-            <Route path="contacts" element={<OrganizationLeads />} />
-            <Route path="leads" element={<Navigate to="/organization/crm/contacts" replace />} />
-            {/* BUG-46 / BUG-47: unfinished CRM boards → leads */}
-            <Route path="pipeline" element={<Navigate to="/organization/crm/contacts" replace />} />
-            <Route path="tasks" element={<Navigate to="/organization/crm/contacts" replace />} />
-            <Route path="whatsapp/inbox" element={<CrmUnifiedInbox />} />
-            <Route path="inbox" element={<Navigate to="/organization/crm/whatsapp/inbox" replace />} />
-            <Route path="email-campaigns" element={<CrmEmailCampaigns />} />
-            <Route path="whatsapp-campaigns" element={<CrmWhatsAppCampaigns />} />
-            <Route path="whatsapp/automations" element={<CrmWhatsAppAutomations />} />
-            <Route path="templates" element={<CrmWhatsAppTemplates />} />
-            <Route path="whatsapp/templates" element={<Navigate to="/organization/crm/templates" replace />} />
-            {/* BUG-59: legacy / missing CRM deep links */}
-            <Route path="settings" element={<Navigate to="/organization/profile?tab=email" replace />} />
-            <Route path="segments" element={<Navigate to="/organization/crm/contacts" replace />} />
-            <Route path="whatsapp/settings" element={<Navigate to="/organization/profile?tab=whatsapp" replace />} />
-            <Route path="email/settings" element={<Navigate to="/organization/profile?tab=email" replace />} />
-            <Route path="reports" element={<CrmWhatsAppCampaignReports />} />
-            <Route path="business-profile" element={<CrmBusinessDiscovery />} />
-            <Route path="catalogue" element={<CrmCatalogue />} />
-            <Route path="sales-profile" element={<CrmCatalogue />} />
-            <Route path="clients" element={<Navigate to="/organization/clients" replace />} />
-          </Route>
-          <Route path="leads" element={<Navigate to="/organization/crm/contacts" replace />} />
+          {crmFeatures.enabled ? (
+            <>
+              <Route path="crm" element={<CrmLayout />}>
+                {/* BUG-49: CRM hub redirects to leads until KPI dashboard is ready */}
+                <Route index element={<Navigate to="/organization/crm/contacts" replace />} />
+                <Route path="contacts" element={<OrganizationLeads />} />
+                <Route path="leads" element={<Navigate to="/organization/crm/contacts" replace />} />
+                {/* BUG-46 / BUG-47: unfinished CRM boards → leads */}
+                <Route path="pipeline" element={<Navigate to="/organization/crm/contacts" replace />} />
+                <Route path="tasks" element={<Navigate to="/organization/crm/contacts" replace />} />
+                <Route path="whatsapp/inbox" element={<CrmUnifiedInbox />} />
+                <Route path="inbox" element={<Navigate to="/organization/crm/whatsapp/inbox" replace />} />
+                <Route path="email-campaigns" element={<CrmEmailCampaigns />} />
+                <Route path="whatsapp-campaigns" element={<CrmWhatsAppCampaigns />} />
+                <Route path="whatsapp/automations" element={<CrmWhatsAppAutomations />} />
+                <Route path="templates" element={<CrmWhatsAppTemplates />} />
+                <Route path="whatsapp/templates" element={<Navigate to="/organization/crm/templates" replace />} />
+                {/* BUG-59: legacy / missing CRM deep links */}
+                <Route path="settings" element={<Navigate to="/organization/profile?tab=email" replace />} />
+                <Route path="segments" element={<Navigate to="/organization/crm/contacts" replace />} />
+                <Route path="whatsapp/settings" element={<Navigate to="/organization/profile?tab=whatsapp" replace />} />
+                <Route path="email/settings" element={<Navigate to="/organization/profile?tab=email" replace />} />
+                <Route path="reports" element={<CrmWhatsAppCampaignReports />} />
+                <Route path="business-profile" element={<CrmBusinessDiscovery />} />
+                <Route path="catalogue" element={<CrmCatalogue />} />
+                <Route path="sales-profile" element={<CrmCatalogue />} />
+                <Route path="clients" element={<Navigate to="/organization/clients" replace />} />
+              </Route>
+              <Route path="leads" element={<Navigate to="/organization/crm/contacts" replace />} />
+            </>
+          ) : (
+            <>
+              <Route path="crm" element={<Navigate to="/organization/dashboard" replace />} />
+              <Route path="crm/*" element={<Navigate to="/organization/dashboard" replace />} />
+              <Route path="leads" element={<Navigate to="/organization/dashboard" replace />} />
+              <Route path="leads/*" element={<Navigate to="/organization/dashboard" replace />} />
+            </>
+          )}
           <Route path="loyalty" element={<Navigate to="/organization/profile?tab=loyalty" replace />} />
           <Route
             path="locations"

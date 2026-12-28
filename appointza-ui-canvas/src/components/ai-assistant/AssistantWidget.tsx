@@ -14,6 +14,7 @@ import { supportTicketService } from "@/services/supportTicket.service";
 import { SUPPORT_TICKET_MODULES } from "@/models/supportTicket.model";
 import type { AssistantAction, ChatBubble } from "@/models/assistant.model";
 import { resolveAssistantRoute, screenIdFromPath } from "@/utils/assistantScreens";
+import { crmFeatures } from "@/utils/crmFeatures.util";
 import { getApiErrorMessage } from "@/utils/apiError.util";
 import {
   isCancelAction,
@@ -33,7 +34,7 @@ type TicketDraft = {
 };
 
 const DEFAULT_SUGGESTIONS = [
-  "How do I connect WhatsApp?",
+  ...(crmFeatures.enabled ? ["How do I connect WhatsApp?"] : ["How do I add staff?"]),
   "How do I set business hours?",
   "Available rooms tomorrow",
   "Raise a support ticket",
@@ -98,8 +99,9 @@ export function AssistantWidget() {
     {
       id: "welcome",
       role: "assistant",
-      content:
-        'Hi — I\'m the Appointza Assistant. Ask me how to use any module (Bookings, Rooms, Services, CRM/WhatsApp, Templates, Staff, Payments, Reports, or Settings), open screens, or run quick actions. If that doesn\'t help, tap "Raise ticket".',
+      content: crmFeatures.enabled
+        ? 'Hi — I\'m the Appointza Assistant. Ask me how to use any module (Bookings, Rooms, Services, CRM/WhatsApp, Templates, Staff, Payments, Reports, or Settings), open screens, or run quick actions. If that doesn\'t help, tap "Raise ticket".'
+        : 'Hi — I\'m the Appointza Assistant. Ask me how to use any module (Bookings, Rooms, Services, Templates, Staff, Payments, Reports, or Settings), open screens, or run quick actions. If that doesn\'t help, tap "Raise ticket".',
     },
   ]);
   const [suggestions, setSuggestions] = useState<string[]>(DEFAULT_SUGGESTIONS);
@@ -216,7 +218,9 @@ export function AssistantWidget() {
         const defaultTried = [
           "Book a room for a guest",
           "Reschedule an appointment",
-          "Connect WhatsApp inbox",
+          ...(crmFeatures.enabled
+            ? ["Connect WhatsApp inbox"]
+            : ["Update payment settings"]),
           "Cancel ticket",
         ];
         setSuggestions(

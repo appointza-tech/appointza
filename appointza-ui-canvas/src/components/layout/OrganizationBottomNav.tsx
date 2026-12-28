@@ -19,6 +19,7 @@ import {
   catalogNavShortLabel,
   catalogServicesNavTo,
 } from '@/utils/organisationCatalogOfferings.util';
+import { crmFeatures } from '@/utils/crmFeatures.util';
 
 interface NavItem {
   id: string;
@@ -109,7 +110,7 @@ const OrganizationBottomNav = () => {
       icon: ContactRound,
       label: 'CRM',
       shortLabel: 'CRM',
-      hasAccess: hasClientsAccess,
+      hasAccess: hasClientsAccess && crmFeatures.enabled,
     },
     /*
     {

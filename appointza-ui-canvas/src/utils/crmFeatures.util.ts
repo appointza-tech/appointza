@@ -3,6 +3,8 @@
  * Flip to true when the feature ships.
  */
 export const crmFeatures = {
+  /** Master flag for CRM pages, navigation, and related CRM entry points. */
+  enabled: false,
   /** Sales pipeline board (Coming Soon). */
   pipeline: false,
   /** Tasks & follow-ups (Coming Soon). */
@@ -24,6 +26,17 @@ export function isCrmNavPathVisible(
   opts: { isSuperAdmin?: boolean } = {},
 ): boolean {
   const p = path.replace(/\/+$/, "") || "/";
+  if (
+    !crmFeatures.enabled &&
+    (p === "/organization/crm" ||
+      p.startsWith("/organization/crm/") ||
+      p === "/organization/leads" ||
+      p.startsWith("/organization/leads/") ||
+      p === "/organization/profile?tab=whatsapp" ||
+      p === "/organization/profile?tab=email")
+  ) {
+    return false;
+  }
   if (!crmFeatures.dashboard && (p === "/organization/crm" || p === "/organization/crm/")) {
     return false;
   }
