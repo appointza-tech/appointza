@@ -676,7 +676,7 @@ const OrganizationDashboard = () => {
               asChild
               className={cn(org.btnPrimary, "h-10 bg-none bg-blue-600 shadow-none hover:bg-blue-700")}
             >
-              <Link to="/organization/appointments">
+              <Link to="/organization/appointments?new=1">
                 <Plus className="mr-2 h-4 w-4" />
                 New booking
               </Link>

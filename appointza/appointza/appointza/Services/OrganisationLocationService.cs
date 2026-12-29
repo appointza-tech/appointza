@@ -828,7 +828,8 @@ revenue_weeks AS (
             WHEN EXTRACT(DAY FROM a.appoinmentdate) <= 7 THEN 1
             WHEN EXTRACT(DAY FROM a.appoinmentdate) <= 14 THEN 2
             WHEN EXTRACT(DAY FROM a.appoinmentdate) <= 21 THEN 3
-            ELSE 4
+            WHEN EXTRACT(DAY FROM a.appoinmentdate) <= 28 THEN 4
+            ELSE 5
         END AS week_num,
         COALESCE(SUM(item.service_price), 0) AS revenue
     FROM appoinment a
@@ -893,9 +894,12 @@ SELECT
                 (1, 'Week 1'),
                 (2, 'Week 2'),
                 (3, 'Week 3'),
-                (4, 'Week 4')
+                (4, 'Week 4'),
+                (5, 'Week 5')
         ) AS w(week_num, week_label)
         LEFT JOIN revenue_weeks rw ON rw.week_num = w.week_num
+        WHERE w.week_num <= 4
+           OR EXTRACT(DAY FROM (DATE_TRUNC('month', COALESCE(@date_from::date, CURRENT_DATE)) + INTERVAL '1 month' - INTERVAL '1 day')) > 28
     ) AS revenue_weeks_json
 FROM appointment_counts ac
 CROSS JOIN revenue_total rt";
