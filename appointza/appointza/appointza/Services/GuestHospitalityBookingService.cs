@@ -1,3 +1,4 @@
+using appointza.FirebaseNotification.Services;
 using appointza.Models.Hospitality;
 using appointza.Utils;
 using System.Data.Common;
@@ -13,6 +14,7 @@ namespace appointza.Services
         readonly IBookingEmailSender bookingEmailSender;
         readonly BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService;
         readonly ILogger<GuestHospitalityBookingService> logger;
+        readonly FirebaseAdminNotificationService firebaseAdminNotificationService;
 
         /// <summary>
         /// Permanent / operational blocks only. Occupied/reserved/etc. are date-window conflicts,
@@ -30,7 +32,8 @@ namespace appointza.Services
             RequestState requeststate,
             IBookingEmailSender bookingEmailSender,
             BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService,
-            ILogger<GuestHospitalityBookingService> logger)
+            ILogger<GuestHospitalityBookingService> logger,
+            FirebaseAdminNotificationService firebaseAdminNotificationService)
         {
             this.dbprovider = dbprovider;
             this.roomService = roomService;
@@ -39,6 +42,7 @@ namespace appointza.Services
             this.bookingEmailSender = bookingEmailSender;
             this.bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
             this.logger = logger;
+            this.firebaseAdminNotificationService = firebaseAdminNotificationService;
         }
 
         public async Task<object> Index(GuestHospitalityBookingIndexReq req)
@@ -314,6 +318,24 @@ namespace appointza.Services
                     BookingCrmEnquiryLinkService.LeadSourceBooking);
 
                 await db.CommitTransaction();
+
+                // Push notifications to the guest (if they have an account) and the business.
+                try
+                {
+                    var stayGuestName = string.IsNullOrWhiteSpace(guest.name) ? "A guest" : guest.name;
+                    firebaseAdminNotificationService.QueueBookingPush(
+                        resolvedUserId,
+                        req.organisation_id,
+                        "Stay booking received",
+                        "New stay booking",
+                        $"{stayGuestName} booked {room.room_name ?? room.room_number ?? "a room"} ({bookingCode}), {checkIn:dd MMM yyyy} to {checkOut:dd MMM yyyy}.",
+                        "stay_booking",
+                        new Dictionary<string, string> { { "booking_code", bookingCode ?? "" }, { "booking_id", bookingId.ToString() } });
+                }
+                catch (Exception pushEx)
+                {
+                    logger.LogWarning(pushEx, "Failed to queue stay booking push notification");
+                }
 
                 if (!string.IsNullOrWhiteSpace(guest.email) || !string.IsNullOrWhiteSpace(adminEmail))
                 {

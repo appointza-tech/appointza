@@ -103,6 +103,20 @@ try {
         Write-Host "Created $urlsPublic" -ForegroundColor Yellow
     }
 
+    # Keep the Firebase service account key across the full rebuild (push notifications need it).
+    # Only the existing build output and the Appointza server project folder are used.
+    $firebaseKeyPattern = "appointza-a0d00-firebase-adminsdk-*.json"
+    $preservedFirebaseKeys = @{}
+    if (Test-Path $prodOut) {
+        foreach ($dir in @($prodOut, (Join-Path $prodOut "firebase"))) {
+            if (-not (Test-Path $dir)) { continue }
+            foreach ($f in @(Get-ChildItem -Path $dir -Filter $firebaseKeyPattern -File -ErrorAction SilentlyContinue)) {
+                $rel = if ($dir -eq $prodOut) { $f.Name } else { Join-Path "firebase" $f.Name }
+                $preservedFirebaseKeys[$rel] = [IO.File]::ReadAllBytes($f.FullName)
+            }
+        }
+    }
+
     # Keep the deployed URL file across the full rebuild (older builds kept it in wwwroot)
     $preservedUrls = $null
     foreach ($candidate in @($urlsBuild, (Join-Path $wwwroot "appointza-urls.json"))) {
@@ -154,6 +168,35 @@ try {
 
     if ($preservedUrls) {
         Set-Content -Path $urlsBuild -Value $preservedUrls -Encoding UTF8
+    }
+
+    # Restore the Firebase key(s) kept from the previous build.
+    foreach ($rel in @($preservedFirebaseKeys.Keys)) {
+        $dest = Join-Path $prodOut $rel
+        $destDir = Split-Path -Parent $dest
+        if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+        [IO.File]::WriteAllBytes($dest, $preservedFirebaseKeys[$rel])
+    }
+    # If the build still has no key, take one from the Appointza server project folder (never from other projects).
+    $hasFirebaseKey = @(Get-ChildItem -Path $prodOut -Filter $firebaseKeyPattern -File -ErrorAction SilentlyContinue).Count -gt 0
+    if (-not $hasFirebaseKey) {
+        $serverProjForKey = Resolve-ServerProjectPath
+        $serverDirForKey = Split-Path -Parent $serverProjForKey
+        foreach ($dir in @($serverDirForKey, (Join-Path $serverDirForKey "firebase"))) {
+            if (-not (Test-Path $dir)) { continue }
+            foreach ($f in @(Get-ChildItem -Path $dir -Filter $firebaseKeyPattern -File -ErrorAction SilentlyContinue)) {
+                $destDir = if ($dir -eq $serverDirForKey) { $prodOut } else { Join-Path $prodOut "firebase" }
+                if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+                Copy-Item -Path $f.FullName -Destination (Join-Path $destDir $f.Name) -Force
+                $hasFirebaseKey = $true
+            }
+        }
+    }
+    $firebaseKeyCount = @(Get-ChildItem -Path $prodOut -Recurse -Filter $firebaseKeyPattern -File -ErrorAction SilentlyContinue).Count
+    if ($firebaseKeyCount -gt 0) {
+        Write-Host "Firebase service account key present in build output." -ForegroundColor DarkGray
+    } else {
+        Write-Host "WARNING: Firebase service account key (appointza-a0d00-firebase-adminsdk-*.json) not found in build output. Push notifications will fail until it is placed next to appointza.exe or FIREBASE_SERVICE_ACCOUNT_JSON is set." -ForegroundColor Yellow
     }
 
     Write-Step "Build UI (Vite)"

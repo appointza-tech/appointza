@@ -67,7 +67,7 @@ const PushNotificationPrompt = () => {
   const handleEnable = async () => {
     setIsLoading(true);
     try {
-      const token = await pushNotificationService.initialize();
+      const token = await pushNotificationService.initialize({ requestPermission: true });
       if (token && user?.id) {
         await pushNotificationService.saveTokenToServer(user.id);
       }

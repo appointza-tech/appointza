@@ -1,3 +1,4 @@
+using appointza.FirebaseNotification.Services;
 using appointza.Models;
 using appointza.Utils;
 using appointza.WhatsAppMsg.Services;
@@ -181,6 +182,7 @@ namespace appointza.Services
         {
             var scope = await tenantAccess.GetAsync();
             scope.RequireUser();
+            long pushOrganisationId = 0;
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
@@ -193,6 +195,7 @@ namespace appointza.Services
                 await this.InsertTransaction(db, eventBooking);
 
                 long organisationId = await GetEventOrganisationIdTransaction(db, eventBooking.event_id);
+                pushOrganisationId = organisationId;
                 if (organisationId > 0 && eventBooking.id > 0)
                 {
                     try
@@ -216,6 +219,25 @@ namespace appointza.Services
             
             // Send WhatsApp notifications to both organization and customer after successful booking
             _ = Task.Run(async () => await SendEventBookingNotifications(eventBooking));
+
+            // Push notifications to the customer and the business (best effort).
+            try
+            {
+                var pushOrgId = pushOrganisationId;
+                var pushService = serviceProvider.GetService<FirebaseAdminNotificationService>();
+                pushService?.QueueBookingPush(
+                    eventBooking.user_id,
+                    pushOrgId,
+                    "Event booking received",
+                    "New event booking",
+                    $"Event booking #{eventBooking.id} for {eventBooking.number_of_people} person(s) was received.",
+                    "event_booking",
+                    new Dictionary<string, string> { { "event_booking_id", eventBooking.id.ToString() }, { "event_id", eventBooking.event_id.ToString() } });
+            }
+            catch (Exception pushEx)
+            {
+                logger.LogWarning(pushEx, "Failed to queue event booking push notification");
+            }
 
             // Phase 7: durable org-scoped automation (customer). Legacy GrowAasan path above unchanged.
             try

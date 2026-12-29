@@ -250,8 +250,13 @@ namespace appointza.Authentication.Controllers
                     return BadRequest(new ActionRes<bool> { error = "PushToken is required" });
                 }
 
+                // Always store the token for the signed-in user; never let a client write
+                // a device token onto somebody else's account.
+                var callerId = requestState?.usercontext?.userid ?? 0;
+                var targetUserId = callerId > 0 ? callerId : req.UserId;
+
                 var saved = await usersService.UpdatePushToken(
-                    req.UserId,
+                    targetUserId,
                     req.PushToken.Trim(),
                     req.Platform ?? "android");
 

@@ -903,6 +903,37 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
                 Console.WriteLine($"Error sending appointment success notification: {ex.Message}");
             }
 
+            // Business-side push: tell the owner and staff about the new booking.
+            try
+            {
+                var orgPushId = appoinment.organizationid;
+                if (orgPushId > 0)
+                {
+                    var when = $"{appoinment.appoinmentdate:dd MMM yyyy} at {appoinment.fromtime:HH:mm}";
+                    var who = string.IsNullOrWhiteSpace(context.CustomerName) ? "A customer" : context.CustomerName;
+                    var what = string.IsNullOrWhiteSpace(context.ServiceType) ? "" : $" for {context.ServiceType}";
+                    var (orgPushSent, orgPushError) = await firebaseAdminNotificationService.SendToOrganisationAsync(
+                        orgPushId,
+                        "New booking received",
+                        $"{who} booked{what} on {when}.",
+                        "new_booking_admin",
+                        new Dictionary<string, string>
+                        {
+                            { "appointment_id", appoinment.id.ToString() },
+                            { "url", "/organization/bookings" }
+                        },
+                        excludeUserId: appoinment.userid);
+                    if (!orgPushSent && !string.IsNullOrWhiteSpace(orgPushError))
+                    {
+                        Console.WriteLine($"Business push notification skipped/failed for organisation {orgPushId}: {orgPushError}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error sending business booking push notification: {ex.Message}");
+            }
+
             try
             {
                 string appointmentDate = appoinment.appoinmentdate.ToString("dd/MM/yy");
