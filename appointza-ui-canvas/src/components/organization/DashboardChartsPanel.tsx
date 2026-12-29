@@ -29,6 +29,7 @@ type DashboardRevenuePoint = { name: string; revenue: number };
 
 type DashboardChartsPanelProps = {
   trendChartData: DashboardTrendPoint[];
+  trendSubtitle?: string;
   statusChartData: DashboardStatusPoint[];
   revenueMonthBars: DashboardRevenuePoint[];
 };
@@ -36,6 +37,7 @@ type DashboardChartsPanelProps = {
 /** Isolated so recharts stays out of the Dashboard route's critical path until this chunk loads. */
 export default function DashboardChartsPanel({
   trendChartData,
+  trendSubtitle = "Appointments · last 7 days",
   statusChartData,
   revenueMonthBars,
 }: DashboardChartsPanelProps) {
@@ -43,7 +45,7 @@ export default function DashboardChartsPanel({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-none sm:p-6">
         <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">Trend</h3>
-        <p className="mb-4 text-base font-semibold text-appointza-navy">Appointments · last 7 days</p>
+        <p className="mb-4 text-base font-semibold text-appointza-navy">{trendSubtitle}</p>
         <div className="h-[200px] w-full md:h-[220px]">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={trendChartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>

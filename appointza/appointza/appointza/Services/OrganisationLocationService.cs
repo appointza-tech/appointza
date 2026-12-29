@@ -810,7 +810,7 @@ trend AS (
         TRIM(TO_CHAR(d::date, 'Dy')) AS day_name,
         COALESCE(COUNT(a.id), 0) AS appointment_count
     FROM generate_series(
-            COALESCE(@date_from::date, CURRENT_DATE - INTERVAL '6 days'),
+            COALESCE(@date_from::date, CURRENT_DATE - INTERVAL '29 days'),
             COALESCE(@date_to::date, CURRENT_DATE),
             INTERVAL '1 day'
         ) AS d

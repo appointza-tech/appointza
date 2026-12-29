@@ -515,10 +515,35 @@ const OrganizationDashboard = () => {
     () => revenueMonthBars.map((d) => d.revenue),
     [revenueMonthBars]
   );
-  const statusSpark = useMemo(
-    () => statusChartData.map((d) => d.value),
-    [statusChartData]
-  );
+  const activeDatePreset = useMemo(() => {
+    if (!statsDateFrom && !statsDateTo) return "all" as const;
+    const now = new Date();
+    const toKey = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const todayKey = toKey(now);
+    if (statsDateFrom === todayKey && statsDateTo === todayKey) return "today" as const;
+    const day = now.getDay();
+    const diffToMonday = day === 0 ? 6 : day - 1;
+    const weekStart = new Date(now);
+    weekStart.setDate(now.getDate() - diffToMonday);
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekStart.getDate() + 6);
+    if (statsDateFrom === toKey(weekStart) && statsDateTo === toKey(weekEnd)) return "week" as const;
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    if (statsDateFrom === toKey(monthStart) && statsDateTo === toKey(monthEnd)) return "month" as const;
+    return "custom" as const;
+  }, [statsDateFrom, statsDateTo]);
+
+  const trendSubtitle = useMemo(() => {
+    if (activeDatePreset === "today") return "Appointments · Today";
+    if (activeDatePreset === "week") return "Appointments · This week";
+    if (activeDatePreset === "month") return "Appointments · This month";
+    if (activeDatePreset === "all") return "Appointments · Last 30 days";
+    if (statsDateFrom && statsDateTo) return `Appointments · ${statsDateFrom} to ${statsDateTo}`;
+    if (statsDateFrom) return `Appointments · From ${statsDateFrom}`;
+    return `Appointments · Up to ${statsDateTo}`;
+  }, [activeDatePreset, statsDateFrom, statsDateTo]);
 
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
@@ -605,34 +630,16 @@ const OrganizationDashboard = () => {
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
             <div className="flex flex-wrap items-center gap-1 rounded-md border border-stone-200 bg-white p-1">
-              <Button type="button" size="sm" variant={!statsDateFrom && !statsDateTo ? "secondary" : "ghost"} className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("all")}>
+              <Button type="button" size="sm" variant={activeDatePreset === "all" ? "secondary" : "ghost"} className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("all")}>
                 All
               </Button>
-              <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("today")}>
+              <Button type="button" size="sm" variant={activeDatePreset === "today" ? "secondary" : "ghost"} className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("today")}>
                 Today
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={(() => {
-                  if (!statsDateFrom || !statsDateTo) return "ghost";
-                  const now = new Date();
-                  const day = now.getDay();
-                  const diffToMonday = day === 0 ? 6 : day - 1;
-                  const start = new Date(now);
-                  start.setDate(now.getDate() - diffToMonday);
-                  const end = new Date(start);
-                  end.setDate(start.getDate() + 6);
-                  const toKey = (d: Date) =>
-                    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                  return statsDateFrom === toKey(start) && statsDateTo === toKey(end) ? "secondary" : "ghost";
-                })()}
-                className="h-7 px-2 text-[11px]"
-                onClick={() => applyDatePreset("week")}
-              >
+              <Button type="button" size="sm" variant={activeDatePreset === "week" ? "secondary" : "ghost"} className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("week")}>
                 This week
               </Button>
-              <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("month")}>
+              <Button type="button" size="sm" variant={activeDatePreset === "month" ? "secondary" : "ghost"} className="h-7 px-2 text-[11px]" onClick={() => applyDatePreset("month")}>
                 This month
               </Button>
             </div>
@@ -915,6 +922,7 @@ const OrganizationDashboard = () => {
             >
               <DashboardChartsPanel
                 trendChartData={trendChartData}
+                trendSubtitle={trendSubtitle}
                 statusChartData={statusChartData}
                 revenueMonthBars={revenueMonthBars}
               />
