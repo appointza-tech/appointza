@@ -24,6 +24,7 @@ export type BusinessOnboardingStep =
   | "create_items"
   | "website"
   | "domain"
+  | "timing"
   | "complete";
 
 export function markPendingBusinessOnboarding(): void {

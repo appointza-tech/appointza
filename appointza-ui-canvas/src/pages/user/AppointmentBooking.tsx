@@ -152,13 +152,13 @@ const AppointmentBooking = () => {
   const bookingStartTrackedRef = useRef(false);
   useEffect(() => {
     const oid = parseInt(organisationId || "0", 10) || 0;
-    const lid = parseInt(locationId || "0", 10) || 0;
+    const lid = parseInt(organisationLocationId || "0", 10) || 0;
     setAnalyticsContext({ org_id: oid || undefined, location_id: lid || undefined, booking_type: "appointment" });
     if (!bookingStartTrackedRef.current && oid > 0) {
       bookingStartTrackedRef.current = true;
       track("booking_start", { org_id: oid, location_id: lid || undefined, booking_type: "appointment" });
     }
-  }, [organisationId, locationId]);
+  }, [organisationId, organisationLocationId]);
   const prefillDateParam = (searchParams.get("date") || "").trim();
   const prefillFromParam = (searchParams.get("from") || "").trim();
   const initialPrefillDate = useMemo(() => {
@@ -444,7 +444,7 @@ const AppointmentBooking = () => {
         console.log('🔍 isPaymentRequired value:', locRes[0].isPaymentRequired);
         console.log('🔍 isPaymentRequired type:', typeof locRes[0].isPaymentRequired);
         setLocationDetails(locRes[0]);
-        const paymentRequired = locRes[0].isPaymentRequired === true || locRes[0].isPaymentRequired === 'true';
+        const paymentRequired = locRes[0].isPaymentRequired === true || String(locRes[0].isPaymentRequired) === 'true';
         setIsPaymentRequired(paymentRequired);
         console.log('💰 Payment required (final):', paymentRequired);
         // Unblock the booking UI as soon as org/location are ready; credentials can finish after.
@@ -511,7 +511,7 @@ const AppointmentBooking = () => {
     try {
       const req = new OrganisationServicesSelectReq();
       req.organisationid = parseInt(organisationId);
-      if (organisationLocationId > 0) {
+      if (Number(organisationLocationId) > 0) {
         req.organisationlocationid = parseInt(organisationLocationId);
       }
       const response = await organisationServicesService.select(req);
@@ -674,7 +674,7 @@ const AppointmentBooking = () => {
   // Handle service selection
   const handleServiceSelection = (service: OrganisationServices) => {
     if (!selectedServices.some((item) => item.id === service.id)) {
-      track("service_selected", { service_id: service.id, service: service.servicename || "", booking_type: "appointment" });
+      track("service_selected", { service_id: service.id, service: service.Servicename || "", booking_type: "appointment" });
     }
     const item = new SelectedSerivice();
     item.id = service.id;
@@ -1098,7 +1098,7 @@ const AppointmentBooking = () => {
           await handlePaymentSuccess(response, appointment);
         },
         prefill: {
-          name: user?.name || "",
+          name: user?.username || user?.firstname || "",
           email: user?.email || "",
           contact: user?.mobile || ""
         },

@@ -607,6 +607,7 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
             organisation_location_id: siteData.locationdetail?.id || selectedLocationId,
             status: "",
             is_public: true,
+            include_past: false,
           });
           publicEvents = (eventsResponse || []).filter(
             (event: { is_public?: boolean }) => event?.is_public === true,

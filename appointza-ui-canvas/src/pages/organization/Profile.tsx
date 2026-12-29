@@ -1351,24 +1351,6 @@ const OrganizationProfile = () => {
               </TabsContent>
             )}
 
-            {!isStaff && (
-              <TabsContent
-                value="whatsapp"
-                className={cn(profileTabPanelClass, "min-h-full data-[state=inactive]:hidden")}
-              >
-                {activeTab === "whatsapp" ? <WhatsAppIntegrationSettings embedded /> : null}
-              </TabsContent>
-            )}
-
-            {!isStaff && (
-              <TabsContent
-                value="email"
-                className={cn(profileTabPanelClass, "min-h-full data-[state=inactive]:hidden")}
-              >
-                {activeTab === "email" ? <EmailIntegrationSettings embedded /> : null}
-              </TabsContent>
-            )}
-
             {hasBusinessValuesAccess && (
               <TabsContent
                 value="appointment-values"

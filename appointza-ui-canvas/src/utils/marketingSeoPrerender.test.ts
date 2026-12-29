@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-// @ts-expect-error mjs build script
 import { marketingSeoRoutes, COMPANY_LEGAL } from "../../scripts/marketing-seo-routes.mjs";
 
 describe("marketingSeoRoutes SEO & crawlable content", () => {

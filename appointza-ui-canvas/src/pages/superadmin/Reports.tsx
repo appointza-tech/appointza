@@ -74,7 +74,7 @@ export default function SuperAdminReports() {
     <div className="space-y-6">
       <PageHeader
         title="Report Builder"
-        description="Create and publish metadata-driven reports for organisations."
+        subtitle="Create and publish metadata-driven reports for organisations."
         actions={
           <Button asChild className="bg-[#2a5af5] hover:bg-[#2148c9]">
             <Link to="/super-admin/reports/new">

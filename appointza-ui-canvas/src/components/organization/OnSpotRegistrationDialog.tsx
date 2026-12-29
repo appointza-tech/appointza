@@ -167,6 +167,7 @@ const OnSpotRegistrationDialog = ({
         organisation_location_id: organisationLocationId,
         status: "active",
         is_public: true,
+        include_past: false,
       };
       const response = await eventService.select(req);
       setEvents((response || []).filter((e) => e.is_public === true));
@@ -221,7 +222,7 @@ const OnSpotRegistrationDialog = ({
   const handleServiceToggle = (service: OrganisationServices) => {
     const item = new SelectedSerivice();
     item.id = service.id;
-    item.servicename = service.Servicename || service.servicename || "";
+    item.servicename = service.Servicename || "";
     item.serviceprice =
       service.offerprize > 0 ? service.offerprize : service.prize || 0;
     item.servicetimetaken = service.timetaken || 0;
@@ -270,7 +271,6 @@ const OnSpotRegistrationDialog = ({
       registerReq.usermobile = formData.mobile.trim();
       registerReq.useremail = formData.email.trim() || "";
       registerReq.usermobilecountrycode = "+91";
-      registerReq.organisationid = 0;
       registerReq.organisationname = "";
       registerReq.primarytype = 0;
       registerReq.secondarytype = 0;
@@ -635,7 +635,7 @@ const OnSpotRegistrationDialog = ({
                               sel ? "border-primary bg-primary/5" : ""
                             )}
                           >
-                            {s.Servicename || s.servicename} · ₹
+                            {s.Servicename} · ₹
                             {s.offerprize > 0 ? s.offerprize : s.prize}
                           </div>
                         );

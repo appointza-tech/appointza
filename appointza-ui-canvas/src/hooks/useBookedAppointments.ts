@@ -6,7 +6,7 @@ export const bookedAppointmentsQueryKey = (params: {
   organisationId?: number;
   organisationLocationId?: number;
   userId?: number;
-  appointmentDate?: string;
+  appointmentDate?: string | Date;
 }) =>
   [
     'booked-appointments',
@@ -20,7 +20,7 @@ export async function fetchBookedAppointments(params: {
   organisationId?: number;
   organisationLocationId?: number;
   userId?: number;
-  appointmentDate?: string;
+  appointmentDate?: string | Date;
 }): Promise<BookedAppoinmentRes[]> {
   const service = new AppoinmentService();
   const req = new AppoinmentSelectReq();
@@ -34,7 +34,8 @@ export async function fetchBookedAppointments(params: {
     req.userid = params.userId;
   }
   if (params.appointmentDate) {
-    req.appointmentdate = params.appointmentDate;
+    req.appointmentdate =
+      params.appointmentDate instanceof Date ? params.appointmentDate : new Date(params.appointmentDate);
   }
   return (await service.SelectBookedAppoinment(req)) ?? [];
 }
@@ -44,7 +45,7 @@ export function useBookedAppointments(params: {
   organisationId?: number;
   organisationLocationId?: number;
   userId?: number;
-  appointmentDate?: string;
+  appointmentDate?: string | Date;
   enabled?: boolean;
 }) {
   const {

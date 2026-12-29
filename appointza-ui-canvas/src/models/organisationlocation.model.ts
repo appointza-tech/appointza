@@ -34,6 +34,7 @@ export class OrganisationLocation {
   isverified?: boolean = false;
   isPaymentRequired?: boolean = false;
   email?: string = '';
+  phone?: string = '';
   whatsapp_mobile?: string = '';
 }
 

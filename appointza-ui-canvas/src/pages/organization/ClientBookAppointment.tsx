@@ -186,6 +186,7 @@ const ClientBookAppointment = () => {
         organisation_location_id: organisationLocationId,
         status: "active",
         is_public: true,
+        include_past: false,
       };
       const response = await eventService.select(req);
       const publicEvents = (response || []).filter((e) => e.is_public === true);
@@ -229,7 +230,7 @@ const ClientBookAppointment = () => {
   const handleServiceToggle = (service: OrganisationServices) => {
     const item = new SelectedSerivice();
     item.id = service.id;
-    item.servicename = service.Servicename || service.servicename || "";
+    item.servicename = service.Servicename || "";
     item.serviceprice = getServiceEffectivePriceForDate(service, selectedDate).effectivePrice;
     item.servicetimetaken = service.timetaken || 0;
     item.iscombo = service.Iscombo || false;
@@ -504,7 +505,7 @@ const ClientBookAppointment = () => {
                         ) : null}
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[13px] font-medium text-[#1a1a1a]">
-                            {s.Servicename || s.servicename}
+                            {s.Servicename}
                           </p>
                           <p className="text-[12px] text-[#5b6572]">
                             {s.timetaken} min · ₹{s.offerprize > 0 ? s.offerprize : s.prize}

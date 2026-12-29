@@ -18,6 +18,7 @@ import {
   AlertCircle
 } from "lucide-react";
 import { FilesService } from "@/services/files.service";
+import { getAuthToken } from "@/utils/authSession.util";
 import { FileItem } from "@/models/appoinment.model";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -69,15 +70,11 @@ const FileViewer: React.FC<FileViewerProps> = ({ file, isOpen, onClose }) => {
       setIsLoading(true);
       setError('');
 
-      // Get authentication token
-      const userContext = localStorage.getItem('user_context');
-      let authHeaders: Record<string, string> = {};
-      
-      if (userContext) {
-        const token = user.accesstoken;
-        if (token) {
-          authHeaders['Authorization'] = `Bearer ${token}`;
-        }
+      // Get authentication token (user_context.accesstoken, falling back to auth_token)
+      const authHeaders: Record<string, string> = {};
+      const token = getAuthToken();
+      if (token) {
+        authHeaders['Authorization'] = `Bearer ${token}`;
       }
 
       // Get file URL

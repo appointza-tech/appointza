@@ -286,6 +286,7 @@ function TemplateBuilderInner() {
           organisation_location_id: siteData.locationdetail?.id || 0,
           status: "",
           is_public: true,
+          include_past: true,
         });
         setPreviewEvents(
           (eventsResponse || []).filter(

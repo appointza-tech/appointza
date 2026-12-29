@@ -5,8 +5,7 @@ import type { ActionRes } from "@/models/actionres.model";
 export function getApiErrorMessage(error: unknown, fallback = "Please try again."): string {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as
-      | ActionRes<unknown>
-      | { error?: string; message?: string }
+      | (Partial<ActionRes<unknown>> & { message?: string })
       | undefined;
     if (typeof data?.error === "string" && data.error.trim()) {
       return data.error;

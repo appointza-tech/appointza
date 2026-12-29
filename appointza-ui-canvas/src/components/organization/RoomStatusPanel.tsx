@@ -20,6 +20,7 @@ import {
   statusClassName,
   statusLabel,
 } from "@/models/hospitality.model";
+import { OrganisationRoomStatusUpdateReq } from "@/models/hospitality.model";
 import { hospitalityService } from "@/services/hospitality.service";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
@@ -131,6 +132,7 @@ export function RoomStatusPanel({
     void runAction(
       () =>
         hospitalityService.updateRoomStatus({
+          ...new OrganisationRoomStatusUpdateReq(),
           id: room.id,
           organisation_id: organisationId,
           status,

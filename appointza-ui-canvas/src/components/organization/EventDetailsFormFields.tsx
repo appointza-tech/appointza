@@ -121,6 +121,7 @@ export function EventDetailsFormFields({
   event,
   setEvent,
   idPrefix,
+  toast,
   eventImages,
   onEventImagesChange,
 }: EventDetailsFormFieldsProps) {

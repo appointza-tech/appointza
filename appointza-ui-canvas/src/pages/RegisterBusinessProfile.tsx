@@ -108,7 +108,7 @@ const RegisterBusinessProfile = () => {
         if (cancelled) return;
         if (!isDraft) {
           setBusinessOnboardingStep("location");
-      track("business_profile_completed", { org_id: context.organisationid || 0 });
+      track("business_profile_completed", { org_id: orgId });
           navigate(BUSINESS_LOCATION_PATH, { replace: true });
         }
       } catch {

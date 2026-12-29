@@ -39,7 +39,7 @@ export class AxiosHelperUtils {
   async get<T>(
     url: string,
     skipAuthorization: boolean = false,
-    headers: AxiosRequestHeaders = {},
+    headers: Record<string, string> = {},
     config?: { signal?: AbortSignal; timeout?: number },
   ) {
     headers = this.createAuthorizationHeader(headers, skipAuthorization);
@@ -60,7 +60,7 @@ export class AxiosHelperUtils {
   async delete<T>(
     url: string,
     skipAuthorization: boolean = false,
-    headers: AxiosRequestHeaders = {},
+    headers: Record<string, string> = {},
   ) {
     headers = this.createAuthorizationHeader(headers, skipAuthorization);
     try {
@@ -79,7 +79,7 @@ export class AxiosHelperUtils {
     url: string,
     data: any,
     skipAuthorization: boolean = false,
-    headers: AxiosRequestHeaders = {},
+    headers: Record<string, string> = {},
     config?: { timeout?: number },
   ) {
     // If data is FormData, don't set Content-Type - let axios set it automatically
@@ -108,7 +108,7 @@ export class AxiosHelperUtils {
     url: string,
     data: any,
     skipAuthorization: boolean = false,
-    headers: AxiosRequestHeaders = {},
+    headers: Record<string, string> = {},
   ) {
     headers = this.createAuthorizationHeader(headers, skipAuthorization);
     try {
@@ -127,7 +127,7 @@ export class AxiosHelperUtils {
     url: string,
     data: any,
     skipAuthorization: boolean = false,
-    headers: AxiosRequestHeaders = {},
+    headers: Record<string, string> = {},
   ) {
     headers = this.createAuthorizationHeader(headers, skipAuthorization);
     try {

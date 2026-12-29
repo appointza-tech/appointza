@@ -9,6 +9,7 @@
     "set:url": "node scripts/set-global-url.mjs",
     "cap:prepare-webdir": "node scripts/prepare-capacitor-webdir.mjs",
     "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "preview": "vite preview",
     "test": "vitest run src",
     "test:e2e": "playwright test",

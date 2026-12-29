@@ -105,6 +105,8 @@ export class UsersContext {
   organisationlocationname: string = '';
   refreshtoken: string = '';
   accesstoken: string = '';
+  /** Login flag for users.isfactory (super admin). */
+  issuperadmin?: boolean;
   static value: any;
 }
 

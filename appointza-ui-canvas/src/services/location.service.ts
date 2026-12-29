@@ -161,15 +161,15 @@ export class LocationService {
           state: location.state,
           country: location.country,
           pincode: location.pincode,
-          phone: location.phone,
+          phone: location.phone ?? '',
           email: location.email,
           organisationid: location.organisationid,
           templateid: location.templateid,
           isactive: location.isactive,
           createdby: location.createdby,
-          createdon: location.createdon,
+          createdon: String(location.createdon ?? ''),
           modifiedby: location.modifiedby,
-          modifiedon: location.modifiedon,
+          modifiedon: String(location.modifiedon ?? ''),
           version: location.version
         };
         
@@ -256,15 +256,15 @@ export class LocationService {
             state: location.state,
             country: location.country,
             pincode: location.pincode,
-            phone: location.phone,
+            phone: location.phone ?? '',
             email: location.email,
             organisationid: location.organisationid,
             templateid: location.templateid,
             isactive: location.isactive,
             createdby: location.createdby,
-            createdon: location.createdon,
+            createdon: String(location.createdon ?? ''),
             modifiedby: location.modifiedby,
-            modifiedon: location.modifiedon,
+            modifiedon: String(location.modifiedon ?? ''),
             version: location.version
           }));
         }

@@ -6,6 +6,8 @@ export interface AuthUser {
   mobile: string;
   organisationid: number;
   locationid: number;
+  /** Present on some stored contexts; AuthContext maps it to locationid. */
+  organisationlocationid?: number;
   firstname?: string;
   lastname?: string;
   email?: string;

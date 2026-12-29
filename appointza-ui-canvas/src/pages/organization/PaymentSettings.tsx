@@ -66,6 +66,7 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
           gateway_name: activeCredential.gateway_name,
           api_key: "",
           api_secret: "",
+          upi_id: activeCredential.upi_id || "",
           webhook_secret: "",
           environment: activeCredential.environment,
           is_active: activeCredential.is_active,
@@ -319,7 +320,7 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
           await handleTestPaymentSuccess(response, credential);
         },
         prefill: {
-          name: user?.name || "",
+          name: user?.username || "",
           email: user?.email || "",
           contact: user?.mobile || ""
         },

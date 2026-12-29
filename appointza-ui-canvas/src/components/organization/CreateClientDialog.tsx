@@ -75,7 +75,6 @@ const CreateClientDialog = ({ open, onOpenChange, onClientCreated }: CreateClien
       registerReq.usermobilecountrycode = "+91"; // Default to India
       
       // Set organization fields to 0/null for regular user
-      registerReq.organisationid = 0;
       registerReq.organisationname = "";
       registerReq.primarytype = 0;
       registerReq.secondarytype = 0;

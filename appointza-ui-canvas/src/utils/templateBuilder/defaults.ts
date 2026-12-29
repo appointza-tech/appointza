@@ -216,11 +216,6 @@ export function getDefaultBlockData(blockType: string): Record<string, unknown> 
       content: "",
       eyebrow: "About us",
     },
-    about: {
-      variant: 1,
-      title: "About us",
-      content: "",
-    },
     "cta-booking": {
       variant: 1,
       title: "Ready to book?",

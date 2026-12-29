@@ -17,7 +17,7 @@ import { format } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { canRescheduleAppointmentStatus } from "@/utils/walkInBooking.util";
-import { BookedAppoinmentRes, FileItem } from "@/models/appoinment.model";
+import { BookedAppoinmentRes, TaskItem, FileItem } from "@/models/appoinment.model";
 import { AppoinmentService } from "@/services/appoinment.service";
 import { FilesService } from "@/services/files.service";
 import { ReferenceValueService } from "@/services/referencevalue.service";
@@ -157,7 +157,18 @@ const UserAppointmentDetails = ({ appointment, isOpen, onClose }: UserAppointmen
             // Parse data type from notes
             const { datatype, description } = parseDataTypeFromNotes(task.notes || "");
             
-            updatedAppointment.tasklist.tasks.push(newTask);
+            const taskItem: TaskItem = {
+              id: task.id,
+              taskname: task.displaytext,
+              description,
+              iscompleted: false,
+              completedon: null,
+              completedby: "",
+              priority: 0,
+              datatype: datatype || 'string',
+              value: getDefaultValueForDataType(datatype || 'string'),
+            };
+            updatedAppointment.tasklist.tasks.push(taskItem);
             hasNewTasks = true;
           }
         });
@@ -244,6 +255,20 @@ const UserAppointmentDetails = ({ appointment, isOpen, onClose }: UserAppointmen
   };
 
   // Helper function to parse data type from task notes
+  const getDefaultValueForDataType = (datatype: string): TaskItem["value"] => {
+    switch (datatype.toLowerCase()) {
+      case 'number':
+      case 'integer':
+      case 'decimal':
+      case 'float':
+        return 0;
+      case 'boolean':
+        return false;
+      default:
+        return '';
+    }
+  };
+
   const parseDataTypeFromNotes = (notes: string): { datatype: string; description: string } => {
     if (!notes) return { datatype: "string", description: "" };
     

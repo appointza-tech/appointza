@@ -96,7 +96,7 @@ async function ensureDefaultValues(
     row.organizationid = organisationId;
     row.referencetypeid = typeId;
     row.isactive = true;
-    row.attributes = mergeReferenceValueAttributes(row.attributes, { DisplayOrder: nextOrder });
+    row.attributes = mergeReferenceValueAttributes(row, { DisplayOrder: nextOrder });
     nextOrder += 1;
     await referenceValueService.insert(row);
   }

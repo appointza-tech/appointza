@@ -52,6 +52,7 @@ const CustomDomainRedirect = () => {
 
   const resolveSubdomain = useCallback(async () => {
     let redirecting = false;
+    let cachedResolve: ReturnType<typeof readPublicSiteSubdomainResolve> = null;
     try {
       setIsLoading(true);
       setError("");
@@ -61,7 +62,7 @@ const CustomDomainRedirect = () => {
         return;
       }
 
-      const cachedResolve = !shouldForcePublicSiteRefresh()
+      cachedResolve = !shouldForcePublicSiteRefresh()
         ? readPublicSiteSubdomainResolve(subdomain)
         : null;
 
@@ -100,7 +101,7 @@ const CustomDomainRedirect = () => {
       const resolved = (payload?.item || payload) as SubdomainResolveResult | null;
 
       writePublicSiteSubdomainResolve(subdomain, {
-        orgloctempid: resolved?.orgloctempid,
+        orgLocTempId: resolved?.orgloctempid,
         organisationlocationid: resolved?.organisationlocationid,
       });
 
@@ -123,9 +124,9 @@ const CustomDomainRedirect = () => {
 
       setLocationId(resolvedLocationId);
     } catch (resolveError) {
-      if (cachedResolve?.orgloctempid && isOrgLocTempId(cachedResolve.orgloctempid)) {
+      if (cachedResolve?.orgLocTempId && isOrgLocTempId(cachedResolve.orgLocTempId)) {
         redirecting = true;
-        navigate(`/template/${encodeURIComponent(cachedResolve.orgloctempid)}`, { replace: true });
+        navigate(`/template/${encodeURIComponent(cachedResolve.orgLocTempId)}`, { replace: true });
         return;
       }
       if (cachedResolve?.organisationlocationid) {
