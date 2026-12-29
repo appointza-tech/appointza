@@ -84,6 +84,31 @@ import {
 import { organisationQueryKey, useOrganisation } from "@/hooks/useOrganisation";
 import { useReferenceValues } from "@/hooks/useReferenceValues";
 
+const BUSINESS_TYPE_PRESETS: { code: string; label: string }[] = [
+  { code: "SALON_SPA", label: "Salon & Spa" },
+  { code: "CLINIC_HEALTHCARE", label: "Clinic & Healthcare" },
+  { code: "HOSPITALITY_STAYS", label: "Hotel, Resort & Homestay" },
+  { code: "TURF_SPORTS", label: "Turf & Sports Arena" },
+  { code: "FITNESS_WELLNESS", label: "Gym, Yoga & Wellness" },
+  { code: "IT_CONSULTANTS", label: "IT Consultants & Services" },
+  { code: "EDUCATION_COACHING", label: "Education & Coaching" },
+  { code: "EVENTS_EXPERIENCES", label: "Events & Experiences" },
+  { code: "AUTOMOTIVE_SERVICE", label: "Automotive & Car Care" },
+  { code: "PROFESSIONAL_SERVICES", label: "Professional Services" },
+];
+
+function formatBusinessTypeCode(code?: string | null): string {
+  const raw = (code || "").trim();
+  if (!raw) return "";
+  const preset = BUSINESS_TYPE_PRESETS.find((p) => p.code.toUpperCase() === raw.toUpperCase());
+  if (preset) return preset.label;
+  return raw
+    .replace(/[_-]+/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .replace(/\bIt\b/g, "IT");
+}
+
 /** Single-line address for cards — skips city/state/pin when already in addressline1. */
 function formatLocationCardAddress(loc: {
   addressline1?: string;
@@ -1498,9 +1523,9 @@ const LocationsScreen = ({
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="org-primary-type" className={org.label}>
-                        Primary type code
+                        Primary business type
                       </Label>
-                      <Input
+                      <select
                         id="org-primary-type"
                         value={organization.primarytypecode || ""}
                         onChange={(e) =>
@@ -1508,15 +1533,29 @@ const LocationsScreen = ({
                             prev ? { ...prev, primarytypecode: e.target.value } : null,
                           )
                         }
-                        placeholder="Enter primary type code"
-                        className={cn(org.input, "h-9")}
-                      />
+                        className={cn(org.input, "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm")}
+                      >
+                        <option value="">Select primary business type</option>
+                        {organization.primarytypecode &&
+                        !BUSINESS_TYPE_PRESETS.some(
+                          (p) => p.code.toUpperCase() === organization.primarytypecode!.toUpperCase(),
+                        ) ? (
+                          <option value={organization.primarytypecode}>
+                            {formatBusinessTypeCode(organization.primarytypecode)}
+                          </option>
+                        ) : null}
+                        {BUSINESS_TYPE_PRESETS.map((p) => (
+                          <option key={p.code} value={p.code}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="org-secondary-type" className={org.label}>
-                        Secondary type code
+                        Secondary business type
                       </Label>
-                      <Input
+                      <select
                         id="org-secondary-type"
                         value={organization.secondarytypecode || ""}
                         onChange={(e) =>
@@ -1524,9 +1563,23 @@ const LocationsScreen = ({
                             prev ? { ...prev, secondarytypecode: e.target.value } : null,
                           )
                         }
-                        placeholder="Enter secondary type code"
-                        className={cn(org.input, "h-9")}
-                      />
+                        className={cn(org.input, "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm")}
+                      >
+                        <option value="">None</option>
+                        {organization.secondarytypecode &&
+                        !BUSINESS_TYPE_PRESETS.some(
+                          (p) => p.code.toUpperCase() === organization.secondarytypecode!.toUpperCase(),
+                        ) ? (
+                          <option value={organization.secondarytypecode}>
+                            {formatBusinessTypeCode(organization.secondarytypecode)}
+                          </option>
+                        ) : null}
+                        {BUSINESS_TYPE_PRESETS.map((p) => (
+                          <option key={p.code} value={p.code}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 
