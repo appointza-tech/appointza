@@ -15,8 +15,11 @@ namespace appointza.Services
             this.subscriptionPlanService = subscriptionPlanService;
         }
 
+        static volatile bool _schemaEnsured;
+
         public async Task EnsureSchemaTransaction(IDb db)
         {
+            if (_schemaEnsured) return;
             string[] statements =
             [
                 """
@@ -74,6 +77,7 @@ namespace appointza.Services
                     // Table may not exist on very old installs; subscription_tables.sql is authoritative.
                 }
             }
+            _schemaEnsured = true;
         }
 
         public async Task<OrganisationCreditWallet> GetOrCreateTransaction(IDb db, long organisationId)

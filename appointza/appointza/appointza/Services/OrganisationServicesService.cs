@@ -428,12 +428,16 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
 
         public Task EnsureLocationColumnAsync(IDb db) => EnsureLocationColumnTransaction(db);
 
+        static volatile bool _locationColumnEnsured;
+
         static async Task EnsureLocationColumnTransaction(IDb db)
         {
+            if (_locationColumnEnsured) return;
             DbCommand cmd = db.GetCommand(@"
                 ALTER TABLE organisationservices
                 ADD COLUMN IF NOT EXISTS organisationlocationid BIGINT NOT NULL DEFAULT 0");
             await db.ExecuteNonQuery(cmd);
+            _locationColumnEnsured = true;
         }
     }
 }
