@@ -389,7 +389,7 @@ export default function CrmWhatsAppTemplates() {
           <h2 className="text-[15px] font-semibold text-[#1a1a1a]">WhatsApp Templates</h2>
           <p className="mt-0.5 text-[12px] text-[#5b6572]">
             Sync and submit templates for your connected WABA ·{" "}
-            <Link to="/organization/profile?tab=whatsapp" className="text-[#2a5af5] hover:underline">
+            <Link to="/organization/crm/whatsapp/settings" className="text-[#2a5af5] hover:underline">
               Connection settings
             </Link>
           </p>

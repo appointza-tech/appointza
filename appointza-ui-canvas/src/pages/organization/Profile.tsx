@@ -31,8 +31,6 @@ import {
   CreditCard,
   Settings,
   Building2,
-  MessageCircle,
-  Mail,
   Database,
 } from "lucide-react";
 import { org } from "@/lib/orgTheme";
@@ -58,8 +56,6 @@ import { FilesService } from "@/services/files.service";
 import { useLocation } from "@/hooks/useLocation";
 import { useLocationList } from "@/hooks/useLocationList";
 import IntegrationTokenPanel from "@/components/organization/IntegrationTokenPanel";
-import WhatsAppIntegrationSettings from "@/pages/organization/WhatsAppIntegrationSettings";
-import EmailIntegrationSettings from "@/pages/organization/EmailIntegrationSettings";
 import ReferenceValuesPage from "@/pages/organization/ReferenceValues";
 
 /** Settings nav — vertical sidebar on desktop. Mobile uses a select dropdown. */
@@ -116,8 +112,6 @@ type ProfileSettingsTab =
   | "payment"
   | "loyalty"
   | "billing"
-  | "whatsapp"
-  | "email"
   | "appointment-values"
   | "account";
 
@@ -167,10 +161,6 @@ const OrganizationProfile = () => {
     if (hasPaymentSettingsAccess) list.push("payment");
     if (!isStaff) list.push("loyalty");
     if (!isStaff) list.push("billing");
-    if (!isStaff) {
-      list.push("whatsapp");
-      list.push("email");
-    }
     if (hasBusinessValuesAccess) list.push("appointment-values");
     list.push("account");
     return list;
@@ -197,8 +187,6 @@ const OrganizationProfile = () => {
           { value: "payment", label: "Payment Settings", icon: CreditCard },
           { value: "loyalty", label: "Loyalty", icon: Award },
           { value: "billing", label: "Credit Wallet", icon: Wallet },
-          { value: "whatsapp", label: "WhatsApp", icon: MessageCircle },
-          { value: "email", label: "Email", icon: Mail },
           { value: "appointment-values", label: "Reference Values", icon: Database },
           { value: "account", label: "Account", icon: Settings },
         ] as const
@@ -208,7 +196,7 @@ const OrganizationProfile = () => {
 
   const activeTab = useMemo(() => {
     const raw = searchParams.get("tab");
-    if (raw === "integrations") return "whatsapp";
+    if (raw === "integrations" || raw === "whatsapp" || raw === "email") return "profile";
     // Legacy deep link: ?tab=location&subtab=organization → Organisation tab
     if (raw === "location" && searchParams.get("subtab") === "organization") {
       return hasLocationManagementAccess ? "organization" : "profile";
@@ -904,18 +892,6 @@ const OrganizationProfile = () => {
                 <TabsTrigger value="billing" className={profileSidebarTriggerClass}>
                   <Wallet className="h-4 w-4 shrink-0" />
                   Credit Wallet
-                </TabsTrigger>
-              )}
-              {!isStaff && (
-                <TabsTrigger value="whatsapp" className={profileSidebarTriggerClass}>
-                  <MessageCircle className="h-4 w-4 shrink-0" />
-                  WhatsApp
-                </TabsTrigger>
-              )}
-              {!isStaff && (
-                <TabsTrigger value="email" className={profileSidebarTriggerClass}>
-                  <Mail className="h-4 w-4 shrink-0" />
-                  Email
                 </TabsTrigger>
               )}
               <TabsTrigger value="account" className={profileSidebarTriggerClass}>

@@ -104,6 +104,8 @@ const CrmLayout = lazy(() => import("./pages/organization/CrmLayout"));
 const CrmUnifiedInbox = lazy(() => import("./pages/organization/crm/CrmUnifiedInbox"));
 const CrmEmailCampaigns = lazy(() => import("./pages/organization/crm/CrmEmailCampaigns"));
 const CrmWhatsAppTemplates = lazy(() => import("./pages/organization/crm/CrmWhatsAppTemplates"));
+const WhatsAppIntegrationSettings = lazy(() => import("./pages/organization/WhatsAppIntegrationSettings"));
+const EmailIntegrationSettings = lazy(() => import("./pages/organization/EmailIntegrationSettings"));
 const CrmWhatsAppCampaigns = lazy(() => import("./pages/organization/crm/CrmWhatsAppCampaigns"));
 const CrmWhatsAppCampaignReports = lazy(() => import("./pages/organization/crm/CrmWhatsAppCampaignReports"));
 const CrmWhatsAppAutomations = lazy(() => import("./pages/organization/crm/CrmWhatsAppAutomations"));
@@ -409,10 +411,10 @@ const AppRoutes = () => {
                 <Route path="templates" element={<CrmWhatsAppTemplates />} />
                 <Route path="whatsapp/templates" element={<Navigate to="/organization/crm/templates" replace />} />
                 {/* BUG-59: legacy / missing CRM deep links */}
-                <Route path="settings" element={<Navigate to="/organization/profile?tab=email" replace />} />
+                <Route path="settings" element={<EmailIntegrationSettings />} />
                 <Route path="segments" element={<Navigate to="/organization/crm/contacts" replace />} />
-                <Route path="whatsapp/settings" element={<Navigate to="/organization/profile?tab=whatsapp" replace />} />
-                <Route path="email/settings" element={<Navigate to="/organization/profile?tab=email" replace />} />
+                <Route path="whatsapp/settings" element={<WhatsAppIntegrationSettings />} />
+                <Route path="email/settings" element={<EmailIntegrationSettings />} />
                 <Route path="reports" element={<CrmWhatsAppCampaignReports />} />
                 <Route path="business-profile" element={<CrmBusinessDiscovery />} />
                 <Route path="catalogue" element={<CrmCatalogue />} />

@@ -87,7 +87,7 @@ const api = new WhatsAppCrmService();
 const templateApi = new WhatsAppTemplateService();
 const enquiryApi = new EnquiryService();
 const integrationsApi = new OrganisationCommunicationIntegrationService();
-const WA_SETTINGS_HREF = "/organization/profile?tab=whatsapp";
+const WA_SETTINGS_HREF = "/organization/crm/whatsapp/settings";
 
 function axiosErrorMessage(err: unknown, fallback: string): string {
   const data = (err as { response?: { data?: { message?: string; error?: string } } })?.response

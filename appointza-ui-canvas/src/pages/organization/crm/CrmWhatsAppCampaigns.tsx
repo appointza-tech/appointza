@@ -907,7 +907,7 @@ export default function CrmWhatsAppCampaigns() {
                         Connect a WhatsApp business number to start sending messages.
                       </p>
                       <Button asChild className="mt-4 h-9 bg-[#008f72] text-white hover:bg-[#007a61]">
-                        <Link to="/organization/profile?tab=whatsapp">Connect WhatsApp</Link>
+                        <Link to="/organization/crm/whatsapp/settings">Connect WhatsApp</Link>
                       </Button>
                     </>
                   )}

@@ -32,8 +32,8 @@ export function isCrmNavPathVisible(
       p.startsWith("/organization/crm/") ||
       p === "/organization/leads" ||
       p.startsWith("/organization/leads/") ||
-      p === "/organization/profile?tab=whatsapp" ||
-      p === "/organization/profile?tab=email")
+      p === "/organization/crm/whatsapp/settings" ||
+      p === "/organization/crm/email/settings")
   ) {
     return false;
   }
