@@ -721,7 +721,7 @@ const EventBookingPage: React.FC = () => {
               </div>
 
               {event.payment_type && (
-                <div className="flex items-start gap-2">
+                <div data-clarity-mask="true" className="flex items-start gap-2">
                   <DollarSign className="h-5 w-5 text-muted-foreground mt-0.5" />
                   <div>
                     <p className="text-sm font-medium">Payment Type</p>

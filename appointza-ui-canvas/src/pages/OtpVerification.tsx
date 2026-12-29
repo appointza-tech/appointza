@@ -263,7 +263,7 @@ const OtpVerification = () => {
               </CardDescription>
             </CardHeader>
 
-            <CardContent className="space-y-6 p-5 md:p-6">
+            <CardContent data-clarity-mask="true" className="space-y-6 p-5 md:p-6">
               <div className="rounded-2xl border border-stone-100 bg-white px-4 py-3 text-center">
                 <p className="text-sm text-stone-600">
                   Code sent to{" "}

@@ -17,6 +17,7 @@ import OrganizationTopBar from "./OrganizationTopBar";
 import DashboardSwitcher from "./DashboardSwitcher";
 import { Seo } from "@/components/Seo";
 import { useAuth } from "@/contexts/AuthContext";
+import { setClarityIds } from "@/lib/clarity";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { cn } from "@/lib/utils";
@@ -204,6 +205,20 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
     window.addEventListener("storage", syncFromStorage);
     return () => window.removeEventListener("storage", syncFromStorage);
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user) return;
+    let storedLocation: string | null = null;
+    try {
+      storedLocation = localStorage.getItem("organizationlocationid");
+    } catch {
+      /* storage unavailable */
+    }
+    setClarityIds({
+      org_id: user.organisationid,
+      location_id: Number(storedLocation) > 0 ? storedLocation : user.locationid,
+    });
+  }, [isAuthenticated, user, location.pathname]);
 
   const onRegisterOnboarding = isRegisterOnboardingPath(location.pathname);
   const allowPendingBusinessSetup =

@@ -10,12 +10,12 @@ namespace appointza.Middlewares
             "default-src 'self'; base-uri 'self'; object-src 'none'; " +
             "frame-ancestors 'self' https://*.appointza.com; " +
             "script-src 'self' https://www.googletagmanager.com https://checkout.razorpay.com " +
-            "https://maps.googleapis.com https://www.gstatic.com https://accounts.google.com 'unsafe-inline'; " +
+            "https://maps.googleapis.com https://www.gstatic.com https://accounts.google.com 'unsafe-inline' https://www.clarity.ms https://*.clarity.ms; " +
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
             "font-src 'self' https://fonts.gstatic.com; " +
-            "img-src 'self' data: blob: https:; " +
+            "img-src 'self' data: blob: https: https://www.clarity.ms https://*.clarity.ms; " +
             "connect-src 'self' https://*.appointza.com https://*.googleapis.com https://api.razorpay.com " +
-            "https://www.google-analytics.com; " +
+            "https://www.google-analytics.com https://www.clarity.ms https://*.clarity.ms; " +
             "frame-src https://api.razorpay.com https://accounts.google.com";
 
         private readonly RequestDelegate _next;

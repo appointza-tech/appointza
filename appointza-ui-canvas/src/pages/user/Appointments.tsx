@@ -790,7 +790,7 @@ const UserAppointments = () => {
 
         {/* Payment Dialog */}
         <Dialog open={showPaymentDialog} onOpenChange={setShowPaymentDialog}>
-          <DialogContent className="max-w-[95vw] sm:max-w-md rounded-3xl border-gray-200">
+          <DialogContent data-clarity-mask="true" className="max-w-[95vw] sm:max-w-md rounded-3xl border-gray-200">
             <DialogHeader>
               <DialogTitle className="text-lg sm:text-xl font-semibold">Payment</DialogTitle>
               <DialogDescription className="text-sm text-gray-500">

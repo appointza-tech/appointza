@@ -1,11 +1,12 @@
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { SafeArea } from "./components/common/SafeArea";
 import { AppErrorBoundary } from "./components/common/AppErrorBoundary";
-import { syncAnalyticsRoute } from "@/lib/analytics";
+import { getPageArea, syncAnalyticsRoute } from "@/lib/analytics";
+import { syncClarityRoute } from "@/lib/clarity";
 import { GOOGLE_WEB_CLIENT_ID } from "./config/google";
 import { useSafeArea } from "./hooks/useSafeArea";
 import { GoogleOAuthProvider } from '@react-oauth/google';
@@ -516,6 +517,9 @@ function NativeBootstrap({ children }: { children: ReactNode }) {
 /** Auth stays mounted so template → booking navigation keeps the session. Heavy chrome is deferred. */
 function AppShell() {
   const location = useLocation();
+  useLayoutEffect(() => {
+    syncClarityRoute(location.pathname, undefined, getPageArea);
+  }, [location.pathname]);
   useEffect(() => {
     syncAnalyticsRoute(location.pathname);
   }, [location.pathname]);

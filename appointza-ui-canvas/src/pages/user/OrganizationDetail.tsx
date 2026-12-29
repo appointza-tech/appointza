@@ -437,7 +437,7 @@ const OrganizationDetail = () => {
                 </CardContent>
               </Card>
             ) : (
-              <Card className="sticky top-20">
+              <Card data-clarity-mask="true" className="sticky top-20">
                 <CardHeader>
                   <CardTitle>Complete Payment</CardTitle>
                   <CardDescription>

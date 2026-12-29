@@ -1,3 +1,5 @@
+import { setClarityIds, trackClarityFailure } from "./clarity";
+
 export const GA4_MEASUREMENT_ID = "G-5ZDVW9ZXN9";
 export const GTM_CONTAINER_ID = "GTM-WN5T5SND";
 
@@ -280,6 +282,7 @@ export function extractErrorReason(error: unknown, fallback = "unknown_error"): 
 
 export function setAnalyticsContext(ctx: AnalyticsContext): void {
   activeContext = { ...activeContext, ...ctx };
+  setClarityIds({ org_id: ctx.org_id, location_id: ctx.location_id });
 }
 
 export function clearAnalyticsContext(): void {
@@ -351,10 +354,24 @@ export function track(
 ): boolean {
   if (typeof window === "undefined") return false;
   const pathname = window.location?.pathname || "/";
-  if (isAdminRoute(pathname)) return false;
+  if (isAdminRoute(pathname)) {
+    // Business setup screens are recorded by Clarity only; GA4 stays disabled there.
+    if (/^\/organization(?:\/|$)/i.test(pathname)) {
+      trackClarityFailure(sanitizeEventName(eventName), {
+        org_id: params?.org_id,
+        location_id: params?.location_id,
+      });
+    }
+    return false;
+  }
 
   const safeEventName = sanitizeEventName(eventName);
   if (!safeEventName) return false;
+
+  trackClarityFailure(safeEventName, {
+    org_id: params?.org_id ?? activeContext.org_id,
+    location_id: params?.location_id ?? activeContext.location_id,
+  });
 
   const gtag = ensureGtag();
   if (!gtag) return false;
@@ -419,7 +436,7 @@ export function trackAdsSignUpConversion(
 export function trackApiError(url: string, status: number, now = Date.now()): boolean {
   if (typeof window === "undefined") return false;
   const pathname = window.location?.pathname || "/";
-  if (isAdminRoute(pathname)) return false;
+  if (isAdminRoute(pathname) && !/^[/]organization(?:[/]|$)/i.test(pathname)) return false;
   if (!Number.isFinite(status) || status < 400 || status > 599) return false;
 
   const endpoint = sanitizeEndpointPath(url);
@@ -450,7 +467,7 @@ export function trackApiError(url: string, status: number, now = Date.now()): bo
 export function trackJsError(message: string, route?: string): boolean {
   if (typeof window === "undefined") return false;
   const pathname = route || window.location?.pathname || "/";
-  if (isAdminRoute(pathname)) return false;
+  if (isAdminRoute(pathname) && !/^[/]organization(?:[/]|$)/i.test(pathname)) return false;
 
   return track("js_error", {
     message: scrubPiiText(message || "unknown_js_error", MAX_PARAM_VALUE_LEN),
