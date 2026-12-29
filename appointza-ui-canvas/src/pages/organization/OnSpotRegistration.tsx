@@ -163,7 +163,8 @@ const OnSpotRegistration = () => {
         organisation_id: organisationId,
         organisation_location_id: organisationLocationId,
         status: "active",
-        is_public: true
+        is_public: true,
+        include_past: false,
       });
       
       const req: EventSelectReq = {
@@ -171,7 +172,8 @@ const OnSpotRegistration = () => {
         organisation_id: organisationId,
         organisation_location_id: organisationLocationId,
         status: "active",
-        is_public: true
+        is_public: true,
+        include_past: false,
       };
       
       const response = await eventService.select(req);
@@ -243,7 +245,6 @@ const OnSpotRegistration = () => {
       registerReq.usermobile = formData.mobile.trim();
       registerReq.useremail = formData.email.trim() || "";
       registerReq.usermobilecountrycode = "+91";
-      registerReq.organisationid = 0;
       registerReq.organisationname = "";
       registerReq.primarytype = 0;
       registerReq.secondarytype = 0;
@@ -669,7 +670,7 @@ const OnSpotRegistration = () => {
                           >
                              <div className="flex items-center justify-between">
                                <div>
-                                 <p className="font-semibold">{service.Servicename || service.servicename || 'Service'}</p>
+                                 <p className="font-semibold">{service.Servicename || 'Service'}</p>
                                  <p className="text-sm text-muted-foreground">
                                    Duration: {service.timetaken || 0} min | 
                                    Price: ₹{service.prize || service.offerprize || 0}

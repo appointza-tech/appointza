@@ -152,7 +152,8 @@ const EventBookingPage: React.FC = () => {
           organisation_id: 0,
           organisation_location_id: 0,
           status: "",
-          is_public: true
+          is_public: true,
+          include_past: true,
         };
         const response = await eventService.select(req);
         
@@ -448,7 +449,7 @@ const EventBookingPage: React.FC = () => {
           await handlePaymentSuccess(response, booking);
         },
         prefill: {
-          name: user?.name || "",
+          name: user?.username || "",
           email: user?.email || "",
           contact: user?.mobile || ""
         },

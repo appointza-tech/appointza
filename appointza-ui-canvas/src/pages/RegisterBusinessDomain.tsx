@@ -89,10 +89,10 @@ const RegisterBusinessDomain = () => {
     const existing = normalizeCustomUrlSlug(primary.customurl);
     const suggested =
       existing ||
-      toSlug(organisation?.organisationname || "") ||
+      toSlug(organisation?.name || "") ||
       "";
     setCustomUrlInput(suggested);
-  }, [locationsLoading, locationsData, organisation?.organisationname, navigate]);
+  }, [locationsLoading, locationsData, organisation?.name, navigate]);
 
   const handleSlugChange = useCallback(
     (value: string) => {

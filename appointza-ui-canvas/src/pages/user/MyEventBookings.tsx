@@ -102,7 +102,12 @@ const MyEventBookings: React.FC = () => {
         user_id: user.id,
         payment_status: "",
         check_in_status: "",
-        confirmation_status: ""
+        confirmation_status: "",
+        organisation_id: 0,
+        organisation_location_id: 0,
+        search: "",
+        skip: 0,
+        take: 0,
       };
 
       if (isRoomsPage) {
@@ -127,7 +132,8 @@ const MyEventBookings: React.FC = () => {
               organisation_id: 0,
               organisation_location_id: 0,
               status: "",
-              is_public: true
+              is_public: true,
+              include_past: true,
             };
             const eventData = await eventService.select(eventReq);
             if (eventData && eventData.length > 0) {

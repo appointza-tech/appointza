@@ -50,7 +50,8 @@ const UserEvents: React.FC = () => {
           organisation_id: 0,
           organisation_location_id: 0,
           status: "active",
-          is_public: true
+          is_public: true,
+          include_past: false,
         };
         const response = await eventService.select(req);
         

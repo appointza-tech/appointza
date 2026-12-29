@@ -91,7 +91,7 @@ export function useAuthenticatedProfileImage(imageId: number, version = 0) {
     };
   }, [imageId, version, filesService]);
 
-  const showImage = imageId > 0 && (blobUrl || isLoading);
+  const showImage = imageId > 0 && Boolean(blobUrl || isLoading);
 
   return { blobUrl, isLoading, showImage };
 }

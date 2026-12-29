@@ -179,7 +179,7 @@ const UserDashboard = () => {
   };
 
   // Format time
-  const formatTime = (timeString: string) => {
+  const formatTime = (timeString: string | Date) => {
     const time = new Date(`1970-01-01T${timeString}`);
     return time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };

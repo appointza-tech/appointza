@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { OrganisationRoom, normalizeOrganisationRoom } from '@/models/hospitality.model';
+import { OrganisationRoomSelectReq } from '@/models/hospitality.model';
 import { hospitalityService } from '@/services/hospitality.service';
 
 export const organisationRoomsQueryKey = (
@@ -16,6 +17,7 @@ async function fetchOrganisationRooms(
   }
 
   const items = await hospitalityService.selectRooms({
+    ...new OrganisationRoomSelectReq(),
     organisation_id: organisationId,
     organisation_location_id: locationId,
   });

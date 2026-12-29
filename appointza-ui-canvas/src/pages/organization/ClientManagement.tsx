@@ -45,6 +45,7 @@ import { ReferenceTypeSelectReq } from "@/models/referencetype.model";
 import { ReferenceValueSelectReq } from "@/models/referencevalue.model";
 import { HospitalityService } from "@/services/hospitality.service";
 import type { OrganisationRoom } from "@/models/hospitality.model";
+import { OrganisationRoomSelectReq } from "@/models/hospitality.model";
 import RoomBookingDetailsDialog from "@/components/organization/RoomBookingDetailsDialog";
 import {
   getRoomBookingEndDate,
@@ -350,6 +351,7 @@ const ClientManagement = () => {
       if (roomId > 0) {
         const rooms =
           (await hospitalityService.selectRooms({
+            ...new OrganisationRoomSelectReq(),
             id: roomId,
             organisation_id: organisationId,
             organisation_location_id: organisationlocationid,
@@ -411,6 +413,9 @@ const ClientManagement = () => {
         payment_status: "",
         check_in_status: "",
         confirmation_status: "",
+        search: "",
+        skip: 0,
+        take: 0,
       };
       const [appointments, records, orgEvents, eventBookings] = await Promise.all([
         appointmentService.SelectBookedAppoinment(appointmentReq),
