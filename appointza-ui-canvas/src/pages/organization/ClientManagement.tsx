@@ -52,6 +52,7 @@ import {
   roomBookingLabel,
   roomBookingReference,
   expandClientRoomStays,
+  formatRoomStayStatus,
   getLatestNonCancelledRoomStay,
   roomPaymentSummary,
   roomStatusDisplay,
@@ -1082,12 +1083,26 @@ const ClientManagement = () => {
                                 </p>
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <Badge className={cn(statusClassName(room.status), "h-5 text-[10px]")}>
-                                  {roomStatusDisplay(room)}
-                                </Badge>
-                                <Badge variant="outline" className="h-5 text-[10px]">
-                                  {roomPaymentSummary(room)}
-                                </Badge>
+                                {(() => {
+                                  const statusText = roomStatusDisplay(room);
+                                  const paymentText = roomPaymentSummary(room);
+                                  const showPayment =
+                                    paymentText &&
+                                    paymentText !== "—" &&
+                                    paymentText.toLowerCase() !== statusText.toLowerCase();
+                                  return (
+                                    <>
+                                      <Badge className={cn(statusClassName(room.status), "h-5 text-[10px]")}>
+                                        {statusText}
+                                      </Badge>
+                                      {showPayment ? (
+                                        <Badge variant="outline" className="h-5 text-[10px]">
+                                          {paymentText}
+                                        </Badge>
+                                      ) : null}
+                                    </>
+                                  );
+                                })()}
                                 <Button
                                   type="button"
                                   size="sm"
@@ -1282,7 +1297,9 @@ const ClientManagement = () => {
                             mobile: client.mobile || digits,
                             email: client.guest_email || "",
                             lastVisit: listLastVisit,
-                            latestStayStatus: client.latest_stay_status || undefined,
+                            latestStayStatus: client.latest_stay_status
+          ? formatRoomStayStatus(client.latest_stay_status)
+          : undefined,
                             totalAppointments: listAppointments,
                             totalSpent: client.total_spent ?? 0,
                             isRoomCustomer,
