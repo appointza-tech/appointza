@@ -1,3 +1,4 @@
+using appointza.FirebaseNotification.Services;
 using appointza.Models;
 using appointza.Models.Loyalty;
 using appointza.Authentication.Services;
@@ -34,7 +35,9 @@ namespace appointza.Services
         IBookingEmailSender bookingEmailSender;
         BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService;
 
-        public AppoinmentService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ReferenceValueService referenceValueService, ReferenceTypeService referenceTypeService, /* PaymentService paymentService, */ TimelineService timelineService, WhatsAppMsg.Services.WhatsAppService whatsAppService, UsersService usersService, OrganisationService organisationService, OrganisationLocationService organisationLocationService, Sms.Services.SmsService smsService, CreditWalletService creditWalletService, OrganisationLoyaltyService organisationLoyaltyService, WhatsAppAutomationPublisher whatsAppAutomationPublisher, TenantAccessService tenantAccess, IBookingEmailSender bookingEmailSender, BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService)
+        readonly FirebaseAdminNotificationService firebaseAdminNotificationService;
+
+        public AppoinmentService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ReferenceValueService referenceValueService, ReferenceTypeService referenceTypeService, /* PaymentService paymentService, */ TimelineService timelineService, WhatsAppMsg.Services.WhatsAppService whatsAppService, UsersService usersService, OrganisationService organisationService, OrganisationLocationService organisationLocationService, Sms.Services.SmsService smsService, CreditWalletService creditWalletService, OrganisationLoyaltyService organisationLoyaltyService, WhatsAppAutomationPublisher whatsAppAutomationPublisher, TenantAccessService tenantAccess, IBookingEmailSender bookingEmailSender, BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService, FirebaseAdminNotificationService firebaseAdminNotificationService)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -56,6 +59,7 @@ namespace appointza.Services
             this.tenantAccess = tenantAccess;
             this.bookingEmailSender = bookingEmailSender;
             this.bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
+            this.firebaseAdminNotificationService = firebaseAdminNotificationService;
         }
 
         /// <summary>
@@ -544,6 +548,15 @@ namespace appointza.Services
                             appoinment.id);
                         await PublishAppointmentAutomation(db, appoinment, WhatsAppAutomationTriggers.BookingRescheduled);
                         await PublishAppointmentAutomation(db, appoinment, WhatsAppAutomationTriggers.BookingReminder);
+                        var rescheduleWhen = $"{(appoinment.resheduledate ?? appoinment.appoinmentdate):dd MMM yyyy} at {appoinment.fromtime:HH:mm}";
+                        firebaseAdminNotificationService.QueueBookingPush(
+                            appoinment.userid,
+                            appoinment.organizationid,
+                            "Appointment rescheduled",
+                            "Booking rescheduled",
+                            $"Appointment #{appoinment.id} was rescheduled to {rescheduleWhen}.",
+                            "appointment_rescheduled",
+                            new Dictionary<string, string> { { "appointment_id", appoinment.id.ToString() } });
                     }
                     catch (Exception autoEx)
                     {
@@ -1005,6 +1018,40 @@ namespace appointza.Services
                 Console.WriteLine($"Error enqueueing status automation: {autoEx.Message}");
             }
 
+            // Push notification for status changes the customer/business care about.
+            if (result.success && !string.Equals(oldStatusCode, normalizedStatus, StringComparison.OrdinalIgnoreCase))
+            {
+                var statusWhen = $"{appoinment.appoinmentdate:dd MMM yyyy} at {appoinment.fromtime:HH:mm}";
+                if (normalizedStatus == "CANCELLED")
+                {
+                    bool pushIsReschedule = req.isreschedule
+                        || (!string.IsNullOrWhiteSpace(req.cancellationreason)
+                            && req.cancellationreason.Trim().StartsWith("Rescheduled", StringComparison.OrdinalIgnoreCase));
+                    if (!pushIsReschedule)
+                    {
+                        firebaseAdminNotificationService.QueueBookingPush(
+                            appoinment.userid,
+                            appoinment.organizationid,
+                            "Appointment cancelled",
+                            "Booking cancelled",
+                            $"Appointment #{appoinment.id} on {statusWhen} was cancelled.",
+                            "appointment_cancelled",
+                            new Dictionary<string, string> { { "appointment_id", appoinment.id.ToString() } });
+                    }
+                }
+                else if (normalizedStatus is "CONFIRMED" or "CONFIRM" or "APPROVED")
+                {
+                    firebaseAdminNotificationService.QueueBookingPush(
+                        appoinment.userid,
+                        0,
+                        "Appointment confirmed",
+                        null,
+                        $"Your appointment on {statusWhen} is confirmed.",
+                        "appointment_success",
+                        new Dictionary<string, string> { { "appointment_id", appoinment.id.ToString() } });
+                }
+            }
+
             return result;
         }
 
@@ -1164,6 +1211,19 @@ namespace appointza.Services
             catch (Exception emailEx)
             {
                 Console.WriteLine($"Error queueing cancel email: {emailEx.Message}");
+            }
+
+            if (result)
+            {
+                var cancelWhen = $"{appoinment.appoinmentdate:dd MMM yyyy} at {appoinment.fromtime:HH:mm}";
+                firebaseAdminNotificationService.QueueBookingPush(
+                    appoinment.userid,
+                    appoinment.organizationid,
+                    "Appointment cancelled",
+                    "Booking cancelled",
+                    $"Appointment #{appoinment.id} on {cancelWhen} was cancelled.",
+                    "appointment_cancelled",
+                    new Dictionary<string, string> { { "appointment_id", appoinment.id.ToString() } });
             }
 
             return result;

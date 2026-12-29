@@ -42,6 +42,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Capacitor Push Notifications registers its own FCM service; two services for
+             com.google.firebase.MESSAGING_EVENT means only one receives messages. Keep ours. -->
+        <service
+            android:name="com.capacitorjs.plugins.pushnotifications.MessagingService"
+            tools:node="remove" />
+
         <service
             android:name=".MyFirebaseMessagingService"
             android:exported="false">

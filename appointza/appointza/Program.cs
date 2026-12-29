@@ -217,6 +217,15 @@ app.UseDefaultFiles(new DefaultFilesOptions
 static void ApplyStaticCacheHeaders(Microsoft.AspNetCore.StaticFiles.StaticFileResponseContext ctx)
 {
     var path = ctx.Context.Request.Path.Value ?? "";
+    // Service workers must be revalidated on every load, otherwise browsers can keep a
+    // stale firebase-messaging-sw.js for up to a year and push stops working after a deploy.
+    var fileName = System.IO.Path.GetFileName(path);
+    if (fileName.Equals("firebase-messaging-sw.js", StringComparison.OrdinalIgnoreCase)
+        || fileName.Equals("sw.js", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Context.Response.Headers.CacheControl = "no-cache";
+        return;
+    }
     // Hashed Vite assets under /assets/ — long-lived immutable cache (BUG-64).
     if (path.Contains("/assets/", StringComparison.OrdinalIgnoreCase)
         || System.Text.RegularExpressions.Regex.IsMatch(

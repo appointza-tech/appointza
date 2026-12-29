@@ -314,7 +314,7 @@ namespace appointza.Authentication.Services
             String query = @"
                 UPDATE Users
                     SET 
-                        name = @name,email = @email,mobile = @mobile,mobilecountrycode = @mobilecountrycode,designation = @designation,otp = @otp,otpexpirationtime = @otpexpirationtime,organisationid = @organisationid,locationid = @locationid,profileimage = @profileimage,modifiedby = @modifiedby,modifiedon = @modifiedon,attributes = @attributes,issuspended = @issuspended,parentid = @parentid,notes = @notes,isverified = @isverified,accountactive = @accountactive,push_token = @push_token,webpushnotification = @webpushnotification,iospushnotification = @iospushnotification,androidpushnotification = @androidpushnotification,
+                        name = @name,email = @email,mobile = @mobile,mobilecountrycode = @mobilecountrycode,designation = @designation,otp = @otp,otpexpirationtime = @otpexpirationtime,organisationid = @organisationid,locationid = @locationid,profileimage = @profileimage,modifiedby = @modifiedby,modifiedon = @modifiedon,attributes = @attributes,issuspended = @issuspended,parentid = @parentid,notes = @notes,isverified = @isverified,accountactive = @accountactive,push_token = CASE WHEN COALESCE(@push_token, '') = '' THEN push_token ELSE @push_token END,webpushnotification = COALESCE(NULLIF(@webpushnotification, ''), webpushnotification),iospushnotification = COALESCE(NULLIF(@iospushnotification, ''), iospushnotification),androidpushnotification = COALESCE(NULLIF(@androidpushnotification, ''), androidpushnotification),
                         version = version + 1
                 ";
 
@@ -664,6 +664,55 @@ namespace appointza.Authentication.Services
             return await db.ExecuteNonQuery(command) > 0;
         }
 
+        /// <summary>
+        /// Users who should receive business-side pushes for an organisation:
+        /// owner account(s) with users.organisationid = organisationId, plus active staff
+        /// linked in the staff table (staff users keep users.organisationid = 0).
+        /// </summary>
+        public async Task<List<Users>> SelectOrganisationPushRecipients(long organisationId)
+        {
+            var result = new List<Users>();
+            if (organisationId <= 0)
+            {
+                return result;
+            }
+
+            var seen = new HashSet<long>();
+            var owners = await Select(new UsersSelectReq { organisationid = organisationId });
+            foreach (var owner in owners ?? new List<Users>())
+            {
+                if (owner.id > 0 && seen.Add(owner.id))
+                {
+                    result.Add(owner);
+                }
+            }
+
+            if (staffService != null)
+            {
+                try
+                {
+                    var staffRows = await staffService.Select(new StaffSelectReq { organisationid = organisationId });
+                    foreach (var staff in staffRows ?? new List<Staff>())
+                    {
+                        if (staff.userid <= 0 || staff.issuspended || !seen.Add(staff.userid))
+                        {
+                            continue;
+                        }
+                        var staffUser = (await Select(new UsersSelectReq { id = staff.userid })).FirstOrDefault();
+                        if (staffUser != null)
+                        {
+                            result.Add(staffUser);
+                        }
+                    }
+                }
+                catch
+                {
+                    // Staff lookup is best-effort; owners are still notified.
+                }
+            }
+
+            return result;
+        }
         public async Task<UserDetailsWithOrganisationRes> GetUserDetailsWithOrganisation()
         {
             UserDetailsWithOrganisationRes result = new UserDetailsWithOrganisationRes();
