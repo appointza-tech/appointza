@@ -1110,6 +1110,23 @@ const OrganizationServices = () => {
             {/* Services List */}
             <div className="space-y-4">
                 {filteredServices.length === 0 ? (
+                  services.length > 0 && searchTerm.trim() ? (
+                    <div className="space-y-3 rounded-2xl border border-stone-200 bg-white p-10 text-center shadow-none">
+                      <Package className="h-12 w-12 mx-auto text-zinc-400 mb-2" aria-hidden />
+                      <h3 className="text-lg font-semibold text-appointza-navy">No services match your search</h3>
+                      <p className="text-stone-600 text-sm">
+                        No services found for “{searchTerm.trim()}”. Try a different keyword or clear the search.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setSearchTerm("")}
+                        className="rounded-xl border-stone-200 bg-white text-appointza-navy shadow-none hover:border-blue-300 hover:bg-blue-50"
+                      >
+                        Clear search
+                      </Button>
+                    </div>
+                  ) : (
                   <div className="space-y-4 rounded-2xl border border-stone-200 bg-white p-10 text-center shadow-none">
                     <Package className="h-12 w-12 mx-auto text-zinc-400 mb-2" aria-hidden />
                     <h3 className="text-lg font-semibold text-appointza-navy">No services available</h3>
@@ -1129,10 +1146,11 @@ const OrganizationServices = () => {
                       />
                     </div>
                   </div>
+                  )
                 ) : catalogListView === "table" ? (
                   <div className="overflow-hidden rounded-lg border border-[#e6eaf0] bg-white">
                     <p className="border-b border-[#eef1f5] px-4 py-2.5 text-[12px] text-[#667085]">
-                      Showing {filteredServices.length} of {filteredServices.length} services
+                      Showing {filteredServices.length} of {services.length} services
                     </p>
                     <div className="overflow-x-auto">
                       <Table className="min-w-[720px]">
@@ -1229,7 +1247,7 @@ const OrganizationServices = () => {
                 ) : (
                   <>
                     <p className="text-[12px] text-[#667085]">
-                      Showing {filteredServices.length} of {filteredServices.length} services
+                      Showing {filteredServices.length} of {services.length} services
                     </p>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {filteredServices.map((serviceItem) => {
@@ -1405,7 +1423,7 @@ const OrganizationServices = () => {
                 ) : catalogListView === "table" ? (
                   <div className="overflow-hidden rounded-lg border border-[#e6eaf0] bg-white">
                     <p className="border-b border-[#eef1f5] px-4 py-2.5 text-[12px] text-[#667085]">
-                      Showing {filteredEvents.length} of {filteredEvents.length} events
+                      Showing {filteredEvents.length} of {events.length} events
                     </p>
                     <div className="overflow-x-auto">
                       <Table className="min-w-[860px]">
@@ -1531,7 +1549,7 @@ const OrganizationServices = () => {
                 ) : (
                   <>
                     <p className="text-[12px] text-[#667085]">
-                      Showing {filteredEvents.length} of {filteredEvents.length} events
+                      Showing {filteredEvents.length} of {events.length} events
                     </p>
                     <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
                       {filteredEvents.map((eventItem) => {
