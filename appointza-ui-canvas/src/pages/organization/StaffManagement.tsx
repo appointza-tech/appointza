@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Users as UsersIcon, Phone, Search, ArrowLeft, UserPlus, Shield, CheckCircle, Loader2, Edit, Trash2 } from "lucide-react";
 import { OrganizationPageShell } from "@/components/layout/OrganizationPageShell";
 import { useAuth } from "@/contexts/AuthContext";
+import { SOCIAL_ACCOUNTS_ENABLED } from "@/utils/socialFeatures.util";
 import { useToast } from "@/hooks/use-toast";
 import { UsersService } from "@/services/users.service";
 import { StaffService } from "@/services/staff.service";
@@ -948,6 +949,7 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
 
                       
                       {/* Social / Salespilot */}
+                      {SOCIAL_ACCOUNTS_ENABLED && (
                       <div className="space-y-4">
                         <h4 className="font-medium text-gray-900">Social</h4>
                         <div className="space-y-3">
@@ -963,6 +965,7 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
                           </div>
                         </div>
                       </div>
+                      )}
 
                       {/* Business Values */}
                       <div className="space-y-4">
@@ -1275,6 +1278,7 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
                   </div>
 
                   {/* Social / Salespilot */}
+                  {SOCIAL_ACCOUNTS_ENABLED && (
                   <div className="space-y-4">
                     <h5 className="font-medium text-sm text-gray-700">Social</h5>
                     <div className="space-y-3">
@@ -1288,6 +1292,7 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
                       </div>
                     </div>
                   </div>
+                  )}
 
                   {/* Business Values */}
                   <div className="space-y-4">

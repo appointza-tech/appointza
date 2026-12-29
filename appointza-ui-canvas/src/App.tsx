@@ -15,6 +15,7 @@ import { isOrganisationSubdomainHost } from "@/utils/orgPublicSiteUrl.util";
 import { mustUseMainAppForAuth, redirectToLogin } from "@/utils/authNavigation.util";
 import { isPublicBookingPagePath } from "@/utils/publicBookingRoute.util";
 import { crmFeatures } from "@/utils/crmFeatures.util";
+import { SOCIAL_ACCOUNTS_ENABLED } from "@/utils/socialFeatures.util";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 // Super-admin shell stays mounted (Angular-style): eager layout/guard so only the right-side page chunks suspend.
@@ -455,12 +456,19 @@ const AppRoutes = () => {
           <Route path="clients/:clientId/book" element={<ClientBookAppointment />} />
           <Route path="hospitality" element={<HospitalityContentPage />} />
           <Route path="assets" element={<OrganizationAssets />} />
-          <Route path="social" element={<SocialLayout />}>
-            <Route index element={<Navigate to="/organization/social/calendar" replace />} />
-            <Route path="accounts" element={<SocialAccounts />} />
-            <Route path="compose" element={<SocialComposer />} />
-            <Route path="calendar" element={<SocialCalendar />} />
-          </Route>
+          {SOCIAL_ACCOUNTS_ENABLED ? (
+            <Route path="social" element={<SocialLayout />}>
+              <Route index element={<Navigate to="/organization/social/calendar" replace />} />
+              <Route path="accounts" element={<SocialAccounts />} />
+              <Route path="compose" element={<SocialComposer />} />
+              <Route path="calendar" element={<SocialCalendar />} />
+            </Route>
+          ) : (
+            <>
+              <Route path="social" element={<Navigate to="/organization/dashboard" replace />} />
+              <Route path="social/*" element={<Navigate to="/organization/dashboard" replace />} />
+            </>
+          )}
           <Route path="organisation" element={<OrganisationLegacyRedirect />} />
           <Route path="rooms" element={<Navigate to="/organization/hospitality" replace />} />
           <Route path="rooms/definitions" element={<RoomDefinitionsPage />} />

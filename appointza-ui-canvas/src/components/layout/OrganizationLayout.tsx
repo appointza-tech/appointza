@@ -1,4 +1,5 @@
 import { UserTypeUtil } from "@/utils/userType.util";
+import { isDisabledSocialPath } from "@/utils/socialFeatures.util";
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import {
   ORG_SIDEBAR_OFFSET_CLASS,
@@ -81,6 +82,8 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
   const isOnboardingRoute = isOrganizationOnboardingRoute(location.pathname);
 
   const checkRouteAccess = (route: string): boolean => {
+    // Disabled Social routes only redirect to the dashboard.
+    if (isDisabledSocialPath(route)) return true;
     // Non-staff users (organization owners) have full access
     if (!isStaff) return true;
     
