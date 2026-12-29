@@ -53,6 +53,7 @@ function MiniSparkline({
   variant: "coral" | "blue";
 }) {
   const series = values.length > 0 ? values : [0, 0, 0, 0, 0, 0, 0];
+  const hasNonZero = series.some((v) => v > 0);
   const max = Math.max(...series, 1);
   const color = variant === "coral" ? CHART_CORAL_LIGHT : CHART_BLUE;
 
@@ -63,9 +64,9 @@ function MiniSparkline({
           key={i}
           className="min-h-[3px] flex-1 rounded-[2px]"
           style={{
-            height: `${Math.max(14, (v / max) * 100)}%`,
+            height: hasNonZero && v > 0 ? `${Math.max(18, (v / max) * 100)}%` : "10%",
             backgroundColor: color,
-            opacity: 0.9,
+            opacity: hasNonZero && v > 0 ? 0.9 : 0.2,
           }}
         />
       ))}
@@ -843,28 +844,28 @@ const OrganizationDashboard = () => {
               <DashboardStatCard
                 label="Active appointments"
                 variant="coral"
-                sparkValues={appointmentSpark}
+                sparkValues={(dashboardStats.totalappointments ?? 0) > 0 ? appointmentSpark : []}
               >
                 {dashboardStats.totalappointments ?? 0}
               </DashboardStatCard>
               <DashboardStatCard
                 label="Cancelled"
                 variant="coral"
-                sparkValues={appointmentSpark}
+                sparkValues={(dashboardStats.cancelledcount ?? 0) > 0 ? [dashboardStats.cancelledcount ?? 0] : []}
               >
                 {dashboardStats.cancelledcount ?? 0}
               </DashboardStatCard>
               <DashboardStatCard
                 label="Revenue collected"
                 variant="coral"
-                sparkValues={revenueSpark.length ? revenueSpark : appointmentSpark}
+                sparkValues={totalRevenue > 0 ? revenueSpark : []}
               >
                 ₹{totalRevenue.toLocaleString("en-IN")}
               </DashboardStatCard>
               <DashboardStatCard
                 label="Booked value"
                 variant="blue"
-                sparkValues={revenueSpark.length ? revenueSpark : appointmentSpark}
+                sparkValues={bookedValue > 0 ? revenueSpark : []}
               >
                 ₹{bookedValue.toLocaleString("en-IN")}
                 {outstandingDue > 0 ? (
@@ -876,14 +877,14 @@ const OrganizationDashboard = () => {
               <DashboardStatCard
                 label="Confirmed"
                 variant="blue"
-                sparkValues={statusSpark.length ? statusSpark : appointmentSpark}
+                sparkValues={(dashboardStats.confirmedcount ?? 0) > 0 ? [dashboardStats.confirmedcount ?? 0] : []}
               >
                 {dashboardStats.confirmedcount ?? 0}
               </DashboardStatCard>
               <DashboardStatCard
                 label="Completed"
                 variant="blue"
-                sparkValues={appointmentSpark}
+                sparkValues={(dashboardStats.completedcount ?? 0) > 0 ? [dashboardStats.completedcount ?? 0] : []}
               >
                 {dashboardStats.completedcount ?? 0}
               </DashboardStatCard>
