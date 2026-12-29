@@ -630,6 +630,17 @@ namespace appointza.Services
                         organisation_id = orgId,
                         organisation_location_id = locId,
                     });
+                    if (site.hospitality_rooms.Count == 0)
+                    {
+                        var orgRooms = await organisationRoomService.SelectTransaction(db, new OrganisationRoomSelectReq
+                        {
+                            organisation_id = orgId,
+                            organisation_location_id = 0,
+                        });
+                        site.hospitality_rooms = orgRooms
+                            .Where(r => r.organisation_location_id == 0 || r.organisation_location_id == locId)
+                            .ToList();
+                    }
                     foreach (var room in site.hospitality_rooms)
                     {
                         room.guest = null;

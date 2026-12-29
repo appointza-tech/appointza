@@ -1220,6 +1220,7 @@ CROSS JOIN revenue_total rt";
                       '[^a-z0-9]', '', 'g'
                     )
                   ) = @slug
+                ORDER BY (CASE WHEN templateid > 0 THEN 0 ELSE 1 END), id ASC
                 LIMIT 1";
 
             using DbCommand command = db.GetCommand(query);

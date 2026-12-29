@@ -112,4 +112,100 @@ public class PublicTemplateRenderingTests
         Assert.True(PublicSpaPaths.IsAllowed(path));
         Assert.True(MarketingSpaRouting.IsKnownSpaPath(path));
     }
+
+    [Fact]
+    public void BindTemplate_renders_event_date_and_time_when_from_date_is_null_for_single_day_event()
+    {
+        var site = new Sitedetails
+        {
+            organisationdetail = new Organisation { id = 35, name = "Appointza" },
+            locationdetail = new OrganisationLocation { id = 37, name = "napz" },
+        };
+        var orgDetail = new OrganisationDetail { organisationid = 35, organisationname = "Appointza" };
+        var events = new List<Event>
+        {
+            new()
+            {
+                id = 101,
+                event_name = "QA Test Event",
+                event_date = new DateTime(2026, 12, 30),
+                from_date = null,
+                start_time = "18:00",
+                end_time = "19:00",
+                entry_amount = 0,
+                remainingslot = 10,
+            }
+        };
+        var template = @"<section>{{#events}}<div><h3>{{event_name}}</h3><p>{{from_date}}</p><p>₹{{entry_amount}}</p></div>{{/events}}</section>";
+
+        var rendered = OrganisationSiteController.BindTemplate(
+            template, site, orgDetail, "https://appointza.com", "https://appointza.com", events, []);
+
+        Assert.Contains("30 Dec 2026", rendered);
+        Assert.Contains("6:00 PM – 7:00 PM", rendered);
+        Assert.Contains("Free", rendered);
+    }
+
+    [Fact]
+    public void BindTemplate_renders_live_rooms_and_hides_empty_packages_guest_services_gallery_and_reviews()
+    {
+        var site = new Sitedetails
+        {
+            organisationdetail = new Organisation { id = 35, name = "Appointza" },
+            locationdetail = new OrganisationLocation { id = 37, name = "napz", images_json = "[]" },
+            hospitality_rooms =
+            [
+                new appointza.Models.Hospitality.OrganisationRoom
+                {
+                    id = 1,
+                    room_number = "999",
+                    room_name = "Hill View Suite",
+                    room_type = "suite",
+                    status = "available",
+                    isactive = true,
+                    pricing = new appointza.Models.Hospitality.RoomPricingData { price_per_night = 2500 },
+                    booking_rules = new appointza.Models.Hospitality.RoomBookingRulesData { room_code = "room-999", description = "Sunny balcony" },
+                }
+            ],
+            hospitality_profile = new()
+            {
+                packages = [],
+                guest_services = [],
+            },
+        };
+        var orgDetail = new OrganisationDetail { organisationid = 35, organisationname = "Appointza" };
+        var template = @"
+<section id=""rooms""><h2>Our rooms</h2>{{#rooms}}<article><h3>{{room.name}}</h3><p>{{room.description}}</p><a href=""{{ROOM_BOOK_URL}}"">Book</a></article>{{/rooms}}</section>
+<section id=""packages""><h2>Curated escapes</h2>{{#packages}}<div>{{package.name}}</div>{{/packages}}</section>
+<section id=""guest-services""><h2>Guest services</h2>{{#guest_services}}<div>{{guest_service.name}}</div>{{/guest_services}}</section>
+<section id=""gallery""><h2>Gallery</h2>{{#locationimages}}<img src=""{{IMAGE_URL}}"" />{{/locationimages}}</section>
+<section id=""reviews""><h2>Reviews</h2>{{#reviews}}<div>{{comment}}</div>{{/reviews}}</section>";
+
+        var rendered = OrganisationSiteController.BindTemplate(
+            template, site, orgDetail, "https://appointza.com", "https://appointza.com", [], []);
+
+        Assert.Contains("Hill View Suite", rendered);
+        Assert.Contains("Sunny balcony", rendered);
+        Assert.Contains("room-999", rendered);
+        Assert.DoesNotContain("Curated escapes", rendered);
+        Assert.DoesNotContain("Guest services", rendered);
+        Assert.DoesNotContain("Gallery", rendered);
+        Assert.DoesNotContain("Reviews", rendered);
+    }
+
+    [Fact]
+    public void FinalizePublicHtml_injects_scrolled_header_contrast_fix()
+    {
+        var html = @"<html><body><header style=""position:fixed;background:transparent"">Nav</header></body></html>";
+        var finalized = OrganisationSiteController.FinalizePublicHtml(html, "https://appointza.com", "https://appointza.com", 35, "");
+
+        Assert.Contains("appointza-scrolled-header-fix", finalized);
+        Assert.Contains("az-header-scrolled", finalized);
+    }
+
+    [Fact]
+    public void RequiresHospitality_matches_room_tokens_case_insensitively()
+    {
+        Assert.True(PublicTemplateContentRequirements.RequiresHospitality("<section>{{#ROOMS}}{{ROOM.NAME}}{{/ROOMS}}</section>"));
+    }
 }
