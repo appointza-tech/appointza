@@ -114,7 +114,7 @@ const SCROLLED_HEADER_FIX_SNIPPET = '<style id="appointza-scrolled-header-fix">\
   '  }\n' +
   '  if(document.readyState === "loading"){ document.addEventListener("DOMContentLoaded", init); } else { init(); }\n' +
   '})();\n' +
-  '<\/script>';
+  '</script>';
 
 const EMPTY_LOOP_SENTINEL = "<!--az-empty-loop-->";
 
@@ -485,7 +485,7 @@ export const renderSiteTemplateHtml = (
         .replaceAll("{{Servicename}}", service?.Servicename || "")
         .replaceAll(
           "{{prize}}",
-          formatInrAmount(getServiceStartingPrice(service as any) ?? 0),
+          formatInrAmount(getServiceStartingPrice(service as Parameters<typeof getServiceStartingPrice>[0]) ?? 0),
         )
         .replaceAll("{{timetaken}} mins", formatServiceDuration(service?.timetaken))
         .replaceAll("{{timetaken}} min", formatServiceDuration(service?.timetaken))
