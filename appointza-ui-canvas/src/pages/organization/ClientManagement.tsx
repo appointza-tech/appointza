@@ -52,12 +52,11 @@ import {
   roomBookingLabel,
   roomBookingReference,
   expandClientRoomStays,
-  formatRoomStayStatus,
   getLatestNonCancelledRoomStay,
   roomPaymentSummary,
   roomStatusDisplay,
 } from "@/utils/roomBooking.util";
-import { statusClassName } from "@/models/hospitality.model";
+import { formatRoomStayStatus, statusClassName } from "@/models/hospitality.model";
 import { decodeEventBookingNotes, encodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
 import { formatEventDateLong } from "@/utils/eventDate.util";
 import {
