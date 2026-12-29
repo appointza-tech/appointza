@@ -1004,8 +1004,7 @@ const OrganizationBookings = () => {
         </AlertDialogContent>
       </AlertDialog>
 
-      {selectedAppointment ? (
-        <OnSpotRegistrationDialog
+      <OnSpotRegistrationDialog
         open={isNewBookingOpen}
         onOpenChange={(open) => {
           setIsNewBookingOpen(open);
@@ -1022,7 +1021,8 @@ const OrganizationBookings = () => {
         }}
       />
 
-      <UserAppointmentDetails
+      {selectedAppointment ? (
+        <UserAppointmentDetails
           appointment={selectedAppointment}
           isOpen={isDetailsOpen}
           onClose={() => {
