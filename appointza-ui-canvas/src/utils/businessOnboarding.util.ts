@@ -1,3 +1,4 @@
+import { isStaffUser } from "@/utils/userType.util";
 export const BUSINESS_ONBOARDING_RETURN_PATH = "/register/business";
 export const BUSINESS_LOCATION_PATH = "/register/location";
 export const BUSINESS_OFFERINGS_PATH = "/register/offerings";
@@ -220,10 +221,7 @@ export function isStaffUserContext(ctx: {
   locationid?: number | null;
   isStaff?: boolean | null;
 }): boolean {
-  if (ctx?.isStaff === true) return true;
-  const orgId = Number(ctx?.organisationid) || 0;
-  const locId = Number(ctx?.organisationlocationid) || Number(ctx?.locationid) || 0;
-  return orgId <= 0 && locId > 0;
+  return isStaffUser(ctx);
 }
 
 export function isOrganizationUserContext(ctx: {

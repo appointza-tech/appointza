@@ -60,6 +60,25 @@ describe("User utilities", () => {
       expect(UserTypeUtil.getDetailedUserType(orgUser)).toBe("Organization User (Aura Salon - Location: Adyar)");
       expect(UserTypeUtil.getUserType(null)).toBe("Unknown");
     });
+
+    it("recognises staff without the isStaff flag and always gives owners full access", () => {
+      const staffWithoutFlag = Object.assign(new UsersContext(), { organisationid: 0, organisationlocationid: 29 });
+      expect(UserTypeUtil.isStaff(staffWithoutFlag)).toBe(true);
+      expect(UserTypeUtil.getUserType(staffWithoutFlag)).toBe("Staff Member");
+      expect(UserTypeUtil.isStaff({ organisationid: 0, organisationlocationid: 29, isStaff: false })).toBe(true);
+      expect(UserTypeUtil.isStaff({ organisationid: 0, locationid: 29 })).toBe(true);
+      expect(UserTypeUtil.isStaff({ organisationid: 0, isStaff: true })).toBe(true);
+
+      const owner = Object.assign(new UsersContext(), { organisationid: 26, organisationlocationid: 29 });
+      expect(UserTypeUtil.isStaff({ organisationid: 26, organisationlocationid: 29, isStaff: true })).toBe(false);
+      expect(UserTypeUtil.isStaff({ organisationid: 26, locationid: 29, isStaff: true })).toBe(false);
+      expect(UserTypeUtil.isStaff(owner)).toBe(false);
+      expect(UserTypeUtil.getUserType(owner)).toBe("Organization User");
+
+      expect(UserTypeUtil.isStaff({ organisationid: 0, organisationlocationid: 0 })).toBe(false);
+      expect(UserTypeUtil.isStaff(null)).toBe(false);
+      expect(UserTypeUtil.isStaff(undefined)).toBe(false);
+    });
   });
 
   describe("PrivilegeUtil", () => {

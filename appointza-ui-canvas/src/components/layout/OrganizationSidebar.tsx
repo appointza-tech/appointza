@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import {
   ORG_SIDEBAR_WIDTH_CLASS,
 } from '@/utils/orgSidebar.util';
@@ -126,7 +127,7 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
   
   const userContext = getUserContext();
   const userpermission = userContext?.userpermission || {};
-  const isStaff = userContext?.isStaff === true || (userContext?.organisationlocationid && userContext?.organisationlocationid > 0 && (!userContext?.organisationid || userContext?.organisationid === 0));
+  const isStaff = UserTypeUtil.isStaff(userContext);
   
   const hasDashboardAccess = !isStaff || userpermission?.editandviewDashboard === true;
   const hasAppointmentsAccess = !isStaff || userpermission?.editandviewAppointments === true;

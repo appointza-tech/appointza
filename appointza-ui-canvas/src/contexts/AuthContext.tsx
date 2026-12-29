@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 
 import { useContext, useState, useEffect, useRef, ReactNode, useMemo, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -43,10 +44,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // Determine user type based on stored data
         let determinedUserType: 'user' | 'organization' = 'user';
         
-        const staffUser =
-          userContext.isStaff === true ||
-          ((Number(userContext.organisationlocationid) || 0) > 0 &&
-            !(Number(userContext.organisationid) > 0));
+        const staffUser = UserTypeUtil.isStaff(userContext);
         if ((userContext.organisationid && userContext.organisationid > 0) || staffUser) {
           determinedUserType = 'organization';
         } else {

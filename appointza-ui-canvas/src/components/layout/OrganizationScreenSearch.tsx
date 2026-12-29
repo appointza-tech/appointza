@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
@@ -33,10 +34,10 @@ export default function OrganizationScreenSearch({
     () =>
       visibleOrganizationScreenSearchItems({
         isSuperAdmin,
-        isStaff: user?.isStaff === true,
+        isStaff: UserTypeUtil.isStaff(user),
         permissions: user?.userpermission,
       }),
-    [isSuperAdmin, user?.isStaff, user?.userpermission],
+    [isSuperAdmin, user?.isStaff, user?.organisationid, user?.organisationlocationid, user?.locationid, user?.userpermission],
   );
   const results = useMemo(
     () => filterOrganizationScreens(query, searchableItems),

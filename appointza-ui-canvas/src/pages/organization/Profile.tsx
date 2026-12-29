@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, Navigate } from 'react-router-dom';
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
@@ -125,7 +126,7 @@ const OrganizationProfile = () => {
   const organizationId = user?.organisationid || 0;
   
   // Check if user is staff - use from user context (already calculated correctly in AuthContext)
-  const isStaff = user?.isStaff === true;
+  const isStaff = UserTypeUtil.isStaff(user);
   
   // Get user context from localStorage for permissions
   const getUserContext = () => {

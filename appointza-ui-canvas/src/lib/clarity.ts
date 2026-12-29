@@ -1,3 +1,4 @@
+import { isStaffUser } from "@/utils/userType.util";
 export const CLARITY_PROJECT_ID = "100rk697xsz";
 
 interface ClarityFunction {
@@ -151,7 +152,7 @@ function storedOrgIds(): { org_id?: string; location_id?: string } {
       safeClarityId(window.localStorage.getItem("organizationlocationid")) ||
       safeClarityId(ctx?.organisationlocationid);
     if (!org && !loc) return {};
-    if (!org && ctx?.isStaff !== true && !safeClarityId(ctx?.organisationlocationid)) return {};
+    if (!org && !isStaffUser(ctx as { organisationid?: number; organisationlocationid?: number; locationid?: number; isStaff?: boolean })) return {};
     return {
       ...(org ? { org_id: org } : {}),
       ...(loc ? { location_id: loc } : {}),

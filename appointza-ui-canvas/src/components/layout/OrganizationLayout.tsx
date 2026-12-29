@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import {
   ORG_SIDEBAR_OFFSET_CLASS,
@@ -73,8 +74,9 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
   
   const userContext = getUserContext();
   const userpermission = userContext?.userpermission || {};
-  // Use isStaff from user_context if available, otherwise use from user object
-  const isStaff = userContext?.isStaff === true || user?.isStaff === true;
+  // Owners (organisationid > 0) always have full access.
+  const isOwner = Number(userContext?.organisationid) > 0 || Number(user?.organisationid) > 0;
+  const isStaff = !isOwner && (UserTypeUtil.isStaff(userContext) || UserTypeUtil.isStaff(user));
   
   const isOnboardingRoute = isOrganizationOnboardingRoute(location.pathname);
 

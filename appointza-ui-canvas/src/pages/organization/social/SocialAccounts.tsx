@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Loader2, RefreshCw } from "lucide-react";
@@ -30,7 +31,7 @@ export default function SocialAccounts() {
   const [busy, setBusy] = useState<string | null>(null);
   const [bskyId, setBskyId] = useState("");
   const [bskyPass, setBskyPass] = useState("");
-  const ownerCanManage = canStaffManageSocialAccounts(!!user?.isStaff);
+  const ownerCanManage = canStaffManageSocialAccounts(UserTypeUtil.isStaff(user));
 
   const byNetwork = useMemo(() => {
     const map = new Map<string, SocialAccountDto>();

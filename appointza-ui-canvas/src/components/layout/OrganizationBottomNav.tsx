@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import { Link, useLocation } from 'react-router-dom';
 import {
   CalendarDays,
@@ -50,11 +51,7 @@ const OrganizationBottomNav = () => {
 
   const userContext = getUserContext();
   const userpermission = userContext?.userpermission || {};
-  const isStaff =
-    userContext?.isStaff === true ||
-    (userContext?.organisationlocationid &&
-      userContext?.organisationlocationid > 0 &&
-      (!userContext?.organisationid || userContext?.organisationid === 0));
+  const isStaff = UserTypeUtil.isStaff(userContext);
 
   const hasDashboardAccess = !isStaff || userpermission?.editandviewDashboard === true;
   const hasAppointmentsAccess = !isStaff || userpermission?.editandviewAppointments === true;
