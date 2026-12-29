@@ -22,6 +22,7 @@ import {
   normalizeAppointmentStatusCode,
 } from "@/utils/appointmentStatus.util";
 import { canRescheduleAppointmentStatus } from "@/utils/walkInBooking.util";
+import { isTimeSlotInPastForTodayIst } from "@/utils/appointmentBookingTime.util";
 
 export type TimingSlot = AppoinmentFinal & {
   statuscode?: string;
@@ -57,7 +58,12 @@ function OrganizationCalendarDayPanel({
   onStatusChange,
   onSlotClick,
 }: OrganizationCalendarDayPanelProps) {
-  const availableSeats = timeSlots.reduce((sum, s) => sum + Math.max(0, s.remaining ?? 0), 0);
+  const isSlotPast = (s: TimingSlot) =>
+    isTimeSlotInPastForTodayIst(selectedDate, typeof s.fromtime === "string" ? s.fromtime : undefined);
+  const availableSeats = timeSlots.reduce(
+    (sum, s) => sum + (isSlotPast(s) ? 0 : Math.max(0, s.remaining ?? 0)),
+    0,
+  );
   const totalCapacity = timeSlots.reduce((sum, s) => sum + Math.max(0, s.capacity ?? 0), 0);
   const bookedSeats = Math.max(0, totalCapacity - availableSeats);
 
@@ -116,7 +122,8 @@ function OrganizationCalendarDayPanel({
               {timeSlots.map((slot, index) => {
                 const remaining = Math.max(0, slot.remaining ?? 0);
                 const capacity = Math.max(0, slot.capacity ?? 0);
-                const isAvailable = remaining > 0;
+                const pastSlot = isSlotPast(slot);
+                const isAvailable = remaining > 0 && !pastSlot;
                 const SlotTag = onSlotClick && isAvailable ? "button" : "div";
                 return (
                   <SlotTag
@@ -143,7 +150,9 @@ function OrganizationCalendarDayPanel({
                     <div className="mt-0.5 text-[11px] font-medium">
                       {isAvailable
                         ? `${remaining} of ${capacity || remaining} left`
-                        : slot.notes || "Fully booked"}
+                        : pastSlot
+                          ? "Past slot"
+                          : slot.notes || "Fully booked"}
                     </div>
                     {onSlotClick && isAvailable ? (
                       <div className="mt-0.5 text-[10px] font-medium text-[#2a5af5]">
