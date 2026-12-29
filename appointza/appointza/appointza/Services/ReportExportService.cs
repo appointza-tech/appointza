@@ -180,71 +180,122 @@ namespace appointza.Services
             return ms.ToArray();
         }
 
-        private static byte[] BuildPdf(ReportDefinitionDto report, ReportExecutionResult data)
+        internal static byte[] BuildPdf(ReportDefinitionDto report, ReportExecutionResult data)
         {
+            // Pure PDF 1.4 writer using built-in Type1 Helvetica / Helvetica-Bold fonts so Linux servers
+            // without Arial/system TrueType fonts never fail PDF export.
             var cols = VisibleColumns(report, data);
-            var document = new PdfDocument();
-            document.Info.Title = report.name;
-
-            var page = document.AddPage();
-            page.Orientation = PdfSharpCore.PageOrientation.Landscape;
-            var gfx = XGraphics.FromPdfPage(page);
-            var titleFont = new XFont("Arial", 14, XFontStyle.Bold);
-            var headerFont = new XFont("Arial", 8, XFontStyle.Bold);
-            var cellFont = new XFont("Arial", 7, XFontStyle.Regular);
-
-            double margin = 28;
-            double y = margin;
-            gfx.DrawString(report.name, titleFont, XBrushes.Black, new XRect(margin, y, page.Width - margin * 2, 20), XStringFormats.TopLeft);
-            y += 24;
-            gfx.DrawString($"Rows: {data.row_count}  ·  Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC",
-                cellFont, XBrushes.Gray, new XRect(margin, y, page.Width - margin * 2, 12), XStringFormats.TopLeft);
-            y += 18;
-
-            double usableWidth = page.Width - margin * 2;
+            const double pageWidth = 842;  // A4 landscape
+            const double pageHeight = 595;
+            const double margin = 28;
+            const double rowHeight = 15;
+            double usableWidth = pageWidth - margin * 2;
             double colWidth = cols.Count == 0 ? usableWidth : usableWidth / cols.Count;
-            double rowHeight = 14;
 
-            void DrawHeader()
+            static string PdfEscape(string? s)
             {
+                if (string.IsNullOrEmpty(s)) return "";
+                var sb = new StringBuilder(s.Length);
+                foreach (var ch in s)
+                {
+                    if (ch == '\\' || ch == '(' || ch == ')') { sb.Append('\\').Append(ch); }
+                    else if (ch >= 32 && ch <= 126) { sb.Append(ch); }
+                    else if (ch == '₹') { sb.Append("Rs."); }
+                    else if (ch == '·' || ch == '•') { sb.Append('-'); }
+                    else if (ch == '…') { sb.Append("..."); }
+                    else { sb.Append(' '); }
+                }
+                return sb.ToString();
+            }
+
+            var pageStreams = new List<string>();
+            var current = new StringBuilder();
+            double y = pageHeight - margin;
+
+            void StartPage(bool firstPage)
+            {
+                current = new StringBuilder();
+                y = pageHeight - margin;
+                if (firstPage)
+                {
+                    current.AppendLine($"BT /F2 13 Tf {margin:0.##} {y - 12:0.##} Td ({PdfEscape(report.name)}) Tj ET");
+                    y -= 22;
+                    var subtitle = $"Rows: {data.row_count}  -  Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC";
+                    current.AppendLine($"BT /F1 8 Tf {margin:0.##} {y - 8:0.##} Td ({PdfEscape(subtitle)}) Tj ET");
+                    y -= 18;
+                }
+                // Table header
+                current.AppendLine($"0.92 g {margin:0.##} {y - rowHeight:0.##} {usableWidth:0.##} {rowHeight:0.##} re f 0 g");
                 double x = margin;
                 foreach (var c in cols)
                 {
                     var label = c.display_name.Length > 0 ? c.display_name : c.column_key;
-                    gfx.DrawRectangle(XBrushes.LightGray, x, y, colWidth, rowHeight);
-                    gfx.DrawString(Truncate(label, 28), headerFont, XBrushes.Black,
-                        new XRect(x + 2, y + 2, colWidth - 4, rowHeight - 2), XStringFormats.TopLeft);
+                    current.AppendLine($"BT /F2 8 Tf {x + 2:0.##} {y - 11:0.##} Td ({PdfEscape(Truncate(label, 24))}) Tj ET");
                     x += colWidth;
                 }
-                y += rowHeight;
+                y -= rowHeight;
             }
 
-            DrawHeader();
+            StartPage(true);
 
             foreach (var row in data.rows)
             {
-                if (y + rowHeight > page.Height - margin)
+                if (y - rowHeight < margin)
                 {
-                    page = document.AddPage();
-                    page.Orientation = PdfSharpCore.PageOrientation.Landscape;
-                    gfx = XGraphics.FromPdfPage(page);
-                    y = margin;
-                    DrawHeader();
+                    pageStreams.Add(current.ToString());
+                    StartPage(false);
                 }
-
                 double x = margin;
                 foreach (var c in cols)
                 {
-                    gfx.DrawString(Truncate(Cell(row, c.column_key), 36), cellFont, XBrushes.Black,
-                        new XRect(x + 2, y + 2, colWidth - 4, rowHeight - 2), XStringFormats.TopLeft);
+                    var text = Truncate(Cell(row, c.column_key), 30);
+                    current.AppendLine($"BT /F1 7.5 Tf {x + 2:0.##} {y - 11:0.##} Td ({PdfEscape(text)}) Tj ET");
                     x += colWidth;
                 }
-                y += rowHeight;
+                y -= rowHeight;
             }
+            pageStreams.Add(current.ToString());
 
-            using var stream = new MemoryStream();
-            document.Save(stream, false);
-            return stream.ToArray();
+            // Assemble PDF 1.4 objects
+            var objects = new List<string>();
+            // 1: Catalog, 2: Pages, 3: Helvetica, 4: Helvetica-Bold
+            objects.Add("<< /Type /Catalog /Pages 2 0 R >>");
+            objects.Add(""); // placeholder for Pages
+            objects.Add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+            objects.Add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
+
+            var pageIds = new List<int>();
+            foreach (var streamStr in pageStreams)
+            {
+                int contentId = objects.Count + 1;
+                var streamBytes = Encoding.ASCII.GetByteCount(streamStr);
+                objects.Add($"<< /Length {streamBytes} >>\nstream\n{streamStr}endstream");
+
+                int pageId = objects.Count + 1;
+                pageIds.Add(pageId);
+                objects.Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pageWidth:0.##} {pageHeight:0.##}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {contentId} 0 R >>");
+            }
+            objects[1] = $"<< /Type /Pages /Kids [{string.Join(" ", pageIds.Select(id => $"{id} 0 R"))}] /Count {pageIds.Count} >>";
+
+            using var ms = new MemoryStream();
+            void WriteAscii(string s) { var b = Encoding.ASCII.GetBytes(s); ms.Write(b, 0, b.Length); }
+
+            WriteAscii("%PDF-1.4\n");
+            var offsets = new List<long> { 0 };
+            for (int i = 0; i < objects.Count; i++)
+            {
+                offsets.Add(ms.Position);
+                WriteAscii($"{i + 1} 0 obj\n{objects[i]}\nendobj\n");
+            }
+            long xrefPos = ms.Position;
+            WriteAscii($"xref\n0 {objects.Count + 1}\n");
+            WriteAscii("0000000000 65535 f \n");
+            for (int i = 1; i < offsets.Count; i++)
+            {
+                WriteAscii($"{offsets[i]:0000000000} 00000 n \n");
+            }
+            WriteAscii($"trailer\n<< /Size {objects.Count + 1} /Root 1 0 R >>\nstartxref\n{xrefPos}\n%%EOF");
+            return ms.ToArray();
         }
 
         private static string Truncate(string value, int max) =>
