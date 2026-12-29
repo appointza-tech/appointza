@@ -35,6 +35,10 @@ namespace appointza.Middlewares
             {
                 var host = context.Request.Host.Host;
                 var customUrlSlug = SubdomainHelper.ExtractCustomUrlSlug(host);
+                if (string.IsNullOrEmpty(customUrlSlug) && SubdomainHelper.IsCustomDomainHost(host))
+                {
+                    customUrlSlug = host.Trim().ToLowerInvariant();
+                }
                 var path = context.Request.Path.Value ?? "";
 
                 context.Items["CustomUrlSlug"] = customUrlSlug ?? "";

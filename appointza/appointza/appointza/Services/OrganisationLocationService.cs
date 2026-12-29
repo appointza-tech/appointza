@@ -712,7 +712,7 @@ WITH appointment_counts AS (
 appointment_financials AS (
     SELECT
         COALESCE(SUM(CASE
-            WHEN COALESCE(a.ispaid, FALSE) = TRUE OR UPPER(COALESCE(a.statuscode, '')) IN ('COMPLETED', 'COMPLETE', 'DONE')
+            WHEN COALESCE(a.ispaid, FALSE) = TRUE
             THEN item.service_price
             ELSE 0
         END), 0) AS collected_revenue,
@@ -778,12 +778,31 @@ room_financials AS (
       AND (@date_from::date IS NULL OR COALESCE(NULLIF(s.stay->>'check_in', '')::date, CURRENT_DATE) >= @date_from::date)
       AND (@date_to::date IS NULL OR COALESCE(NULLIF(s.stay->>'check_in', '')::date, CURRENT_DATE) <= @date_to::date)
 ),
+event_financials AS (
+    SELECT
+        COALESCE(SUM(CASE
+            WHEN LOWER(COALESCE(eb.payment_status, '')) = 'paid'
+            THEN COALESCE(eb.total_amount, 0)
+            ELSE 0
+        END), 0) AS collected_revenue,
+        COALESCE(SUM(COALESCE(eb.total_amount, 0)), 0) AS booked_value
+    FROM event_bookings eb
+    INNER JOIN events e ON e.id = eb.event_id
+    WHERE e.organisation_location_id = @orglocid
+      AND eb.isactive = TRUE
+      AND LOWER(COALESCE(eb.confirmation_status, '')) <> 'rejected'
+      AND LOWER(COALESCE(eb.check_in_status, '')) <> 'cancelled'
+      AND (@date_from::date IS NULL OR eb.created_at::date >= @date_from::date)
+      AND (@date_to::date IS NULL OR eb.created_at::date < (@date_to::date + INTERVAL '1 day'))
+),
 revenue_total AS (
     SELECT
         COALESCE((SELECT collected_revenue FROM appointment_financials), 0)
-          + COALESCE((SELECT collected_revenue FROM room_financials), 0) AS total_revenue,
+          + COALESCE((SELECT collected_revenue FROM room_financials), 0)
+          + COALESCE((SELECT collected_revenue FROM event_financials), 0) AS total_revenue,
         COALESCE((SELECT booked_value FROM appointment_financials), 0)
-          + COALESCE((SELECT booked_value FROM room_financials), 0) AS booked_value
+          + COALESCE((SELECT booked_value FROM room_financials), 0)
+          + COALESCE((SELECT booked_value FROM event_financials), 0) AS booked_value
 ),
 trend AS (
     SELECT
@@ -832,7 +851,7 @@ revenue_weeks AS (
     ) item
     WHERE a.organisationlocationid = @orglocid
       AND UPPER(COALESCE(a.statuscode, '')) NOT IN ('CANCELLED', 'NO_SHOW')
-      AND (COALESCE(a.ispaid, FALSE) = TRUE OR UPPER(COALESCE(a.statuscode, '')) IN ('COMPLETED', 'COMPLETE', 'DONE'))
+      AND COALESCE(a.ispaid, FALSE) = TRUE
       AND (
             (@date_from::date IS NOT NULL AND @date_to::date IS NOT NULL
                 AND a.appoinmentdate >= @date_from::date

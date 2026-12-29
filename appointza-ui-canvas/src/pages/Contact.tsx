@@ -92,8 +92,8 @@ const Contact = () => {
   return (
     <div className="min-h-screen bg-gray-50">
       <Seo
-        title="Contact"
-        description="Contact Appointza support and sales."
+        title="Contact Appointza — Sales, Support & Onboarding in Chennai"
+        description="Reach APPOINTZA TECHNOLOGY (OPC) PRIVATE LIMITED in Chennai for product support, business onboarding, and demo requests."
         canonical="https://appointza.com/contact"
       />
       

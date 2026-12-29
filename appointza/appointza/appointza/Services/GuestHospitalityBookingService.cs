@@ -453,18 +453,32 @@ namespace appointza.Services
             var checkInTime = TimeOnly.TryParse(profile.checkin_time, out var parsedTime)
                 ? parsedTime
                 : new TimeOnly(14, 0);
-            var hoursUntil = (checkIn.ToDateTime(checkInTime) - DateTime.Now).TotalHours;
-            // Default: free cancellation up to 24h before check-in (matches typical hospitality policy text).
-            var freeWindowHours = 24;
-            var policyText = (profile.cancellation_policy ?? "").ToLowerInvariant();
-            if (policyText.Contains("48"))
-                freeWindowHours = 48;
-            else if (policyText.Contains("12"))
-                freeWindowHours = 12;
-            else if (policyText.Contains("non-refundable") || policyText.Contains("no cancellation"))
+            var istNow = IndiaClock.Now(DateTime.UtcNow);
+            var hoursUntil = (checkIn.ToDateTime(checkInTime) - istNow).TotalHours;
+            if (profile.is_non_refundable == true)
             {
                 message = "This booking is non-cancellable under the property policy.";
                 return false;
+            }
+            // Prefer structured free_cancellation_hours when set; fall back to policy text for legacy properties.
+            int freeWindowHours;
+            if (profile.free_cancellation_hours.HasValue && profile.free_cancellation_hours.Value >= 0)
+            {
+                freeWindowHours = profile.free_cancellation_hours.Value;
+            }
+            else
+            {
+                freeWindowHours = 24;
+                var policyText = (profile.cancellation_policy ?? "").ToLowerInvariant();
+                if (policyText.Contains("48"))
+                    freeWindowHours = 48;
+                else if (policyText.Contains("12"))
+                    freeWindowHours = 12;
+                else if (policyText.Contains("non-refundable") || policyText.Contains("no cancellation"))
+                {
+                    message = "This booking is non-cancellable under the property policy.";
+                    return false;
+                }
             }
 
             if (hoursUntil < freeWindowHours)

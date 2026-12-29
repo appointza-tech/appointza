@@ -445,6 +445,40 @@ namespace appointza.Services
 
         public async Task InsertTransaction(IDb db, EventBooking eventBooking)
         {
+            // Enforce server-side event capacity when slot_limit > 0 (0 = unlimited)
+            int requestedPeople = Math.Max(1, eventBooking.number_of_people);
+            eventBooking.number_of_people = requestedPeople;
+            const string capCheckSql = @"
+                SELECT pg_advisory_xact_lock(hashtextextended('event_cap:' || @event_id::text, 0));
+                SELECT
+                    COALESCE(e.slot_limit, 0) AS slot_limit,
+                    COALESCE((
+                        SELECT SUM(eb.number_of_people)
+                        FROM event_bookings eb
+                        WHERE eb.event_id = e.id
+                          AND eb.isactive = TRUE
+                          AND LOWER(COALESCE(eb.confirmation_status, '')) <> 'rejected'
+                          AND LOWER(COALESCE(eb.check_in_status, '')) <> 'cancelled'
+                    ), 0) AS used_slots
+                FROM events e
+                WHERE e.id = @event_id AND e.isactive = TRUE
+                LIMIT 1;";
+            DbCommand capCmd = db.GetCommand(capCheckSql);
+            db.AddParameter(capCmd, "event_id", DbTypes.Types.Long).Value = eventBooking.event_id;
+            using (DbDataReader capReader = await db.Execute(capCmd))
+            {
+                if (await capReader.ReadAsync())
+                {
+                    int slotLimit = capReader["slot_limit"] == DBNull.Value ? 0 : Convert.ToInt32(capReader["slot_limit"]);
+                    int usedSlots = capReader["used_slots"] == DBNull.Value ? 0 : Convert.ToInt32(capReader["used_slots"]);
+                    if (slotLimit > 0 && usedSlots + requestedPeople > slotLimit)
+                    {
+                        int remaining = Math.Max(0, slotLimit - usedSlots);
+                        throw new InvalidOperationException($"Not enough slots available for this event ({remaining} remaining).");
+                    }
+                }
+            }
+
             String query = @"
                 INSERT INTO event_bookings (
                     event_id, user_id, number_of_people, total_amount, 
@@ -496,10 +530,20 @@ namespace appointza.Services
         {
             try
             {
-                // Decrease remainingslot by number_of_people
+                // Recompute remainingslot from active non-rejected/non-cancelled bookings (0 slot_limit = unlimited)
                 string updateQuery = @"
                     UPDATE events
-                    SET remainingslot = GREATEST(0, remainingslot - @number_of_people), 
+                    SET remainingslot = CASE
+                            WHEN COALESCE(slot_limit, 0) <= 0 THEN 999999
+                            ELSE GREATEST(0, slot_limit - COALESCE((
+                                SELECT SUM(number_of_people)
+                                FROM event_bookings
+                                WHERE event_bookings.event_id = events.id
+                                  AND event_bookings.isactive = TRUE
+                                  AND LOWER(COALESCE(event_bookings.confirmation_status, '')) <> 'rejected'
+                                  AND LOWER(COALESCE(event_bookings.check_in_status, '')) <> 'cancelled'
+                            ), 0))
+                        END,
                         updated_at = @updated_at
                     WHERE id = @event_id
                 ";

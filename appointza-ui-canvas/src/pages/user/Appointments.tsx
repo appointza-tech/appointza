@@ -156,8 +156,11 @@ const UserAppointments = () => {
       const req = new UpdateStatusReq();
       req.appoinmentid = selectedAppointment.id;
       req.statuscode = 'CANCELLED';
+      req.organisationid = selectedAppointment.organizationid || 0;
+      req.organisationlocationid = selectedAppointment.organisationlocationid || 0;
+      req.cancellationreason = cancelReason.trim() || 'Cancelled by customer';
 
-      await appointmentService.UpdateStatus(req);
+      await appointmentService.CancelAppointment(req);
 
       // Close dialog promptly, then refresh list
       setShowCancelDialog(false);

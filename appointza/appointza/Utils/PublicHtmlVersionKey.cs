@@ -35,6 +35,9 @@ namespace appointza.Utils
             var roomIds = string.Join(",", rooms.Select(r => r.id).OrderBy(id => id));
             var templateId = site.locationdetail?.templateid ?? 0;
             var htmlHash = ShortHash(templateHtml ?? site.template_html ?? "");
+            var hospHash = site.hospitality_profile != null
+                ? ShortHash(System.Text.Json.JsonSerializer.Serialize(site.hospitality_profile))
+                : "0";
 
             return string.Join(':',
                 site.locationdetail?.id ?? 0,
@@ -48,7 +51,8 @@ namespace appointza.Utils
                 $"sid[{serviceIds}]",
                 $"rid[{roomIds}]",
                 $"t{templateId}",
-                $"h{htmlHash}");
+                $"h{htmlHash}",
+                $"hc{hospHash}");
         }
 
         public static string ShortHash(string value)

@@ -21,6 +21,8 @@ namespace appointza.Models.Hospitality
         public string checkout_time { get; set; } = "11:00";
         public string overnight_time_mode { get; set; } = "fixed";
         public string cancellation_policy { get; set; } = "";
+        public int? free_cancellation_hours { get; set; }
+        public bool? is_non_refundable { get; set; }
         public string payment_policy { get; set; } = "";
         public List<HospitalityPackage> packages { get; set; } = [];
         public List<HospitalityFoodItem> food_menu { get; set; } = [];

@@ -84,6 +84,12 @@ namespace appointza.Services
             db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = req.organisation_id;
             await db.ExecuteNonQuery(command);
 
+            // Bump organisation.modifiedon so public site HTML cache ETag invalidates (#18)
+            var touchOrgCmd = db.GetCommand("UPDATE organisation SET modifiedon = @now WHERE id = @orgId");
+            db.AddParameter(touchOrgCmd, "now", DbTypes.Types.DateTime).Value = now;
+            db.AddParameter(touchOrgCmd, "orgId", DbTypes.Types.Long).Value = req.organisation_id;
+            await db.ExecuteNonQuery(touchOrgCmd);
+
             return await GetProfileTransaction(db, req.organisation_id);
         }
 
@@ -124,6 +130,12 @@ namespace appointza.Services
             db.AddParameter(command, "updated_at", DbTypes.Types.DateTime).Value = now;
             db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = req.organisation_id;
             await db.ExecuteNonQuery(command);
+
+            // Bump organisation.modifiedon so public site HTML cache ETag invalidates (#18)
+            var touchOrgCmd = db.GetCommand("UPDATE organisation SET modifiedon = @now WHERE id = @orgId");
+            db.AddParameter(touchOrgCmd, "now", DbTypes.Types.DateTime).Value = now;
+            db.AddParameter(touchOrgCmd, "orgId", DbTypes.Types.Long).Value = req.organisation_id;
+            await db.ExecuteNonQuery(touchOrgCmd);
 
             return await GetProfileTransaction(db, req.organisation_id);
         }

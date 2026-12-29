@@ -604,6 +604,26 @@ namespace appointza.Services
                         throw new ArgumentException("Check-out date must be after check-in date.");
                     if (RoomStayHistory.OverlapsOtherStays(stays, stay, editInDate, editOutDate))
                         throw new InvalidOperationException("Updated dates overlap another booking on this room.");
+                    decimal preservedAddons = 0m;
+                    if (stay.payment != null && stay.payment.total > 0
+                        && RoomStayHistory.TryParseDate(stay.check_in, out var prevInDate)
+                        && RoomStayHistory.TryParseDate(stay.check_out, out var prevOutDate)
+                        && prevOutDate > prevInDate)
+                    {
+                        var priorQuote = HospitalityBookingCalculator.Compute(
+                            prevInDate,
+                            prevOutDate,
+                            Math.Max(1, stay.persons > 0 ? stay.persons : 1),
+                            extraBeds: 0,
+                            room: room,
+                            packages: [],
+                            packageIds: stay.package_ids,
+                            guestServices: [],
+                            guestServiceIds: null,
+                            checkInTime: stay.check_in_time,
+                            checkOutTime: stay.check_out_time);
+                        preservedAddons = Math.Max(0m, stay.payment.total - priorQuote.room_total);
+                    }
                     stay.check_in = nextCheckIn;
                     stay.check_out = nextCheckOut;
                     if (req.persons is > 0)
@@ -629,7 +649,7 @@ namespace appointza.Services
                         checkInTime: stay.check_in_time,
                         checkOutTime: stay.check_out_time);
                     stay.payment ??= new RoomPaymentData();
-                    stay.payment.total = editQuote.room_total;
+                    stay.payment.total = editQuote.room_total + preservedAddons;
                     stay.payment.balance = Math.Max(0, stay.payment.total - stay.payment.paid);
                     break;
 

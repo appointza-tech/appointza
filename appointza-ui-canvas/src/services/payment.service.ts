@@ -9,6 +9,7 @@ export interface CreatePaymentOrderReq {
   receipt?: string;
   appointmentid?: string;
   eventid?: number;
+  number_of_people?: number;
   appointmentdate?: string; // ISO date string for weekend/weekday pricing
   servicelist?: Array<{
     id: number;

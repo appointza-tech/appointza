@@ -18,6 +18,7 @@ namespace appointza.Controllers
         OrganisationLocationService organisationLocationService;
         ReferenceValueService referenceValueService;
         EventService eventService;
+        ReviewService? reviewService;
 
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime ExpiresUtc, OrganisationTemplateResolveRes Item)>
             PublicHtmlRenderCache = new(StringComparer.OrdinalIgnoreCase);
@@ -28,7 +29,8 @@ namespace appointza.Controllers
             OrganisationService organisationService,
             OrganisationLocationService organisationLocationService,
             ReferenceValueService referenceValueService,
-            EventService eventService)
+            EventService eventService,
+            ReviewService? reviewService = null)
         {
             this.logger = logger;
             this.organisationsiteService = organisationsiteService;
@@ -36,6 +38,7 @@ namespace appointza.Controllers
             this.organisationLocationService = organisationLocationService;
             this.referenceValueService = referenceValueService;
             this.eventService = eventService;
+            this.reviewService = reviewService;
         }
 
         [HttpGet("Entity")]
@@ -1320,7 +1323,9 @@ nav.az-header-scrolled span {
                     .Replace("{{room.description}}", room.booking_rules?.description ?? "")
                     .Replace("{{room.type}}", room.room_type ?? "")
                     .Replace("{{room.capacity}}", (room.capacity?.total_guests ?? 2).ToString())
-                    .Replace("{{room.price}}", (room.pricing?.price_per_night ?? 0).ToString())
+                    .Replace("{{room.price}}", ((IndiaClock.Today(DateTime.UtcNow).DayOfWeek is DayOfWeek.Friday or DayOfWeek.Saturday or DayOfWeek.Sunday) && (room.pricing?.weekend_price ?? 0) > 0 ? room.pricing!.weekend_price : (room.pricing?.price_per_night ?? 0)).ToString())
+                    .Replace("{{room.weekday_price}}", (room.pricing?.price_per_night ?? 0).ToString())
+                    .Replace("{{room.weekend_price}}", ((room.pricing?.weekend_price ?? 0) > 0 ? room.pricing!.weekend_price : (room.pricing?.price_per_night ?? 0)).ToString())
                     .Replace("{{room.main_photo}}", mainPhoto)
                     .Replace("{{room.video_url}}", room.booking_rules?.video_url ?? "")
                     // Public template never shows occupied/reserved — guests book via dates on /book.
@@ -1378,9 +1383,18 @@ nav.az-header-scrolled span {
                     .Replace("{{guest_service.category}}", svc.category ?? "")
                     .Replace("{{guest_service.icon}}", svc.icon ?? ""));
 
-            var emptyReviews = new List<object>();
-            html = ApplyConditionalSection(html, "{{#hasreviews}}", "{{/hasreviews}}", false);
-            html = ApplyLoopSection(html, "{{#reviews}}", "{{/reviews}}", emptyReviews, (loop, _) => loop);
+            var publicReviews = (siteDetail.public_reviews ?? [])
+                .Where(r => r.isactive && r.rating > 0)
+                .OrderByDescending(r => r.created_at)
+                .Take(12)
+                .ToList();
+            html = ApplyConditionalSection(html, "{{#hasreviews}}", "{{/hasreviews}}", publicReviews.Count > 0);
+            html = ApplyLoopSection(html, "{{#reviews}}", "{{/reviews}}", publicReviews, (loop, rev) =>
+                loop
+                    .Replace("{{review.rating}}", rev.rating.ToString())
+                    .Replace("{{review.comment}}", rev.comment ?? "")
+                    .Replace("{{review.author}}", "Verified Guest")
+                    .Replace("{{review.date}}", rev.created_at.ToString("dd MMM yyyy")));
 
             html = StripEmptyDataSections(html);
 
