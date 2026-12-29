@@ -189,6 +189,12 @@ temp.notes = reader["notes"] == DBNull.Value ? "" : reader["notes"].ToString();
                         });
                     }
 
+                    // Bump location modifiedon so public site HTML cache ETag invalidates
+                    var touchLocCmd = db.GetCommand("UPDATE organisationlocation SET modifiedon = @now WHERE id = @locId");
+                    db.AddParameter(touchLocCmd, "now", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+                    db.AddParameter(touchLocCmd, "locId", DbTypes.Types.Long).Value = req.organisationlocationid;
+                    await db.ExecuteNonQuery(touchLocCmd);
+
                     await db.CommitTransaction();
                     return true;
                 }
@@ -426,6 +432,22 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
                 return new List<Appoinment>();
             }
 
+            // Load leaves/holidays for this date so slot listing reflects full-day and partial-day leaves (#10)
+            var leavesForDate = await leaveDatesService.SelectTransaction(db, new LeaveDatesSelectReq
+            {
+                organizationid = organisationServiceTiming.organisationid,
+                organizationlocationid = organisationServiceTiming.organisationlocationid,
+                leaveon = organisationServiceTiming.appointmentdate.Date,
+            });
+            if (leavesForDate.Any(l => l.isfullday))
+            {
+                return new List<Appoinment>();
+            }
+            var partialLeaveIntervals = leavesForDate
+                .Where(l => !l.isfullday && l.end_time > l.start_time)
+                .Select(l => (l.start_time, l.end_time))
+                .ToList();
+
             // Load active event windows for this date (daily/single/range)
             var eventBlocked = await GetEventBlockedIntervalsTransaction(
                 db,
@@ -486,17 +508,19 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
                 }
                 int maxConcurrentBookings = (int)Math.Max(1, slotCounter);
 
-                while (currentSlotStart.Add(TimeSpan.FromMinutes(minTimePerSlot)) <=
-            (timing.end_time > timing.start_time ? timing.end_time : timing.end_time.Add(TimeSpan.FromDays(1))))
+                var closingBoundary = timing.end_time > timing.start_time ? timing.end_time : timing.end_time.Add(TimeSpan.FromDays(1));
+                int requiredDuration = Math.Max(minTimePerSlot, organisationServiceTiming.total_duration_minutes);
 
+                while (currentSlotStart.Add(TimeSpan.FromMinutes(minTimePerSlot)) <= closingBoundary)
                 {
                     TimeSpan currentSlotEnd = currentSlotStart.Add(TimeSpan.FromMinutes(minTimePerSlot));
+                    TimeSpan effectiveBookingEnd = currentSlotStart.Add(TimeSpan.FromMinutes(requiredDuration));
 
-                    // Count minute-by-minute overlapping appointments
+                    // Count minute-by-minute overlapping appointments across full required duration (#13)
                     int minuteByMinuteOverlaps = 0;
                     TimeSpan checkTime = currentSlotStart;
 
-                    while (checkTime < currentSlotEnd)
+                    while (checkTime < effectiveBookingEnd)
                     {
                         // Check how many appointments overlap at this specific minute
                         int overlapsAtThisMinute = existingAppointments.Count(a =>
@@ -514,15 +538,11 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
                         checkTime = checkTime.Add(TimeSpan.FromMinutes(1));
                     }
 
-                    bool isAvailable = minuteByMinuteOverlaps < maxConcurrentBookings;
-                    int remainingSlots = Math.Max(0, maxConcurrentBookings - minuteByMinuteOverlaps);
-
-                    // Block by event if any event overlaps this slot window
-                    if (isAvailable && eventBlocked.Count > 0 && OverlapsAny(currentSlotStart, currentSlotEnd, eventBlocked))
-                    {
-                        isAvailable = false;
-                        remainingSlots = 0;
-                    }
+                    bool exceedsClosing = effectiveBookingEnd > closingBoundary;
+                    bool blockedByLeave = partialLeaveIntervals.Any(lv => currentSlotStart < lv.end_time && effectiveBookingEnd > lv.start_time);
+                    bool blockedByEvent = eventBlocked.Count > 0 && OverlapsAny(currentSlotStart, effectiveBookingEnd, eventBlocked);
+                    bool isAvailable = !exceedsClosing && !blockedByLeave && !blockedByEvent && minuteByMinuteOverlaps < maxConcurrentBookings;
+                    int remainingSlots = isAvailable ? Math.Max(0, maxConcurrentBookings - minuteByMinuteOverlaps) : 0;
 
                     long openBefore = slotOpenBefore;
                     bool withinWindow = openBefore <= 0
@@ -689,6 +709,11 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
             if (leave != null && leave.isfullday)
             {
                 return ("The shop is on leave that day.", null);
+            }
+            if (leave != null && !leave.isfullday && leave.end_time > leave.start_time
+                && appoinment.fromtime < leave.end_time && appoinment.totime > leave.start_time)
+            {
+                return ("The shop is on leave during that time.", null);
             }
 
             var appointmentDay = GetAppointmentDayOfWeek(appoinment.appoinmentdate);
@@ -1065,28 +1090,41 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
         public async Task<string> BookLeaveTransaction(IDb db, Leavereq appoinment)
         {
 
-            if(appoinment.isforce)
+            if (appoinment.isforce)
             {
-
-                List<Appoinment> appoinments = await this.appoinmentService.SelectTransaction(db, new AppoinmentSelectReq {
+                List<Appoinment> appoinments = await this.appoinmentService.SelectTransaction(db, new AppoinmentSelectReq
+                {
+                    organisationid = appoinment.organisationid,
+                    organisationlocationid = appoinment.organisationlocationid,
                     appointmentdate = appoinment.appointmentdate
                 });
 
-                foreach (var appt in appoinments)
+                foreach (var appt in appoinments.Where(AppoinmentService.OccupiesBookingSlot))
                 {
+                    if (!appoinment.isfullday && appoinment.end_time > appoinment.start_time
+                        && !(appt.fromtime < appoinment.end_time && appt.totime > appoinment.start_time))
+                    {
+                        continue;
+                    }
                     await appoinmentService.CancelAppointmentTransaction(db, new UpdateStatusReq
                     {
-                        appoinmentid = appt.id // Replace `id` with the actual ID property name if different
+                        appoinmentid = appt.id,
+                        statuscode = "CANCELLED",
+                        organisationid = appoinment.organisationid,
+                        organisationlocationid = appoinment.organisationlocationid,
+                        cancellationreason = "Cancelled due to business leave"
                     });
                 }
                 await leaveDatesService.Insert(new LeaveDates
                 {
                     isfullday = appoinment.isfullday,
+                    leaveon = appoinment.appointmentdate,
                     organizationid = (int)appoinment.organisationid,
                     organizationlocationid = appoinment.organisationlocationid,
                     start_time = appoinment.start_time,
-                end_time = appoinment.end_time,
+                    end_time = appoinment.end_time,
                 });
+                return "Leave marked and affected appointments cancelled.";
             }
 
             List<Appoinment> existingAppointments = await appoinmentService.SelectTransaction(db,

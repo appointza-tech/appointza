@@ -140,8 +140,9 @@ namespace appointza.Services
                     throw new Exception($"Event {req.eventid.Value} not found");
                 }
 
-                // Return event entry amount
-                return eventDetails.entry_amount;
+                // Return event entry amount multiplied by attendee count (at least 1)
+                int attendeeCount = Math.Max(1, req.number_of_people ?? 1);
+                return eventDetails.entry_amount * attendeeCount;
             }
 
             // Get organization details
@@ -1006,6 +1007,87 @@ namespace appointza.Services
                 // ignore lookup failures
             }
             return ("", "");
+        }
+
+        public static bool VerifyWebhookSignature(string rawBody, string signature, string webhookSecret)
+        {
+            if (string.IsNullOrEmpty(rawBody) || string.IsNullOrWhiteSpace(signature) || string.IsNullOrWhiteSpace(webhookSecret))
+            {
+                return false;
+            }
+
+            using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(webhookSecret));
+            var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(rawBody));
+            var expected = Convert.ToHexString(hash).ToLowerInvariant();
+            var provided = signature.Trim().ToLowerInvariant();
+            var expectedBytes = Encoding.UTF8.GetBytes(expected);
+            var providedBytes = Encoding.UTF8.GetBytes(provided);
+            return expectedBytes.Length == providedBytes.Length
+                && CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
+        }
+
+        public async Task<string> HandleWebhookEventAsync(string rawBody)
+        {
+            using var doc = JsonDocument.Parse(rawBody);
+            var root = doc.RootElement;
+            var eventType = root.TryGetProperty("event", out var evProp) ? (evProp.GetString() ?? "") : "";
+            if (!root.TryGetProperty("payload", out var payload)
+                || !payload.TryGetProperty("payment", out var paymentWrap)
+                || !paymentWrap.TryGetProperty("entity", out var entity))
+            {
+                return $"ignored:{eventType}";
+            }
+
+            var razorpayOrderId = entity.TryGetProperty("order_id", out var oProp) ? (oProp.GetString() ?? "") : "";
+            var razorpayPaymentId = entity.TryGetProperty("id", out var pProp) ? (pProp.GetString() ?? "") : "";
+            if (string.IsNullOrWhiteSpace(razorpayOrderId))
+            {
+                return $"ignored_no_order:{eventType}";
+            }
+
+            using IDb db = await dbprovider.GetDb();
+            await db.Connect();
+
+            if (string.Equals(eventType, "payment.captured", StringComparison.OrdinalIgnoreCase))
+            {
+                // Look up checkout order and reconcile appointment/event booking if linked
+                using var cmd = db.GetCommand(@"
+                    SELECT appointmentid, eventid, organisationid, userid
+                    FROM payment_checkout_orders
+                    WHERE razorpay_order_id = @order_id
+                    LIMIT 1;");
+                db.AddParameter(cmd, "order_id", DbTypes.Types.String).Value = razorpayOrderId;
+                long? apptId = null;
+                long? eventId = null;
+                using (var reader = await db.Execute(cmd))
+                {
+                    if (await reader.ReadAsync())
+                    {
+                        if (reader["appointmentid"] != DBNull.Value) apptId = Convert.ToInt64(reader["appointmentid"]);
+                        if (reader["eventid"] != DBNull.Value) eventId = Convert.ToInt64(reader["eventid"]);
+                    }
+                }
+
+                if (apptId.HasValue && apptId.Value > 0)
+                {
+                    using var updAppt = db.GetCommand("UPDATE Appoinment SET ispaid = TRUE WHERE id = @id AND COALESCE(ispaid, FALSE) = FALSE");
+                    db.AddParameter(updAppt, "id", DbTypes.Types.Long).Value = apptId.Value;
+                    await db.ExecuteNonQuery(updAppt);
+                    return $"reconciled_appointment:{apptId.Value}:{razorpayPaymentId}";
+                }
+
+                // Log unmatched captured payment so ops can reconcile or refund
+                Console.WriteLine($"[RazorpayWebhook] payment.captured order={razorpayOrderId} payment={razorpayPaymentId} eventId={eventId} (no pre-linked appointmentId; verify client completion or issue refund)");
+                return $"logged_captured:{razorpayOrderId}:{razorpayPaymentId}";
+            }
+
+            if (string.Equals(eventType, "payment.failed", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"[RazorpayWebhook] payment.failed order={razorpayOrderId} payment={razorpayPaymentId}");
+                return $"logged_failed:{razorpayOrderId}:{razorpayPaymentId}";
+            }
+
+            return $"ignored:{eventType}";
         }
     }
 }

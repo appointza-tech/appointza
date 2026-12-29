@@ -77,7 +77,9 @@ namespace appointza.Services
             }
 
             var status = (appointment.statuscode ?? "").Trim();
-            return !string.Equals(status, "CANCELLED", StringComparison.OrdinalIgnoreCase);
+            return !string.Equals(status, "CANCELLED", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(status, "NO_SHOW", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(status, "NOSHOW", StringComparison.OrdinalIgnoreCase);
         }
 
         public async Task AssertSlotAvailable(IDb db, Appoinment appoinment)
@@ -975,11 +977,27 @@ namespace appointza.Services
                 }
                 else if (normalizedStatus == "CANCELLED")
                 {
-                    await PublishAppointmentAutomation(db, appoinment, WhatsAppAutomationTriggers.BookingCancelled);
-                    if (!result.channels.Contains("whatsapp")) result.channels.Add("whatsapp");
-                    result.notified = true;
-                    try { QueueAppointmentEmail(db, appoinment, isCancel: true); }
-                    catch (Exception emailEx) { Console.WriteLine($"Error queueing cancel email: {emailEx.Message}"); }
+                    bool isRescheduleCancel = req.isreschedule
+                        || (!string.IsNullOrWhiteSpace(req.cancellationreason)
+                            && req.cancellationreason.Trim().StartsWith("Rescheduled", StringComparison.OrdinalIgnoreCase));
+                    if (isRescheduleCancel)
+                    {
+                        whatsAppAutomationPublisher.InvalidatePending(
+                            appoinment.organizationid,
+                            WhatsAppAutomationEntityTypes.Appointment,
+                            appoinment.id);
+                        await PublishAppointmentAutomation(db, appoinment, WhatsAppAutomationTriggers.BookingRescheduled);
+                        if (!result.channels.Contains("whatsapp")) result.channels.Add("whatsapp");
+                        result.notified = true;
+                    }
+                    else
+                    {
+                        await PublishAppointmentAutomation(db, appoinment, WhatsAppAutomationTriggers.BookingCancelled);
+                        if (!result.channels.Contains("whatsapp")) result.channels.Add("whatsapp");
+                        result.notified = true;
+                        try { QueueAppointmentEmail(db, appoinment, isCancel: true); }
+                        catch (Exception emailEx) { Console.WriteLine($"Error queueing cancel email: {emailEx.Message}"); }
+                    }
                 }
             }
             catch (Exception autoEx)
@@ -1007,22 +1025,36 @@ namespace appointza.Services
 
             Appoinment appoinment = await RequireOwnedAppointment(db, req.appoinmentid);
 
+            var effectiveStatusCode = string.IsNullOrWhiteSpace(req.statuscode) ? "CANCELLED" : req.statuscode.Trim();
             appoinment.status = (int)req.statusid;
-            appoinment.statuscode = req.statuscode;
+            appoinment.statuscode = effectiveStatusCode;
             appoinment.isusercancel = true;
-            // BUG-10: cancelled unpaid appointments should not surface as payment-pending in UX.
-            // Appointments only have ispaid; leave unpaid (false) so clients can treat CANCELLED + !ispaid as "Not required".
+            if (!string.IsNullOrWhiteSpace(req.cancellationreason))
+            {
+                appoinment.notes = string.IsNullOrWhiteSpace(appoinment.notes)
+                    ? $"Cancelled: {req.cancellationreason.Trim()}"
+                    : $"{appoinment.notes} | Cancelled: {req.cancellationreason.Trim()}";
+            }
+            if (appoinment.ispaid)
+            {
+                appoinment.notes = string.IsNullOrWhiteSpace(appoinment.notes)
+                    ? "REFUND_PENDING_REVIEW"
+                    : $"{appoinment.notes} | REFUND_PENDING_REVIEW";
+            }
 
             await this.UpdateTransaction(db, appoinment);
 
+            var orgIdForTimeline = req.organisationid > 0 ? req.organisationid : appoinment.organizationid;
+            var locIdForTimeline = req.organisationlocationid > 0 ? req.organisationlocationid : appoinment.organisationlocationid;
+
             await this.timelineService.InsertTransaction(db, new Timeline
             {
-                organisationid = req.organisationid,
-                organisationlocationid = req.organisationlocationid,
+                organisationid = orgIdForTimeline,
+                organisationlocationid = locIdForTimeline,
                 appoinmentid = req.appoinmentid,
                 tasktypeid = (long)TimelineStatus.Status,
-                taskcode = "Status to",
-                apoinmentstatuscode = req.statuscode,
+                taskcode = appoinment.ispaid ? "Cancelled (refund review required)" : "Status to",
+                apoinmentstatuscode = effectiveStatusCode,
                 appoinmenstatustype = req.statustype,
                 appoinmentstatusid = req.statusid
 
@@ -1227,8 +1259,48 @@ namespace appointza.Services
             });
         }
 
-        // TODO: Future implementation - Payment integration
-        // UpdatePayment and UpdatePaymentTransaction methods will be implemented here
+        public async Task<bool> UpdatePayment(UpdatePaymentReq req)
+        {
+            if (req == null || req.appoinmentid <= 0)
+            {
+                throw new ArgumentException("Valid appointment ID is required.");
+            }
+            using (IDb db = await dbprovider.GetDb())
+            {
+                await db.Connect();
+                return await this.UpdatePaymentTransaction(db, req);
+            }
+        }
+
+        public async Task<bool> UpdatePaymentTransaction(IDb db, UpdatePaymentReq req)
+        {
+            var appoinment = await RequireOwnedAppointment(db, req.appoinmentid);
+            if (string.Equals(appoinment.statuscode, "CANCELLED", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Cannot record payment for a cancelled appointment.");
+            }
+
+            appoinment.ispaid = true;
+            var paymentNote = $"Paid {req.amount} via {(string.IsNullOrWhiteSpace(req.paymenttype) ? "Online" : req.paymenttype.Trim())}";
+            appoinment.notes = string.IsNullOrWhiteSpace(appoinment.notes)
+                ? paymentNote
+                : $"{appoinment.notes} | {paymentNote}";
+
+            await this.UpdateTransaction(db, appoinment);
+
+            await this.timelineService.InsertTransaction(db, new Timeline
+            {
+                organisationid = req.organisationid > 0 ? req.organisationid : appoinment.organizationid,
+                organisationlocationid = req.organisationlocationid > 0 ? req.organisationlocationid : appoinment.organisationlocationid,
+                appoinmentid = appoinment.id,
+                tasktypeid = (long)TimelineStatus.Status,
+                taskcode = paymentNote,
+                apoinmentstatuscode = appoinment.statuscode,
+                appoinmentstatusid = appoinment.status
+            });
+
+            return true;
+        }
 
         public async Task<AppointmentSummary> GetAppointmentSummary(AppointmentSummarySelectReq req)
         {

@@ -301,8 +301,8 @@ const EventBookingPage: React.FC = () => {
       return;
     }
 
-    // Validate slots available
-    if (event.remainingslot < numberOfPeople) {
+    // Validate slots available (slot_limit <= 0 means unlimited)
+    if ((event.slot_limit ?? 0) > 0 && event.remainingslot < numberOfPeople) {
       toast({
         title: (track("event_full", { event_id: event.id, reason: "insufficient_slots", booking_type: "event" }), "Not enough slots"),
         description: `Only ${event.remainingslot} slot(s) available.`,
@@ -427,7 +427,8 @@ const EventBookingPage: React.FC = () => {
         amount: totalAmount,
         currency: "INR",
         receipt: `event_${event.id}_${Date.now()}`,
-        eventid: event.id
+        eventid: event.id,
+        number_of_people: numberOfPeople
       };
 
       const paymentOrder = await paymentService.createOrder(paymentReq);
@@ -491,23 +492,24 @@ const EventBookingPage: React.FC = () => {
     try {
       setIsProcessingPayment(true);
       
-      // First, create the booking
-      await eventBookingService.insert(booking);
-      
-      // Get the newly created booking to get its ID
-      const bookingReq = new EventBookingSelectReq();
-      bookingReq.id = 0;
-      bookingReq.event_id = booking.event_id;
-      bookingReq.user_id = booking.user_id;
-      bookingReq.payment_status = "";
-      bookingReq.check_in_status = "";
-      
-      const bookings = await eventBookingService.select(bookingReq);
-      const bookedEvent = bookings
-        .filter(b => b.event_id === booking.event_id && b.user_id === booking.user_id)
-        .sort((a, b) => b.id - a.id)[0]; // Get the most recent one
+      // Create the booking and use its returned ID directly (avoids concurrent highest-ID race)
+      const insertedBooking = await eventBookingService.insert(booking);
+      let bookedEventId = insertedBooking?.id || 0;
+      if (bookedEventId <= 0) {
+        const bookingReq = new EventBookingSelectReq();
+        bookingReq.id = 0;
+        bookingReq.event_id = booking.event_id;
+        bookingReq.user_id = booking.user_id;
+        bookingReq.payment_status = "";
+        bookingReq.check_in_status = "";
+        const bookings = await eventBookingService.select(bookingReq);
+        const bookedEvent = bookings
+          .filter(b => b.event_id === booking.event_id && b.user_id === booking.user_id)
+          .sort((a, b) => b.id - a.id)[0];
+        bookedEventId = bookedEvent?.id || 0;
+      }
 
-      if (bookedEvent && bookedEvent.id > 0) {
+      if (bookedEventId > 0) {
         // Verify payment with booking ID
         try {
           const verifyReq: VerifyPaymentReq = {
@@ -515,7 +517,7 @@ const EventBookingPage: React.FC = () => {
             razorpay_payment_id: response.razorpay_payment_id,
             razorpay_signature: response.razorpay_signature,
             appointmentid: 0, // Not used for events
-            eventbookingid: bookedEvent.id
+            eventbookingid: bookedEventId
           };
 
           const verifyResult = await paymentService.verifyPayment(verifyReq);

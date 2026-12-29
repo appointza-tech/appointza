@@ -119,6 +119,7 @@ async function cancelPriorAppointmentIfRescheduling(
   req.organisationid = organisationId;
   req.organisationlocationid = organisationLocationId;
   req.cancellationreason = "Rescheduled by customer";
+  req.isreschedule = true;
   await appointmentService.UpdateStatus(req);
 }
 

@@ -1,10 +1,14 @@
+using System.Security;
+using System.Text;
+using appointza.Services;
 using appointza.Utils;
 using Microsoft.Extensions.FileProviders;
 
 namespace appointza.Middlewares;
 
 /// <summary>
-/// Serves prerendered marketing index.html shells and apex-only hard 404s (BUG-60/62).
+/// Serves prerendered marketing index.html shells, www->apex 301, trailing-slash canonicalisation,
+/// dynamic /sitemap.xml (marketing + published business sites), and apex-only hard 404s (BUG-60/62).
 /// Organisation subdomains and custom domains always fall through to SPA index.
 /// </summary>
 public class MarketingHtmlMiddleware
@@ -12,6 +16,25 @@ public class MarketingHtmlMiddleware
     readonly RequestDelegate _next;
     readonly string _wwwroot;
     readonly IFileProvider _fileProvider;
+
+    static readonly object SitemapLock = new();
+    static string? _cachedSitemapXml;
+    static DateTime _sitemapExpiresUtc = DateTime.MinValue;
+
+    static readonly (string Path, string Priority, string ChangeFreq)[] StaticSitemapRoutes =
+    [
+        ("/", "1.0", "weekly"),
+        ("/features", "0.9", "monthly"),
+        ("/plans", "0.9", "monthly"),
+        ("/use-cases", "0.8", "monthly"),
+        ("/demo", "0.8", "monthly"),
+        ("/explore", "0.8", "daily"),
+        ("/help", "0.7", "monthly"),
+        ("/contact", "0.7", "monthly"),
+        ("/blog", "0.7", "weekly"),
+        ("/privacy", "0.4", "yearly"),
+        ("/terms", "0.4", "yearly"),
+    ];
 
     public MarketingHtmlMiddleware(RequestDelegate next, string wwwroot, IFileProvider fileProvider)
     {
@@ -30,6 +53,34 @@ public class MarketingHtmlMiddleware
         }
 
         var path = context.Request.Path.Value ?? "/";
+        var host = context.Request.Host.Host ?? "";
+
+        // SEO-1: 301 redirect www.appointza.com -> https://appointza.com
+        if (string.Equals(host, "www.appointza.com", StringComparison.OrdinalIgnoreCase))
+        {
+            var normalizedTargetPath = path.Length > 1 && path.EndsWith('/')
+                ? path.TrimEnd('/')
+                : path;
+            var targetUrl = $"https://appointza.com{normalizedTargetPath}{context.Request.QueryString}";
+            context.Response.StatusCode = StatusCodes.Status301MovedPermanently;
+            context.Response.Headers.Location = targetUrl;
+            return;
+        }
+
+        // SEO-3: Dynamic sitemap.xml (marketing pages + active published business sites)
+        if (string.Equals(path, "/sitemap.xml", StringComparison.OrdinalIgnoreCase))
+        {
+            var xml = await GetOrBuildSitemapXmlAsync(context.RequestServices);
+            context.Response.StatusCode = StatusCodes.Status200OK;
+            context.Response.ContentType = "application/xml; charset=utf-8";
+            context.Response.Headers.CacheControl = "public, max-age=900";
+            if (!HttpMethods.IsHead(context.Request.Method))
+            {
+                await context.Response.WriteAsync(xml, Encoding.UTF8);
+            }
+            return;
+        }
+
         if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/health", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(path, AppointzaUrls.RequestPath, StringComparison.OrdinalIgnoreCase))
@@ -44,7 +95,18 @@ public class MarketingHtmlMiddleware
             return;
         }
 
-        var host = context.Request.Host.Host;
+        // SEO-2: Canonicalise trailing slashes on apex marketing pages with 301 -> no trailing slash
+        if (MarketingSpaRouting.IsMainMarketingHost(host) &&
+            !MarketingSpaRouting.IsOrganisationPublicHost(host) &&
+            path.Length > 1 &&
+            path.EndsWith('/') &&
+            MarketingSpaRouting.IsKnownSpaPath(path))
+        {
+            var canonicalPath = path.TrimEnd('/');
+            context.Response.StatusCode = StatusCodes.Status301MovedPermanently;
+            context.Response.Headers.Location = $"{canonicalPath}{context.Request.QueryString}";
+            return;
+        }
 
         // Trailing slash → serve prerendered folder index when present
         var prerenderRelative = MarketingSpaRouting.PrerenderedIndexRelative(path, _wwwroot);
@@ -82,6 +144,115 @@ public class MarketingHtmlMiddleware
         }
 
         await _next(context);
+    }
+
+    public static string BuildSitemapXml(IEnumerable<(string Slug, string OrgLocTempId, DateTime? UpdatedUtc)> businessSites, DateTime todayUtc)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+        sb.AppendLine("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
+        var todayStr = todayUtc.ToString("yyyy-MM-dd");
+
+        foreach (var route in StaticSitemapRoutes)
+        {
+            var loc = route.Path == "/" ? "https://appointza.com/" : $"https://appointza.com{route.Path}";
+            sb.AppendLine("  <url>");
+            sb.AppendLine($"    <loc>{SecurityElement.Escape(loc)}</loc>");
+            sb.AppendLine($"    <lastmod>{todayStr}</lastmod>");
+            sb.AppendLine($"    <changefreq>{route.ChangeFreq}</changefreq>");
+            sb.AppendLine($"    <priority>{route.Priority}</priority>");
+            sb.AppendLine("  </url>");
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var site in businessSites)
+        {
+            var lastmod = (site.UpdatedUtc ?? todayUtc).ToString("yyyy-MM-dd");
+            if (!string.IsNullOrWhiteSpace(site.OrgLocTempId))
+            {
+                var templateUrl = $"https://appointza.com/template/{Uri.EscapeDataString(site.OrgLocTempId.Trim())}";
+                if (seen.Add(templateUrl))
+                {
+                    sb.AppendLine("  <url>");
+                    sb.AppendLine($"    <loc>{SecurityElement.Escape(templateUrl)}</loc>");
+                    sb.AppendLine($"    <lastmod>{lastmod}</lastmod>");
+                    sb.AppendLine("    <changefreq>weekly</changefreq>");
+                    sb.AppendLine("    <priority>0.6</priority>");
+                    sb.AppendLine("  </url>");
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(site.Slug) && !site.Slug.Contains('.') && !site.Slug.Contains('/'))
+            {
+                var subUrl = $"https://{site.Slug.Trim().ToLowerInvariant()}.appointza.com/";
+                if (seen.Add(subUrl))
+                {
+                    sb.AppendLine("  <url>");
+                    sb.AppendLine($"    <loc>{SecurityElement.Escape(subUrl)}</loc>");
+                    sb.AppendLine($"    <lastmod>{lastmod}</lastmod>");
+                    sb.AppendLine("    <changefreq>weekly</changefreq>");
+                    sb.AppendLine("    <priority>0.6</priority>");
+                    sb.AppendLine("  </url>");
+                }
+            }
+        }
+
+        sb.AppendLine("</urlset>");
+        return sb.ToString();
+    }
+
+    static async Task<string> GetOrBuildSitemapXmlAsync(IServiceProvider services)
+    {
+        var now = DateTime.UtcNow;
+        lock (SitemapLock)
+        {
+            if (_cachedSitemapXml != null && now < _sitemapExpiresUtc)
+                return _cachedSitemapXml;
+        }
+
+        var sites = new List<(string Slug, string OrgLocTempId, DateTime? UpdatedUtc)>();
+        try
+        {
+            var dbProvider = services.GetService<IDbProvider>();
+            if (dbProvider != null)
+            {
+                using IDb db = await dbProvider.GetDb();
+                await db.Connect();
+                using var cmd = db.GetCommand(@"
+                    SELECT
+                        COALESCE(ol.customurl, '') AS customurl,
+                        COALESCE(ol.orgloctempid, '') AS orgloctempid,
+                        GREATEST(COALESCE(ol.modifiedon, ol.createdon), COALESCE(o.modifiedon, o.createdon)) AS updated_at
+                    FROM organisationlocation ol
+                    INNER JOIN organisation o ON o.id = ol.organisationid
+                    WHERE COALESCE(ol.isactive, TRUE) = TRUE
+                      AND COALESCE(o.isactive, TRUE) = TRUE
+                      AND COALESCE(ol.issuspended, FALSE) = FALSE
+                      AND COALESCE(o.issuspended, FALSE) = FALSE
+                      AND (COALESCE(ol.orgloctempid, '') <> '' OR COALESCE(ol.customurl, '') <> '')
+                    ORDER BY ol.id DESC
+                    LIMIT 2000;");
+                using var reader = await db.Execute(cmd);
+                while (await reader.ReadAsync())
+                {
+                    var slug = reader["customurl"] == DBNull.Value ? "" : reader["customurl"].ToString() ?? "";
+                    var tempId = reader["orgloctempid"] == DBNull.Value ? "" : reader["orgloctempid"].ToString() ?? "";
+                    DateTime? updated = reader["updated_at"] == DBNull.Value ? null : Convert.ToDateTime(reader["updated_at"]);
+                    sites.Add((slug, tempId, updated));
+                }
+            }
+        }
+        catch
+        {
+            // Fallback gracefully to static marketing routes if DB is unreachable
+        }
+
+        var xml = BuildSitemapXml(sites, now);
+        lock (SitemapLock)
+        {
+            _cachedSitemapXml = xml;
+            _sitemapExpiresUtc = now.AddMinutes(15);
+        }
+        return xml;
     }
 }
 

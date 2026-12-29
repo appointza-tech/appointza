@@ -132,8 +132,8 @@ const UseCases = () => {
   return (
     <div className="min-h-screen bg-gray-50">
       <Seo
-        title="Use cases"
-        description="How salons, clinics, consultants, and venues use Appointza for bookings and stays."
+        title="Appointza Use Cases — Homestays in Tamil Nadu, Salons, Clinics, Turfs & Events"
+        description="See how homestays and resorts in Tamil Nadu, salons, clinics, sports turfs, and event organisers use Appointza for commission-free direct bookings and custom websites."
         canonical="https://appointza.com/use-cases"
       />
       

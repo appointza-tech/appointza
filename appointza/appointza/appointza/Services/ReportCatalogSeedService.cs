@@ -566,7 +566,7 @@ SELECT
   COUNT(*) AS total_bookings,
   COUNT(*) FILTER (WHERE UPPER(COALESCE(a.statuscode,'')) = 'COMPLETED') AS completed_bookings,
   COUNT(*) FILTER (WHERE UPPER(COALESCE(a.statuscode,'')) IN ('CANCELLED','CANCELED')) AS cancelled_bookings,
-  COUNT(*) FILTER (WHERE UPPER(COALESCE(a.statuscode,'')) = 'NOSHOW') AS noshow_bookings,
+  COUNT(*) FILTER (WHERE UPPER(COALESCE(a.statuscode,'')) IN ('NO_SHOW','NOSHOW')) AS noshow_bookings,
   COUNT(DISTINCT a.userid) AS customers_served,
   COALESCE(SUM(p.amount) FILTER (WHERE p.status = 1), 0) AS revenue
 FROM appoinment a

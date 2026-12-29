@@ -71,12 +71,17 @@ namespace appointza.Services
                     events.payment_type,
                     events.entry_amount,
                     events.slot_limit,
-                    GREATEST(0, events.slot_limit - COALESCE((
-                        SELECT SUM(number_of_people) 
-                        FROM event_bookings 
-                        WHERE event_bookings.event_id = events.id 
-                        AND event_bookings.isactive = TRUE
-                    ), 0)) as remainingslot,
+                    CASE
+                        WHEN COALESCE(events.slot_limit, 0) <= 0 THEN 999999
+                        ELSE GREATEST(0, events.slot_limit - COALESCE((
+                            SELECT SUM(number_of_people)
+                            FROM event_bookings
+                            WHERE event_bookings.event_id = events.id
+                              AND event_bookings.isactive = TRUE
+                              AND LOWER(COALESCE(event_bookings.confirmation_status, '')) <> 'rejected'
+                              AND LOWER(COALESCE(event_bookings.check_in_status, '')) <> 'cancelled'
+                        ), 0))
+                    END as remainingslot,
                     events.dress_code,
                     events.location,
                     events.description,

@@ -573,8 +573,13 @@ namespace appointza.Authentication.Services
                 throw new AppException(AppException.ErrorCodes.OtpInvalid);
             }
 
-            // Customer account deletion — remove only this user (organisationid is 0).
-            // Organisation teardown uses DeleteOrganisationPermananet instead.
+            // Customer account deletion — anonymize PII before deactivating so historical booking FKs remain intact (#28).
+            user.name = "Deleted User";
+            user.email = $"deleted_{user.id}@deleted.appointza.local";
+            user.mobile = "";
+            user.otp = "";
+            await UpdateTransaction(db, user);
+
             await DeleteTransaction(db, new UsersDeleteReq
             {
                 id = req.userid

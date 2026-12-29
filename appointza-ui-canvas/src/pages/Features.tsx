@@ -97,8 +97,8 @@ const Features = () => {
   return (
     <div className="min-h-screen bg-gray-50">
       <Seo
-        title="Features"
-        description="Appointza features for online booking, WhatsApp, payments, staff, and multi-location management."
+        title="Appointza Features — Custom Business Website, Booking Engine & Instant UPI Payments"
+        description="Explore Appointza features: free custom website per organisation, slot-based appointments, homestay & resort room booking, event ticketing, instant UPI/Razorpay payments, staff access, reports, and loyalty."
         canonical="https://appointza.com/features"
       />
       

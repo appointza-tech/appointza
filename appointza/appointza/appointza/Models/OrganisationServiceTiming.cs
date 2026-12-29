@@ -53,6 +53,8 @@ public string notes { get; set; }
         public long day_of_week { get; set; }
 
         public DateTime appointmentdate { get; set; }
+        /// <summary>Optional combined duration in minutes of selected services for overlap checking.</summary>
+        public int total_duration_minutes { get; set; }
 
     }
     public class OrganisationServiceTimingDeleteReq

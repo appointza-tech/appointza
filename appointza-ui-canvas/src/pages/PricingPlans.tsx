@@ -18,8 +18,8 @@ const PricingPlans = () => {
   return (
     <div className="min-h-screen bg-white">
       <Seo
-        title="Plans & pricing"
-        description="Appointza pricing — free plan with monthly booking quota, clear paid tiers."
+        title="Appointza Plans & Pricing — 50 Free Booking Credits, 1 Credit Per Booking, Zero Commission"
+        description="Transparent Appointza pricing: start with 50 free booking credits and a free custom website. Pay 1 credit per booking with easy wallet recharge packs and zero commission on direct UPI/Razorpay bookings."
         canonical="https://appointza.com/plans"
       />
       <Header />
@@ -37,11 +37,11 @@ const PricingPlans = () => {
               <div className="mx-auto mt-6 max-w-2xl rounded-2xl border border-orange-200 bg-orange-50/90 px-5 py-4 text-left shadow-sm md:text-center">
                 <p className="font-semibold text-orange-950">Sign up free</p>
                 <p className="mt-1 text-sm text-orange-950/85">
-                  Every new organization starts on the <strong>Free plan</strong> with{" "}
-                  <strong>50 free bookings every month</strong>. No credit card required.
+                  Every new organisation starts with <strong>50 free booking credits</strong> in its Appointza credit wallet
+                  (<strong>1 credit per booking</strong>), a free custom website, and instant UPI/Razorpay payments. No credit card required.
                 </p>
                 <p className="mt-2 text-xs text-orange-900/75">
-                  Upgrade to a paid plan for a larger monthly quota and lower per-booking fees.
+                  Top up your wallet with recharge packs anytime and keep 100% of your direct booking revenue with zero marketplace commission.
                 </p>
               </div>
             </div>

@@ -421,8 +421,8 @@ namespace appointza.Services
                             {
                                 if (isPriceDifferent)
                                 {
-                                    // Check if today is weekend (Saturday = 6, Sunday = 0)
-                                    DayOfWeek today = DateTime.Now.DayOfWeek;
+                                    // Check if today is weekend in IST (Saturday = 6, Sunday = 0)
+                                    DayOfWeek today = IndiaClock.Today(DateTime.UtcNow).DayOfWeek;
                                     if (today == DayOfWeek.Saturday || today == DayOfWeek.Sunday)
                                     {
                                         currentPrice = weekendPrice;
@@ -436,6 +436,12 @@ namespace appointza.Services
                                 {
                                     // Same price every day - use weekday_price or fallback to prize
                                     currentPrice = weekdayPrice > 0 ? weekdayPrice : (reader["prize"] == DBNull.Value ? 0 : Convert.ToInt64(reader["prize"]));
+                                }
+
+                                long offerPriceVal = reader["offerprize"] == DBNull.Value ? 0 : Convert.ToInt64(reader["offerprize"]);
+                                if (offerPriceVal > 0 && (currentPrice <= 0 || offerPriceVal < currentPrice))
+                                {
+                                    currentPrice = offerPriceVal;
                                 }
                             }
                             // If show_price is false, currentPrice remains 0

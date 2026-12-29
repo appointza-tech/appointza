@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
 import Header from "@/components/layout/Header";
+import { Seo } from "@/components/Seo";
 import Footer from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,6 +78,11 @@ const DemoRequest = () => {
 
   return (
     <div className="min-h-screen bg-white">
+      <Seo
+        title="Book a Live Appointza Demo — Custom Websites & Direct Bookings"
+        description="Schedule a free walkthrough of Appointza for your homestay, resort, salon, clinic, turf, or event business. See how your free custom website, booking engine, and instant UPI payments work."
+        canonical="https://appointza.com/demo"
+      />
       <Header />
       <main>
         <section className="pt-32 pb-20 px-4 bg-appointza-light">

@@ -50,5 +50,24 @@ namespace appointza.Utils
 
             return null;
         }
+
+        /// <summary>
+        /// Returns true when the host is a third-party custom domain (not appointza.com, *.appointza.com, localhost, or IP).
+        /// </summary>
+        public static bool IsCustomDomainHost(string? host)
+        {
+            if (string.IsNullOrWhiteSpace(host)) return false;
+            var h = host.Trim().ToLowerInvariant();
+            if (h.StartsWith("http://") || h.StartsWith("https://"))
+                h = new Uri(h).Host.ToLowerInvariant();
+            if (h.Contains(':')) h = h.Split(':')[0];
+            if (System.Net.IPAddress.TryParse(h, out _)) return false;
+            foreach (var domain in BaseDomains)
+            {
+                if (h == domain || h.EndsWith($".{domain}", StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+            return h.Contains('.');
+        }
     }
 }

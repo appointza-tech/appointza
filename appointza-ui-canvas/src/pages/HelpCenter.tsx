@@ -93,8 +93,8 @@ const HelpCenter = () => {
   return (
     <div className="min-h-screen bg-gray-50">
       <Seo
-        title="Help center"
-        description="Appointza help center — FAQs for booking, WhatsApp, payments, and organisation setup."
+        title="Appointza Help Center — FAQs on Bookings, Credit Wallet, Custom Websites & UPI Payments"
+        description="Find answers on setting up your Appointza custom website, 50 free booking credits, Razorpay/UPI payments, room stays, appointments, and event management."
         canonical="https://appointza.com/help"
       />
       

@@ -273,6 +273,8 @@ public string notes { get; set; }
         public long organisationlocationid { get; set; }
         /// <summary>Optional reason saved with the booking when status is Cancelled.</summary>
         public string cancellationreason { get; set; }
+        /// <summary>True when cancelling the prior slot as part of a customer reschedule.</summary>
+        public bool isreschedule { get; set; }
     }
 
     public class UpdateStatusRes
