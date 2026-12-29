@@ -346,6 +346,13 @@ export function AssistantWidget() {
       }
 
       if (isCancelAction(action)) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.actions?.length
+              ? { ...m, actions: m.actions.filter((a) => !isConfirmAction(a) && !isCancelAction(a)) }
+              : m,
+          ),
+        );
         pushAssistant("Okay — I cancelled that action.");
         return;
       }

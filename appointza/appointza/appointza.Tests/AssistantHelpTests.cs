@@ -13,6 +13,15 @@ namespace appointza.Tests;
 
 public class AssistantHelpTests
 {
+    [Theory]
+    [InlineData("How do I add a new service? Just explain, do not change anything.")]
+    [InlineData("How to create a room?")]
+    [InlineData("Just explain how to add an event, don't create anything")]
+    public void OperationalIntentResolver_DoesNotProposeMutationsForHelpQuestions(string message)
+    {
+        Assert.Null(OperationalIntentResolver.TryResolve(message));
+    }
+
     [Fact]
     public void NavigationRegistry_NavigatesOnExplicitCommands_ButLeavesSupportQuestionsForHelp()
     {
