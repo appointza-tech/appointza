@@ -1256,6 +1256,7 @@ namespace appointza.Controllers
                     .Replace("{{room.room_number}}", room.room_number ?? "")
                     .Replace("{{room.room_name}}", room.room_name ?? "")
                     .Replace("{{room.name}}", name)
+                    .Replace("{{room.description}}", room.booking_rules?.description ?? "")
                     .Replace("{{room.type}}", room.room_type ?? "")
                     .Replace("{{room.capacity}}", (room.capacity?.total_guests ?? 2).ToString())
                     .Replace("{{room.price}}", (room.pricing?.price_per_night ?? 0).ToString())

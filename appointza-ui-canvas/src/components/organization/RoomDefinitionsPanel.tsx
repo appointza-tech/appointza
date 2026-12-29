@@ -264,6 +264,7 @@ export function RoomDefinitionsPanel({
       toast({ title: "Saved", description: "Room saved successfully." });
       setSaving(false);
       void queryClient.invalidateQueries({ queryKey: roomKey });
+      window.dispatchEvent(new CustomEvent("appointza:rooms-changed"));
 
       if (wasCreate && isRegisterCreateFlow()) {
         const returnTo = readRegisterCreateReturn() || BUSINESS_CREATE_PATH;
@@ -300,6 +301,7 @@ export function RoomDefinitionsPanel({
       const roomKey = organisationRoomsQueryKey(organisationId, locationId);
       await queryClient.invalidateQueries({ queryKey: roomKey });
       await queryClient.refetchQueries({ queryKey: roomKey });
+      window.dispatchEvent(new CustomEvent("appointza:rooms-changed"));
     } catch (error) {
       toast({
         title: "Delete failed",

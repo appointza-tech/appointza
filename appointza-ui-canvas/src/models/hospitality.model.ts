@@ -135,6 +135,7 @@ export class RoomPricingData {
 
 export class RoomBookingRulesData {
   room_code: string = "";
+  description: string = "";
   video_url: string = "";
   check_in_time: string = "14:00";
   check_out_time: string = "11:00";

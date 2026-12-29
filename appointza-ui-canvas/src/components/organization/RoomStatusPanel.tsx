@@ -101,6 +101,14 @@ export function RoomStatusPanel({
     void loadBoard();
   }, [loadBoard]);
 
+  useEffect(() => {
+    const handleRoomsChanged = () => {
+      void loadBoard();
+    };
+    window.addEventListener("appointza:rooms-changed", handleRoomsChanged);
+    return () => window.removeEventListener("appointza:rooms-changed", handleRoomsChanged);
+  }, [loadBoard]);
+
   const runAction = async (action: () => Promise<boolean>, successMessage: string) => {
     setBusy(true);
     try {

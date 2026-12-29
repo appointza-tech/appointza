@@ -295,6 +295,7 @@ export function EventDetailsFormFields({
           id={`${idPrefix}-entry-amount`}
           step="0.01"
           float
+          emptyWhenZero={false}
           className={serviceFormInputClass}
           value={event.entry_amount}
           onValueChange={(entry_amount) => setEvent({ ...event, entry_amount })}

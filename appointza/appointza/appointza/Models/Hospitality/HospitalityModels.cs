@@ -229,6 +229,7 @@ namespace appointza.Models.Hospitality
     public class RoomBookingRulesData
     {
         public string room_code { get; set; } = "";
+        public string description { get; set; } = "";
         public string video_url { get; set; } = "";
         public string check_in_time { get; set; } = "14:00";
         public string check_out_time { get; set; } = "11:00";

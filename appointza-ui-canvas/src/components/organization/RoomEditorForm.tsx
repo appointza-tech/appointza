@@ -155,7 +155,9 @@ export function RoomEditorForm({
               onChange={(e) => {
                 const room_number = e.target.value;
                 const nextRules = { ...draft.booking_rules };
-                if (!nextRules.room_code.trim()) {
+                const currentCode = nextRules.room_code.trim();
+                const previousAutoCode = defaultRoomCode(draft.room_number);
+                if (!currentCode || currentCode === previousAutoCode) {
                   nextRules.room_code = defaultRoomCode(room_number);
                 }
                 onChange({ ...draft, room_number, booking_rules: nextRules });
@@ -171,6 +173,16 @@ export function RoomEditorForm({
               value={draft.room_name}
               placeholder="Twin Room"
               onChange={(e) => patch({ room_name: e.target.value })}
+            />
+          </div>
+          <div className="space-y-1 sm:col-span-2">
+            <Label htmlFor="room-description">Description</Label>
+            <Textarea
+              id="room-description"
+              rows={2}
+              value={draft.booking_rules.description ?? ""}
+              placeholder="Short description of the room, view, or highlights"
+              onChange={(e) => patchRules({ description: e.target.value })}
             />
           </div>
           <div className="space-y-1">
