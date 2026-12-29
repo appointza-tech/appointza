@@ -70,6 +70,7 @@ import { org } from "@/lib/orgTheme";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { loyaltyService } from "@/services/loyalty.service";
 import { resolveOrganisationId } from "@/utils/organisationContext.util";
+import { normalizeAppointmentStatusCode } from "@/utils/appointmentStatus.util";
 import { ClientLoyaltyWallet } from "@/models/loyalty.model";
 import {
   Table,
@@ -430,12 +431,16 @@ const ClientManagement = () => {
       setClientAppointments(appointments || []);
       setAppointmentRecords(records || []);
 
-      // Calculate stats
+      // Calculate stats (exclude cancelled and no-show bookings from visits/spend)
       const allAppointments = appointments || [];
-      const totalAppointments = allAppointments.length;
+      const countedAppointments = allAppointments.filter((appt) => {
+        const status = normalizeAppointmentStatusCode(appt.statuscode);
+        return status !== "CANCELLED" && status !== "NO_SHOW";
+      });
+      const totalAppointments = countedAppointments.length;
       
       // Calculate total spent based on selected services' prices
-      const totalSpent = allAppointments.reduce((sum, appt) => {
+      const totalSpent = countedAppointments.reduce((sum, appt) => {
         const services = appt?.attributes?.servicelist || [];
         const servicesTotal = Array.isArray(services)
           ? services.reduce((s, svc) => s + (Number((svc as any)?.serviceprice) || 0), 0)
@@ -444,9 +449,9 @@ const ClientManagement = () => {
       }, 0);
       
       // Get last visit date
-      let lastVisit = new Date();
-      if (allAppointments.length > 0) {
-        const sortedDates = allAppointments
+      let lastVisit: Date | null = null;
+      if (countedAppointments.length > 0) {
+        const sortedDates = countedAppointments
           .map(a => new Date(a.appoinmentdate))
           .sort((a, b) => b.getTime() - a.getTime());
         lastVisit = sortedDates[0];
