@@ -72,6 +72,74 @@ export const applyConditionalSection = (
   keepContent: boolean,
 ) => replaceEverySection(template, startMarker, endMarker, (inner) => (keepContent ? inner : ""));
 
+const SCROLLED_HEADER_FIX_SNIPPET = '<style id="appointza-scrolled-header-fix">\n' +
+  'section[id] { scroll-margin-top: 88px; }\n' +
+  'header.az-header-scrolled, nav.az-header-scrolled {\n' +
+  '  background: rgba(15, 23, 42, 0.94) !important;\n' +
+  '  backdrop-filter: blur(10px) !important;\n' +
+  '  -webkit-backdrop-filter: blur(10px) !important;\n' +
+  '  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.16) !important;\n' +
+  '  color: #ffffff !important;\n' +
+  '  z-index: 1000 !important;\n' +
+  '}\n' +
+  'header.az-header-scrolled a:not([class*="btn"]):not([class*="cta"]),\n' +
+  'header.az-header-scrolled span,\n' +
+  'header.az-header-scrolled h1,\n' +
+  'header.az-header-scrolled h2,\n' +
+  'nav.az-header-scrolled a:not([class*="btn"]):not([class*="cta"]),\n' +
+  'nav.az-header-scrolled span {\n' +
+  '  color: #ffffff !important;\n' +
+  '}\n' +
+  '</style>\n' +
+  '<script>\n' +
+  '(function(){\n' +
+  '  function isTransparentBg(bg){\n' +
+  '    if(!bg || bg === "transparent") return true;\n' +
+  '    var m = bg.match(/rgba?\\(\\s*\\d+\\s*,\\s*\\d+\\s*,\\s*\\d+(?:\\s*,\\s*([0-9.]+))?\\s*\\)/i);\n' +
+  '    if(!m) return false;\n' +
+  '    return m[1] !== undefined && parseFloat(m[1]) < 0.7;\n' +
+  '  }\n' +
+  '  function init(){\n' +
+  '    var headers = Array.prototype.slice.call(document.querySelectorAll("header, nav")).filter(function(el){\n' +
+  '      var cs = window.getComputedStyle(el);\n' +
+  '      return (cs.position === "fixed" || cs.position === "sticky") && isTransparentBg(cs.backgroundColor);\n' +
+  '    });\n' +
+  '    if(!headers.length) return;\n' +
+  '    function update(){\n' +
+  '      var scrolled = window.scrollY > 24;\n' +
+  '      headers.forEach(function(el){ el.classList.toggle("az-header-scrolled", scrolled); });\n' +
+  '    }\n' +
+  '    update();\n' +
+  '    window.addEventListener("scroll", update, { passive: true });\n' +
+  '  }\n' +
+  '  if(document.readyState === "loading"){ document.addEventListener("DOMContentLoaded", init); } else { init(); }\n' +
+  '})();\n' +
+  '<\/script>';
+
+const EMPTY_LOOP_SENTINEL = "<!--az-empty-loop-->";
+
+function stripEmptyDataSections(html: string): string {
+  if (!html || !html.includes(EMPTY_LOOP_SENTINEL)) return html;
+  const cleaned = html.replace(
+    /<section\b[^>]*>(?:(?!(?:<\/?section\b))[\s\S])*?<!--az-empty-loop-->(?:(?!(?:<\/?section\b))[\s\S])*?<\/section>/gi,
+    (block) => {
+      if (/<(?:form|iframe|article)\b|\/book\?|\/book-appointment\/|\/user\/events\//i.test(block)) {
+        return block.replaceAll(EMPTY_LOOP_SENTINEL, "");
+      }
+      return "";
+    },
+  );
+  return cleaned.replaceAll(EMPTY_LOOP_SENTINEL, "");
+}
+
+function injectScrolledHeaderContrastFix(html: string): string {
+  if (!html || /appointza-scrolled-header-fix/i.test(html)) return html;
+  const idx = html.toLowerCase().lastIndexOf("</body>");
+  return idx >= 0
+    ? html.slice(0, idx) + SCROLLED_HEADER_FIX_SNIPPET + html.slice(idx)
+    : html + SCROLLED_HEADER_FIX_SNIPPET;
+}
+
 export const applyLoopSection = <T>(
   template: string,
   startMarker: string,
@@ -82,6 +150,19 @@ export const applyLoopSection = <T>(
   replaceEverySection(template, startMarker, endMarker, (loopTemplate) =>
     (items ?? []).map((item) => renderItem(loopTemplate, item)).join(""),
   );
+
+const applyLoopSectionTracked = <T>(
+  template: string,
+  startMarker: string,
+  endMarker: string,
+  items: T[],
+  renderItem: (loopTemplate: string, item: T) => string
+) =>
+  replaceEverySection(template, startMarker, endMarker, (loopTemplate) => {
+    const list = items ?? [];
+    if (list.length === 0) return EMPTY_LOOP_SENTINEL;
+    return list.map((item) => renderItem(loopTemplate, item)).join("");
+  });
 
 const formatDateValue = (value: unknown) => {
   if (!value) {
@@ -340,7 +421,7 @@ export const renderSiteTemplateHtml = (
     "{{/haslocationvideos}}",
     locationVideos.length > 0,
   );
-  html = applyLoopSection(
+  html = applyLoopSectionTracked(
     html,
     "{{#locationvideos}}",
     "{{/locationvideos}}",
@@ -359,7 +440,7 @@ export const renderSiteTemplateHtml = (
     "{{/haslocationimages}}",
     locationImages.length > 0,
   );
-  html = applyLoopSection(
+  html = applyLoopSectionTracked(
     html,
     "{{#locationimages}}",
     "{{/locationimages}}",
@@ -389,7 +470,7 @@ export const renderSiteTemplateHtml = (
   const dayNames = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   const services = siteData.orgnaisatinservice || [];
   html = applyConditionalSection(html, "{{#hasservices}}", "{{/hasservices}}", services.length > 0);
-  html = applyLoopSection(
+  html = applyLoopSectionTracked(
     html,
     "{{#orgnaisatinservice}}",
     "{{/orgnaisatinservice}}",
@@ -427,7 +508,7 @@ export const renderSiteTemplateHtml = (
 
   const timings = siteData.OrganisationServiceTiming || [];
   html = applyConditionalSection(html, "{{#hastimings}}", "{{/hastimings}}", timings.length > 0);
-  html = applyLoopSection(
+  html = applyLoopSectionTracked(
     html,
     "{{#OrganisationServiceTiming}}",
     "{{/OrganisationServiceTiming}}",
@@ -442,7 +523,7 @@ export const renderSiteTemplateHtml = (
 
   const events = (siteData as unknown as { events?: Array<Record<string, unknown>> })?.events || [];
   html = applyConditionalSection(html, "{{#hasevents}}", "{{/hasevents}}", events.length > 0);
-  html = applyLoopSection(
+  html = applyLoopSectionTracked(
     html,
     "{{#events}}",
     "{{/events}}",
@@ -484,7 +565,7 @@ export const renderSiteTemplateHtml = (
       let eventHtml = templateWithImage
         .replaceAll("{{event_name}}", String(evtRec.event_name || ""))
         .replaceAll("{{event_date}}", eventDateLabel || dateSummary)
-        .replaceAll("{{from_date}}", fromDateLabel)
+        .replaceAll("{{from_date}}", fromDateLabel || dateSummary)
         .replaceAll("{{to_date}}", toDateLabel)
         .replaceAll("{{start_time}}", startTimeLabel)
         .replaceAll("{{end_time}}", endTimeLabel)
@@ -505,9 +586,17 @@ export const renderSiteTemplateHtml = (
       }
 
       const hasScheduleToken = /\{\{\s*(?:event_schedule|event_time|start_time)\s*\}\}/i.test(loopTemplate);
-      const hasDateToken = /\{\{\s*(?:event_date|from_date)\s*\}\}/i.test(loopTemplate);
-      const scheduleToInject = hasDateToken ? eventTimeLabel : eventScheduleLabel;
-      if (!hasScheduleToken && scheduleToInject) {
+      const hasRenderedDate = Boolean(dateSummary) && eventHtml.includes(dateSummary);
+      const hasRenderedTime = Boolean(eventTimeLabel) && eventHtml.includes(eventTimeLabel);
+      const scheduleToInject =
+        !hasRenderedDate && !hasRenderedTime
+          ? eventScheduleLabel
+          : !hasRenderedDate
+            ? dateSummary
+            : !hasRenderedTime
+              ? eventTimeLabel
+              : "";
+      if ((!hasScheduleToken || !hasRenderedDate) && scheduleToInject) {
         const scheduleMarkup = `<p class="appointza-event-schedule">${scheduleToInject}</p>`;
         const injected = eventHtml.replace(/(<\/h[1-6]>)/i, `$1${scheduleMarkup}`);
         eventHtml = injected !== eventHtml ? injected : `${scheduleMarkup}${eventHtml}`;
@@ -591,7 +680,7 @@ export const renderSiteTemplateHtml = (
     templateGuestServices.length > 0,
   );
 
-  html = applyLoopSection(html, "{{#rooms}}", "{{/rooms}}", templateRooms, (loopTemplate, room) => {
+  html = applyLoopSectionTracked(html, "{{#rooms}}", "{{/rooms}}", templateRooms, (loopTemplate, room) => {
     let roomHtml = loopTemplate
       .replaceAll("{{room.id}}", room.id)
       .replaceAll("{{room.room_number}}", room.room_number)
@@ -621,7 +710,7 @@ export const renderSiteTemplateHtml = (
     return roomHtml;
   });
 
-  html = applyLoopSection(
+  html = applyLoopSectionTracked(
     html,
     "{{#packages}}",
     "{{/packages}}",
@@ -641,7 +730,7 @@ export const renderSiteTemplateHtml = (
         .replaceAll("{{PACKAGE_BOOK_URL}}", `${getUiBaseUrl()}${pkg.PACKAGE_BOOK_URL}`),
   );
 
-  html = applyLoopSection(
+  html = applyLoopSectionTracked(
     html,
     "{{#food_menu}}",
     "{{/food_menu}}",
@@ -654,7 +743,7 @@ export const renderSiteTemplateHtml = (
         .replaceAll("{{food.cuisines}}", item.cuisines),
   );
 
-  html = applyLoopSection(
+  html = applyLoopSectionTracked(
     html,
     "{{#nearby_places}}",
     "{{/nearby_places}}",
@@ -669,7 +758,7 @@ export const renderSiteTemplateHtml = (
         .replaceAll("{{place.map_url}}", place.map_url),
   );
 
-  html = applyLoopSection(
+  html = applyLoopSectionTracked(
     html,
     "{{#guest_services}}",
     "{{/guest_services}}",
@@ -704,7 +793,7 @@ export const renderSiteTemplateHtml = (
         .filter(Boolean)
     : [];
   html = applyConditionalSection(html, "{{#hasfacilities}}", "{{/hasfacilities}}", facilityLabels.length > 0);
-  html = applyLoopSection(
+  html = applyLoopSectionTracked(
     html,
     "{{#facilities}}",
     "{{/facilities}}",
@@ -716,7 +805,7 @@ export const renderSiteTemplateHtml = (
   const reviews = (siteData as { reviews?: Array<Record<string, unknown>> }).reviews ?? [];
   const reviewList = Array.isArray(reviews) ? reviews : [];
   html = applyConditionalSection(html, "{{#hasreviews}}", "{{/hasreviews}}", reviewList.length > 0);
-  html = applyLoopSection(
+  html = applyLoopSectionTracked(
     html,
     "{{#reviews}}",
     "{{/reviews}}",
@@ -767,11 +856,14 @@ export const renderSiteTemplateHtml = (
   html = html.replace(/https?:\/\/[^"'\s>]*\/api\/Files\/Get\?id=(\d+)/gi, (_m, id) => `${filesApiBaseUrl}/api/Files/Get?id=${id}`);
   html = html.replace(/(["'])\/api\/Files\/Get\?id=(\d+)\1/gi, (_m, quote, id) => `${quote}${filesApiBaseUrl}/api/Files/Get?id=${id}${quote}`);
 
+  html = html.replace(/<a\b[^>]*\bhref\s*=\s*["'](?:tel|mailto):\s*["'][^>]*>[\s\S]*?<\/a>/gi, "");
+  html = html.replace(/\s+at\s*\./g, ".");
+  html = stripEmptyDataSections(html);
+  html = injectScrolledHeaderContrastFix(html);
+
   if (!isEditorPreview) {
     html = html.replace(/<section\b[^>]*>[\s\S]*?Customer A[\s\S]*?Customer B[\s\S]*?<\/section>/gi, "");
-    html = html.replace(/<a\b[^>]*\bhref\s*=\s*["'](?:tel|mailto):\s*["'][^>]*>[\s\S]*?<\/a>/gi, "");
     html = html.replace(/(>)(\s*,\s*)+/g, "$1");
-    html = html.replace(/\s+at\s*\./g, ".");
   }
 
   html = html.replace(

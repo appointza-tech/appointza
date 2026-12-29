@@ -61,21 +61,9 @@ const CustomDomainRedirect = () => {
         return;
       }
 
-      if (!shouldForcePublicSiteRefresh()) {
-        const cachedResolve = readPublicSiteSubdomainResolve(subdomain);
-        if (cachedResolve?.orgloctempid && isOrgLocTempId(cachedResolve.orgloctempid)) {
-          redirecting = true;
-          // Client-side navigate — avoid full document reload / about:blank flash.
-          navigate(`/template/${encodeURIComponent(cachedResolve.orgloctempid)}`, {
-            replace: true,
-          });
-          return;
-        }
-        if (cachedResolve?.organisationlocationid) {
-          setLocationId(cachedResolve.organisationlocationid);
-          return;
-        }
-      }
+      const cachedResolve = !shouldForcePublicSiteRefresh()
+        ? readPublicSiteSubdomainResolve(subdomain)
+        : null;
 
       const postJson = async (path: string, body: unknown) => {
         const options: RequestInit = {
@@ -135,6 +123,15 @@ const CustomDomainRedirect = () => {
 
       setLocationId(resolvedLocationId);
     } catch (resolveError) {
+      if (cachedResolve?.orgloctempid && isOrgLocTempId(cachedResolve.orgloctempid)) {
+        redirecting = true;
+        navigate(`/template/${encodeURIComponent(cachedResolve.orgloctempid)}`, { replace: true });
+        return;
+      }
+      if (cachedResolve?.organisationlocationid) {
+        setLocationId(cachedResolve.organisationlocationid);
+        return;
+      }
       console.error("Error processing custom domain:", resolveError);
       setError(
         resolveError instanceof Error ? resolveError.message : "Unknown error occurred",

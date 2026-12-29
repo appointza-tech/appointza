@@ -1025,7 +1025,7 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
                 </CardTitle>
                 <CardDescription className="text-stone-500">
                   {existingTemplate && String(existingTemplate.id) === String(selectedTemplate)
-                    ? "Matches the public subdomain page — uses your selected location's real data."
+                    ? "Live preview using your selected location's current data — matches your public booking page and subdomain."
                     : `Previewing ${availableTemplates.find((t) => t.id === selectedTemplate)?.name || "selected template"} (not yet live — click Select to assign it to this location).`}
                 </CardDescription>
               </CardHeader>
