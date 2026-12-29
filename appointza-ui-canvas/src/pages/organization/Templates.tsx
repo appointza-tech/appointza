@@ -1046,10 +1046,8 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
                   Your booking link
                 </CardTitle>
                 <CardDescription className="text-stone-500">
-                  Share link for bookings at{" "}
+                  Direct booking link for customers at{" "}
                   {locations.find((loc) => loc.id === selectedLocationId)?.city || "your location"}
-                  {" "}
-                  (uses location GUID)
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -1062,7 +1060,7 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
                         <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-stone-400" />
                       )}
                       <span className="flex-1 break-all font-mono text-xs text-stone-700 sm:text-sm">
-                        {bookingUrl || (isGeneratingUrl ? "Generating URL…" : "No booking GUID for this location")}
+                        {bookingUrl || (isGeneratingUrl ? "Generating URL…" : "Booking link not available yet for this location")}
                       </span>
                     </div>
                   </div>
