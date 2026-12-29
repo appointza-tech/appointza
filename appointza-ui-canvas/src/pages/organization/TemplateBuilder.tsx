@@ -209,7 +209,10 @@ function TemplateBuilderInner() {
     );
   }, [builderMode, debouncedHomePage, debouncedTemplateName, showPreview]);
 
-  const sourceHtml = builderMode === "blocks" ? blocksHtml : html;
+  const sourceHtml =
+    builderMode === "html" || (!persistBlocks && html.trim().length > 0)
+      ? html
+      : blocksHtml;
 
   const previewHtml = useMemo(() => {
     if (!showPreview) return "";
@@ -447,9 +450,16 @@ function TemplateBuilderInner() {
   };
 
   const switchMode = (mode: BuilderMode) => {
-    if (mode === builderMode) return;
+    if (mode === builderMode) {
+      if (mode === "html") setSimplePane("add");
+      return;
+    }
     if (mode === "html") {
-      setHtml((current) => current.trim() || blocksHtml);
+      const generated =
+        blocksHtml ||
+        generateTemplateHtml(homePage, templateName.trim() || homePage.name || "Booking page");
+      setHtml((current) => (persistBlocks ? generated : current.trim() || generated));
+      setSimplePane("add");
     } else {
       setPersistBlocks(true);
     }
@@ -558,7 +568,11 @@ function TemplateBuilderInner() {
       return;
     }
 
-    const effectiveHtml = builderMode === "blocks" ? blocksHtml : html;
+    const effectiveHtml =
+      builderMode === "html" || (!persistBlocks && html.trim().length > 0)
+        ? html
+        : blocksHtml ||
+          generateTemplateHtml(homePage, templateName.trim() || homePage.name || "Booking page");
     if (!effectiveHtml.trim()) {
       toast({
         title: builderMode === "blocks" ? "Add at least one section" : "Paste HTML from AI",
@@ -619,38 +633,21 @@ function TemplateBuilderInner() {
       }
       setHtml(effectiveHtml);
 
-      let assignSucceeded = false;
-      let assignedLocationName: string | null = null;
-      if (previewLocationId > 0 && savedTemplateId > 0) {
-        try {
-          const assignReq = new UpdateLocationTemplateIdReq();
-          assignReq.organisationlocationid = previewLocationId;
-          assignReq.templateid = savedTemplateId;
-          const assigned = await locationService.updateLocationTemplateId(assignReq);
-          assignSucceeded = !!assigned;
-          if (assignSucceeded) {
-            assignedLocationName =
-              locations.find((loc) => loc.id === previewLocationId)?.name ||
-              locations.find((loc) => loc.id === previewLocationId)?.city ||
-              null;
-            queryClient.setQueryData<OrganisationLocation[]>(locationsQueryKey, (current) =>
-              (current ?? locations).map((location) =>
-                location.id === previewLocationId
-                  ? { ...location, templateid: savedTemplateId }
-                  : location,
-              ),
-            );
-          }
-        } catch (assignError) {
-          console.error("Failed to assign template to location:", assignError);
-        }
-      }
+      const isAlreadyAssignedToSelected =
+        previewLocationId > 0 &&
+        savedTemplateId > 0 &&
+        locations.some((loc) => loc.id === previewLocationId && loc.templateid === savedTemplateId);
+      const assignedLocationName = isAlreadyAssignedToSelected
+        ? locations.find((loc) => loc.id === previewLocationId)?.name ||
+          locations.find((loc) => loc.id === previewLocationId)?.city ||
+          null
+        : null;
 
       toast({
         title: wasUpdate ? "Page updated" : "Page saved",
         description:
           assignedLocationName ?
-            `Assigned to ${assignedLocationName}. Your booking page is live for that location.`
+            `Updated live page for ${assignedLocationName}.`
           : previewLocationId > 0 ?
             "Page saved, but could not assign it to the selected location. Assign it from Templates in your profile."
           : "Page saved. Select a location in preview, then save again to assign it.",
@@ -885,9 +882,49 @@ function TemplateBuilderInner() {
             <h1 className="text-base font-bold leading-tight text-appointza-navy md:text-lg">
               {templateId > 0 ? "Edit your website" : "Make your website"}
             </h1>
-            <p className="text-xs text-stone-500 md:text-sm">
-              1. Add pieces &nbsp; 2. Look &nbsp; 3. Save
-            </p>
+            <nav aria-label="Builder steps" className="mt-1 flex flex-wrap items-center gap-1.5 text-xs md:text-sm">
+              <button
+                type="button"
+                onClick={() => {
+                  switchMode("blocks");
+                  setSimplePane("add");
+                  setToolSide("add");
+                }}
+                className={cn(
+                  "rounded-md px-2 py-0.5 font-medium transition",
+                  builderMode === "blocks" && simplePane !== "look"
+                    ? "bg-blue-50 text-blue-700"
+                    : "text-stone-500 hover:bg-stone-100 hover:text-stone-800",
+                )}
+              >
+                1. Add pieces
+              </button>
+              <span className="text-stone-300" aria-hidden>›</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPreview(true);
+                  setSimplePane("look");
+                }}
+                className={cn(
+                  "rounded-md px-2 py-0.5 font-medium transition",
+                  showPreview && simplePane === "look"
+                    ? "bg-blue-50 text-blue-700"
+                    : "text-stone-500 hover:bg-stone-100 hover:text-stone-800",
+                )}
+              >
+                2. Look
+              </button>
+              <span className="text-stone-300" aria-hidden>›</span>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => void handleSave()}
+                className="rounded-md px-2 py-0.5 font-medium text-stone-500 transition hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
+              >
+                3. Save
+              </button>
+            </nav>
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -953,11 +990,23 @@ function TemplateBuilderInner() {
         </div>
         {selectedLocation ? (
           <p className="mt-2 text-sm text-stone-600">
-            Save puts this page on{" "}
-            <span className="font-semibold text-appointza-navy">
-              {selectedLocation.name || selectedLocation.city || "your shop"}
-            </span>
-            .
+            {templateId > 0 && selectedLocation.templateid === templateId ? (
+              <>
+                Live on{" "}
+                <span className="font-semibold text-appointza-navy">
+                  {selectedLocation.name || selectedLocation.city || "your shop"}
+                </span>
+                . Saving updates the live page.
+              </>
+            ) : (
+              <>
+                Saving stores this template without changing{" "}
+                <span className="font-semibold text-appointza-navy">
+                  {selectedLocation.name || selectedLocation.city || "your shop"}
+                </span>
+                . Assign it from Templates when ready to publish.
+              </>
+            )}
           </p>
         ) : null}
 
@@ -1009,32 +1058,40 @@ function TemplateBuilderInner() {
       </header>
 
       {builderMode === "html" ? (
-        <div
-          className={cn(
-            "grid min-h-0 flex-1",
-            showPreview
-              ? "grid-cols-1 grid-rows-[minmax(40vh,1fr)_minmax(40vh,1fr)] lg:grid-cols-2 lg:grid-rows-1"
-              : "grid-cols-1",
-          )}
-        >
-          <section className="flex min-h-0 flex-col overflow-hidden border-b border-stone-200 lg:border-b-0 lg:border-r">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-stone-100 bg-stone-50/80 px-3 py-2">
-              <p className="text-sm font-semibold text-appointza-navy">Paste code here</p>
-              <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => switchMode("blocks")}>
-                Back to pieces
-              </Button>
+        <div className="grid min-h-0 flex-1 grid-cols-1">
+          {showPreview && simplePane === "look" ? (
+            <div className="flex min-h-0 flex-col overflow-hidden p-0 lg:p-3">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-stone-100 bg-stone-50/80 px-3 py-2">
+                <p className="text-sm font-semibold text-appointza-navy">HTML preview</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9"
+                  onClick={() => setSimplePane("add")}
+                >
+                  Edit HTML
+                </Button>
+              </div>
+              <div className="min-h-0 flex-1">{previewPanel}</div>
             </div>
-            <Textarea
-              className="min-h-0 flex-1 resize-none rounded-none border-0 font-mono text-xs leading-relaxed focus-visible:ring-0 sm:text-sm"
-              value={html}
-              onChange={(e) => applyHtmlEditorContent(e.target.value)}
-              placeholder={"<!DOCTYPE html>\n<html>\n  <head>...</head>\n  <body>...</body>\n</html>"}
-              spellCheck={false}
-            />
-          </section>
-          {showPreview ? (
-            <div className="flex min-h-0 flex-col overflow-hidden p-0 lg:p-3">{previewPanel}</div>
-          ) : null}
+          ) : (
+            <section className="flex min-h-0 flex-col overflow-hidden">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-stone-100 bg-stone-50/80 px-3 py-2">
+                <p className="text-sm font-semibold text-appointza-navy">Paste code here</p>
+                <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => switchMode("blocks")}>
+                  Back to pieces
+                </Button>
+              </div>
+              <Textarea
+                className="min-h-0 flex-1 resize-none rounded-none border-0 font-mono text-xs leading-relaxed focus-visible:ring-0 sm:text-sm"
+                value={html}
+                onChange={(e) => applyHtmlEditorContent(e.target.value)}
+                placeholder={"<!DOCTYPE html>\n<html>\n  <head>...</head>\n  <body>...</body>\n</html>"}
+                spellCheck={false}
+              />
+            </section>
+          )}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

@@ -184,10 +184,19 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
   }, [cachedLocations, isAuthenticated]);
 
   useEffect(() => {
-    if (fetchedTemplates.length > 0) {
-      setSelectedTemplate((current) => current || (fetchedTemplates[0].id as TemplateType));
+    if (fetchedTemplates.length === 0) return;
+    const selectedLoc = locations.find((loc) => loc.id === selectedLocationId);
+    const assignedId = selectedLoc?.templateid ? String(selectedLoc.templateid) : "";
+    if (assignedId && fetchedTemplates.some((t) => t.id === assignedId)) {
+      setSelectedTemplate(assignedId as TemplateType);
+      return;
     }
-  }, [fetchedTemplates]);
+    setSelectedTemplate((current) =>
+      current && fetchedTemplates.some((t) => t.id === current)
+        ? current
+        : (fetchedTemplates[0].id as TemplateType),
+    );
+  }, [fetchedTemplates, locations, selectedLocationId]);
 
   const renderTemplatePreviewHtml = useCallback(
     (templateContent: string) => {
@@ -693,6 +702,8 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
                     type="button"
                     variant="ghost"
                     size="icon"
+                    aria-label={`Delete template ${template.name}`}
+                    title={`Delete ${template.name}`}
                     className="h-8 w-8 shrink-0 rounded-lg text-stone-500 hover:bg-red-50 hover:text-red-600"
                     onClick={(e) => refValue && requestDeleteTemplate(refValue, e)}
                   >
@@ -1013,7 +1024,9 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
                   Live template preview
                 </CardTitle>
                 <CardDescription className="text-stone-500">
-                  Matches the public subdomain page — uses your selected location&apos;s real data.
+                  {existingTemplate && String(existingTemplate.id) === String(selectedTemplate)
+                    ? "Matches the public subdomain page — uses your selected location's real data."
+                    : `Previewing ${availableTemplates.find((t) => t.id === selectedTemplate)?.name || "selected template"} (not yet live — click Select to assign it to this location).`}
                 </CardDescription>
               </CardHeader>
               <CardContent>
