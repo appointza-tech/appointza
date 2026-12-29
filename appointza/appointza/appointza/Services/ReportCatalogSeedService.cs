@@ -675,8 +675,10 @@ CROSS JOIN LATERAL (
     NULLIF(el->>'id', '')::bigint AS service_id
   FROM jsonb_array_elements(
     CASE
-      WHEN jsonb_typeof(COALESCE(a.attributes, '{}'::jsonb)->'servicelist') = 'array'
-        THEN a.attributes->'servicelist'
+      WHEN jsonb_typeof(COALESCE(a.attributes::jsonb, '{}'::jsonb)->'servicelist') = 'array'
+        THEN a.attributes::jsonb->'servicelist'
+      WHEN jsonb_typeof(COALESCE(a.attributes::jsonb, '{}'::jsonb)->'ServiceList') = 'array'
+        THEN a.attributes::jsonb->'ServiceList'
       ELSE '[]'::jsonb
     END
   ) el
