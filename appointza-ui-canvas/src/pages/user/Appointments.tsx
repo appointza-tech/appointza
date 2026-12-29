@@ -160,7 +160,7 @@ const UserAppointments = () => {
       req.organisationlocationid = selectedAppointment.organisationlocationid || 0;
       req.cancellationreason = cancelReason.trim() || 'Cancelled by customer';
 
-      await appointmentService.CancelAppointment(req);
+      await appointmentService.UpdateStatus(req);
 
       // Close dialog promptly, then refresh list
       setShowCancelDialog(false);
@@ -271,7 +271,7 @@ const UserAppointments = () => {
   };
 
   // Format time
-  const formatTime = (timeString: string) => {
+  const formatTime = (timeString: string | Date) => {
     const time = new Date(`1970-01-01T${timeString}`);
     return time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };

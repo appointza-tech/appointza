@@ -554,7 +554,7 @@ const OrganizationDashboard = () => {
 
   const userFirstName =
     user?.username?.trim().split(/\s+/)[0] ||
-    user?.name?.trim().split(/\s+/)[0] ||
+    user?.firstname?.trim().split(/\s+/)[0] ||
     "there";
 
   const selectedLocation = useMemo(
@@ -623,8 +623,8 @@ const OrganizationDashboard = () => {
               {greeting}, {userFirstName} 👋
             </h1>
             <p className={org.description}>
-              {user?.organisationlocationname
-                ? `Here’s what’s happening at ${user.organisationlocationname} today.`
+              {selectedLocation?.name
+                ? `Here’s what’s happening at ${selectedLocation.name} today.`
                 : "Track appointments, revenue, and activity for your location."}
             </p>
           </div>

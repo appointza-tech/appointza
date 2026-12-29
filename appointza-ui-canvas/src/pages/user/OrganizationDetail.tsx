@@ -76,9 +76,12 @@ const OrganizationDetail = () => {
         // Add new service
         return [...prev, {
           id: service.id,
-          name: service.name,
-          price: service.price,
-          duration: service.duration,
+          name: service.Servicename,
+          price:
+            service.offerprize > 0 && service.offerprize < service.prize
+              ? service.offerprize
+              : service.prize,
+          duration: service.timetaken,
           quantity: 1
         }];
       }
@@ -291,16 +294,16 @@ const OrganizationDetail = () => {
                           <div className="flex justify-between items-start">
                             <div className="flex-1">
                               <div className="flex justify-between">
-                                <span className="font-medium">{service.name}</span>
-                                <span className="font-medium">₹{service.price}</span>
+                                <span className="font-medium">{service.Servicename}</span>
+                                <span className="font-medium">₹{service.offerprize > 0 && service.offerprize < service.prize ? service.offerprize : service.prize}</span>
                               </div>
                               <div className="flex items-center justify-between mt-1">
                                 <div className="flex items-center text-sm text-muted-foreground">
                                   <Clock className="h-3.5 w-3.5 mr-1" />
-                                  {service.duration} min
+                                  {service.timetaken} min
                                 </div>
-                                {service.description && (
-                                  <span className="text-xs text-muted-foreground">{service.description}</span>
+                                {service.notes && (
+                                  <span className="text-xs text-muted-foreground">{service.notes}</span>
                                 )}
                               </div>
                             </div>
