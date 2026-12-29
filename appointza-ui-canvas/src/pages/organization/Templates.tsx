@@ -937,9 +937,10 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
                     const assigned = availableTemplates.find(
                       (t) => t.id === String(loc?.templateid ?? ""),
                     );
-                    return assigned
-                      ? `Uses ${assigned.name}`
-                      : "No template yet — pick one below";
+                    if (isLoadingTemplates) return "Loading template…";
+                    if (assigned) return `Uses ${assigned.name}`;
+                    if (loc?.templateid) return "Template assigned";
+                    return "No template yet — pick one below";
                   })()}
                 </p>
               ) : null}
