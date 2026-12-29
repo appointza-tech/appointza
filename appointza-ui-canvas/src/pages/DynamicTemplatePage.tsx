@@ -20,6 +20,7 @@ import {
 import { nextHtmlIfChanged, preparePublicSiteIframeHtml } from "@/utils/publicTemplateHtml.util";
 import { getPublicHtmlByGuid } from "@/services/publicHtml.service";
 import { setAnalyticsContext, track } from "@/lib/analytics";
+import { setClarityIds } from "@/lib/clarity";
 
 const LOAD_TIMEOUT_MS = 20_000;
 
@@ -139,6 +140,10 @@ const DynamicTemplatePage = () => {
         setBusinessTitle(result?.organisationname);
 
         if (result.notModified && staleCache?.renderedHtml) {
+          setClarityIds({
+            org_id: result?.organisationid || undefined,
+            location_id: result?.organisationlocationid || existingMap?.locationId || undefined,
+          });
           writePublicSiteCache(existingMap!.locationId, {
             versionKey: staleCache.versionKey,
             renderedHtml: staleCache.renderedHtml,

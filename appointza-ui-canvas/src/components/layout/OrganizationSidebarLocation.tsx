@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import { useEffect, useMemo, useState } from "react";
 import { MapPin } from "lucide-react";
 import {
@@ -25,7 +26,7 @@ export function OrganizationSidebarLocation({ collapsed }: OrganizationSidebarLo
   const { id: globalLocationId, setId: setGlobalLocationId } = useGlobalId();
   const organisationId = user?.organisationid || 0;
   const staffLocationId = user?.locationid || 0;
-  const isStaff = user?.isStaff === true;
+  const isStaff = UserTypeUtil.isStaff(user);
 
   const { data: locations = [], isLoading } = useOrganisationLocations({
     organisationId,

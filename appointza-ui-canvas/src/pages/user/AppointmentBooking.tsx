@@ -1927,7 +1927,7 @@ const AppointmentBooking = () => {
             if (!open && !isSubmittingBooking) setShowBookingReview(false);
           }}
         >
-          <DialogContent className="max-w-md rounded-3xl">
+          <DialogContent data-clarity-mask="true" className="max-w-md rounded-3xl">
             <DialogHeader>
               <DialogTitle className="text-lg text-zinc-900">
                 {rescheduleAppointmentId > 0 ? "Review reschedule summary" : "Review appointment summary"}

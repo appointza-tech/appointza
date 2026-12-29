@@ -100,7 +100,7 @@ export function CreditWalletBillingPanel({ organisationId: organisationIdProp }:
   const defaultOpenPack = packs.find((p) => p.highlighted)?.id ?? packs[0]?.id;
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5 sm:space-y-6">
+    <div data-clarity-mask="true" className="mx-auto w-full max-w-4xl space-y-5 sm:space-y-6">
       {/* Balance */}
       <section className="rounded-2xl border border-stone-200 bg-gradient-to-br from-blue-50 to-white p-4 sm:rounded-3xl sm:p-6">
         <div className="flex items-start gap-3">

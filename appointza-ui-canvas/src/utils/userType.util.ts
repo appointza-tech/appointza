@@ -3,16 +3,42 @@ import type { AuthUser } from '@/contexts/auth-context';
 
 /** Accepts either the stored login context or the AuthContext user. */
 type UserTypeInput =
-  | (Partial<UsersContext> & { isStaff?: boolean; locationid?: number })
+  | (Partial<UsersContext> & {
+      isStaff?: boolean | null;
+      locationid?: number | null;
+    })
+  | {
+      organisationid?: number | null;
+      organisationlocationid?: number | null;
+      locationid?: number | null;
+      isStaff?: boolean | null;
+    }
   | AuthUser
-  | null;
+  | null
+  | undefined;
+
+/**
+ * organisationid > 0: owner with full access, even if a location ID is also present.
+ * Otherwise staff when flagged as staff or when only a location ID is present.
+ * Neither: normal customer.
+ */
+export function isStaffUser(userContext: UserTypeInput): boolean {
+  if (!userContext) return false;
+  const orgId = Number(userContext.organisationid) || 0;
+  if (orgId > 0) return false;
+  if (userContext.isStaff === true) return true;
+  const c = userContext as {
+    organisationlocationid?: number | null;
+    locationid?: number | null;
+  };
+  const locationId = Number(c.organisationlocationid) || Number(c.locationid) || 0;
+  return orgId === 0 && locationId > 0;
+}
 
 export class UserTypeUtil {
-  // Staff: has only locationid (no organisationid)
+  // Staff: flagged as staff or has only a location ID; never an owner.
   static isStaff(userContext: UserTypeInput): boolean {
-    return userContext?.isStaff === true && 
-           (userContext?.organisationlocationid ?? (userContext && 'locationid' in userContext ? userContext.locationid : 0) ?? 0) > 0 && 
-           (userContext?.organisationid ?? 0) === 0;
+    return isStaffUser(userContext);
   }
 
   // Normal: has neither organisationid nor locationid

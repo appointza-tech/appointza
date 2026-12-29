@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import { Link } from "react-router-dom";
 import { ArrowRight, CheckCircle2, Circle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -46,7 +47,7 @@ export function OnboardingChecklist({ className }: { className?: string }) {
   const { data: fetchedState } = useQuery({
     queryKey: ["organisation-onboarding-state", organizationId],
     queryFn: () => new OrganisationOnboardingService().getStatus(),
-    enabled: organizationId > 0 && user?.isStaff !== true && !isLoading && !hookBackendState,
+    enabled: organizationId > 0 && !UserTypeUtil.isStaff(user) && !isLoading && !hookBackendState,
     staleTime: 60_000,
     retry: false,
   });

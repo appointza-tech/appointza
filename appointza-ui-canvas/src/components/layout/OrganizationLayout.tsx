@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import {
   ORG_SIDEBAR_OFFSET_CLASS,
@@ -17,6 +18,7 @@ import OrganizationTopBar from "./OrganizationTopBar";
 import DashboardSwitcher from "./DashboardSwitcher";
 import { Seo } from "@/components/Seo";
 import { useAuth } from "@/contexts/AuthContext";
+import { setClarityIds } from "@/lib/clarity";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { cn } from "@/lib/utils";
@@ -72,8 +74,9 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
   
   const userContext = getUserContext();
   const userpermission = userContext?.userpermission || {};
-  // Use isStaff from user_context if available, otherwise use from user object
-  const isStaff = userContext?.isStaff === true || user?.isStaff === true;
+  // Owners (organisationid > 0) always have full access.
+  const isOwner = Number(userContext?.organisationid) > 0 || Number(user?.organisationid) > 0;
+  const isStaff = !isOwner && (UserTypeUtil.isStaff(userContext) || UserTypeUtil.isStaff(user));
   
   const isOnboardingRoute = isOrganizationOnboardingRoute(location.pathname);
 
@@ -204,6 +207,20 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
     window.addEventListener("storage", syncFromStorage);
     return () => window.removeEventListener("storage", syncFromStorage);
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user) return;
+    let storedLocation: string | null = null;
+    try {
+      storedLocation = localStorage.getItem("organizationlocationid");
+    } catch {
+      /* storage unavailable */
+    }
+    setClarityIds({
+      org_id: user.organisationid,
+      location_id: Number(storedLocation) > 0 ? storedLocation : user.locationid,
+    });
+  }, [isAuthenticated, user, location.pathname]);
 
   const onRegisterOnboarding = isRegisterOnboardingPath(location.pathname);
   const allowPendingBusinessSetup =

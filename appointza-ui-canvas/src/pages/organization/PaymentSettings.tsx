@@ -509,7 +509,7 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
         ) : null}
 
         {/* Add/Edit Form */}
-        <Card className={cn(settingsEmbedded.card(embedded), "w-full rounded-2xl border-stone-200 bg-white shadow-none")}>
+        <Card data-clarity-mask="true" className={cn(settingsEmbedded.card(embedded), "w-full rounded-2xl border-stone-200 bg-white shadow-none")}>
           <CardHeader className="border-b border-stone-200">
             <CardTitle className="text-lg sm:text-xl">
               {editingId ? 'Update Payment Gateway Credentials' : 'Add Payment Gateway Credentials'}
@@ -663,7 +663,7 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
         </Card>
 
         {/* Existing Credentials List */}
-        <Card className="rounded-2xl border-stone-200 bg-white shadow-none">
+        <Card data-clarity-mask="true" className="rounded-2xl border-stone-200 bg-white shadow-none">
           <CardHeader className="border-b border-stone-200">
             <CardTitle className="text-lg sm:text-xl">Payment Gateway Credentials</CardTitle>
             <CardDescription className="max-w-3xl text-xs sm:text-sm">
