@@ -450,7 +450,7 @@ const OnSpotRegistration = () => {
                     <li>3) Book service or event</li>
                   </ul>
                   <p className="mt-4 text-xs text-stone-500">
-                    This is a UI helper only—no data changes.
+                    Verify the customer by phone OTP, then pick a service or event to complete the walk-in booking.
                   </p>
                 </div>
               </div>
