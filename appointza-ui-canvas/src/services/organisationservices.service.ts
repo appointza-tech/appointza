@@ -8,6 +8,7 @@ import {
   PublicServiceCatalogueItem,
 } from '../models/organisationservices.model';
 import { AxiosHelperUtils } from '../utils/axioshelper.utils';
+import { maybeTrackBusinessActivatedFromCreate } from '../lib/analytics';
 import { environment } from '../utils/environment';
 
 export class OrganisationServicesService {
@@ -58,6 +59,9 @@ export class OrganisationServicesService {
             this.baseurl + '/save',
             postdata
         );
+        if (!(Number(req.id) > 0)) {
+            maybeTrackBusinessActivatedFromCreate(resp?.item, 'service');
+        }
         return resp.item;
     }
 
@@ -68,6 +72,7 @@ export class OrganisationServicesService {
             this.baseurl + '/insert',
             postdata
         );
+        maybeTrackBusinessActivatedFromCreate(resp?.item, 'service');
         return resp.item;
     }
 

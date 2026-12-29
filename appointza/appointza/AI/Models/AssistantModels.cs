@@ -26,6 +26,16 @@ namespace appointza.AI.Models
         public string intent { get; set; } = "ANSWER";
         public List<AssistantActionDto> actions { get; set; } = new();
         public List<string> suggestions { get; set; } = new();
+        /// <summary>Set when a confirmed create_service/create_event/create_room was the organisation's first catalog item.</summary>
+        public BusinessActivationDto? businessActivation { get; set; }
+    }
+
+    public class BusinessActivationDto
+    {
+        public bool is_first_catalog_item { get; set; }
+        public string first_item_type { get; set; } = "";
+        public long org_id { get; set; }
+        public long location_id { get; set; }
     }
 
     public class AssistantActionDto
@@ -169,6 +179,8 @@ namespace appointza.AI.Models
         public string? actionId { get; set; }
         public string? summary { get; set; }
         public object? data { get; set; }
+        /// <summary>Business activation info for catalog creates (analytics only).</summary>
+        public BusinessActivationDto? businessActivation { get; set; }
     }
 
     public class PendingAssistantAction

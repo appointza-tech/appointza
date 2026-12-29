@@ -315,6 +315,10 @@ namespace appointza.AI.Orchestration
             if (toolResult is AssistantToolResult tool)
             {
                 response.message = tool.message;
+                if (tool.success && tool.businessActivation != null && tool.businessActivation.is_first_catalog_item)
+                {
+                    response.businessActivation = tool.businessActivation;
+                }
                 if (tool.requiresConfirmation && !string.IsNullOrWhiteSpace(tool.confirmToken))
                 {
                     response.intent = "CONFIRM";

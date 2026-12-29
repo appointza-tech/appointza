@@ -68,6 +68,9 @@ namespace appointza.Models
         public DateTime updated_at { get; set; }
         public string notes { get; set; }
         public bool isactive { get; set; } = true;
+
+        /// <summary>True when this create was the organisation's first service, event, or room. Not stored; analytics only.</summary>
+        public bool is_first_catalog_item { get; set; }
         
         public class TimingConfigData
         {

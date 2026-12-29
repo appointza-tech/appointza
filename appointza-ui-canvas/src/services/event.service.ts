@@ -6,6 +6,7 @@ import {
   EventSelectReq,
 } from '../models/event.model';
 import { AxiosHelperUtils } from '../utils/axioshelper.utils';
+import { maybeTrackBusinessActivatedFromCreate } from '../lib/analytics';
 import { environment } from '../utils/environment';
 import {
   normalizeEventDatesForApi,
@@ -53,6 +54,9 @@ export class EventService {
             this.baseurl + '/save',
             postdata
         );
+        if (!(Number(req.id) > 0)) {
+            maybeTrackBusinessActivatedFromCreate(resp?.item, 'event');
+        }
         return resp.item ? normalizeEventDatesFromApi(resp.item) : resp.item;
     }
 
@@ -63,6 +67,7 @@ export class EventService {
             this.baseurl + '/insert',
             postdata
         );
+        maybeTrackBusinessActivatedFromCreate(resp?.item, 'event');
         return resp.item ? normalizeEventDatesFromApi(resp.item) : resp.item;
     }
 

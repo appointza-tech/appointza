@@ -134,6 +134,8 @@ temp.notes = reader["notes"] == DBNull.Value ? "" : reader["notes"].ToString();
                 {
                     await db.Connect();
                     await EnsureLocationColumnTransaction(db);
+                    organisationservices.is_first_catalog_item =
+                        await BusinessActivationCatalog.IsCatalogEmptyTransaction(db, organisationservices.organisationid);
                     await this.InsertTransaction(db, organisationservices);
                 }
             return organisationservices;

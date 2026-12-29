@@ -21,6 +21,7 @@ import {
 import { AxiosHelperUtils } from "../utils/axioshelper.utils";
 import { getApiErrorMessage } from "../utils/apiError.util";
 import { environment } from "../utils/environment";
+import { maybeTrackBusinessActivatedFromCreate } from "@/lib/analytics";
 
 export class HospitalityService {
   http: AxiosHelperUtils;
@@ -90,6 +91,9 @@ export class HospitalityService {
       );
       if (resp?.error) throw new Error(resp.error);
       if (!resp?.item) throw new Error("Room save did not return a saved record.");
+      if (!(Number(room.id) > 0)) {
+        maybeTrackBusinessActivatedFromCreate(resp.item, "room");
+      }
       return resp.item;
     } catch (err) {
       throw new Error(getApiErrorMessage(err, "Could not save room."));

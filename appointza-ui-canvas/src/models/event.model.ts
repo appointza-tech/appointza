@@ -1,4 +1,6 @@
 export class Event {
+  /** Server flag: this create was the organisation's first service, event, or room. */
+  is_first_catalog_item?: boolean
   id: number = 0
   organisation_id: number = 0
   organisation_location_id: number = 0
