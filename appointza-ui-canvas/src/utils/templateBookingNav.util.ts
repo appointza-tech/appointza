@@ -1,4 +1,5 @@
 import type { NavigateFunction } from "react-router-dom";
+import { track } from "@/lib/analytics";
 import {
   getMainAppAuthUrl,
   isOrgSubdomainHost,
@@ -152,6 +153,18 @@ export function handleTemplateFrameMessage(
 ): void {
   if (!event.data || typeof event.data !== "object") return;
 
+  if (event.data.type === "appointza:analytics") {
+    const evtName = typeof event.data.event === "string" ? event.data.event : "";
+    const evtParams =
+      event.data.params && typeof event.data.params === "object"
+        ? (event.data.params as Record<string, string | number | boolean | null | undefined>)
+        : {};
+    if (evtName) {
+      track(evtName, evtParams);
+    }
+    return;
+  }
+
   if (event.data.type === "appointza:login-required") {
     const returnUrl: string = event.data.returnUrl || "";
     if (returnUrl) {
@@ -169,6 +182,7 @@ export function handleTemplateFrameMessage(
   if (!url) return;
 
   if (event.data.type === "appointza:booking-nav") {
+    track("cta_click", { cta: "book" });
     navigateToTemplateBooking(url, navigate);
     return;
   }
@@ -192,7 +206,31 @@ export function syncParentFromTemplateIframe(
   try {
     const loc = iframe.contentWindow.location;
     const href = loc.href || "";
-    if (!href || href === "about:srcdoc" || href.startsWith("about:")) return;
+    if (!href || href === "about:srcdoc" || href.startsWith("about:")) {
+      const doc = iframe.contentDocument;
+      if (doc && !(doc as unknown as { __azCtaBound?: boolean }).__azCtaBound) {
+        (doc as unknown as { __azCtaBound?: boolean }).__azCtaBound = true;
+        doc.addEventListener("click", (ev) => {
+          const target = ev.target as Element | null;
+          const el = target?.closest?.("a, button");
+          if (!el) return;
+          const aHref = (el.getAttribute("href") || "").trim().toLowerCase();
+          if (!aHref) return;
+          if (aHref.startsWith("tel:")) {
+            track("cta_click", { cta: "call" });
+          } else if (aHref.includes("wa.me") || aHref.includes("whatsapp.com") || aHref.startsWith("whatsapp:")) {
+            track("cta_click", { cta: "whatsapp" });
+          } else if (aHref.includes("maps.google") || aHref.includes("goo.gl/maps") || aHref.includes("maps.app.goo.gl")) {
+            track("cta_click", { cta: "map" });
+          } else if (aHref === "#contact" || aHref.startsWith("mailto:")) {
+            track("cta_click", { cta: "contact" });
+          } else if (aHref.includes("/book-appointment") || aHref.includes("/book?") || aHref === "#book") {
+            track("cta_click", { cta: "book" });
+          }
+        });
+      }
+      return;
+    }
     const path = `${loc.pathname}${loc.search}${loc.hash}`;
     if (!path || path.startsWith("/template/")) return;
     navigate(path);

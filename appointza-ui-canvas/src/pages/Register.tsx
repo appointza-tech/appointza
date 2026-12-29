@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import type { CredentialResponse } from "@react-oauth/google";
 import { ArrowLeft, Building, Loader2, User } from "lucide-react";
@@ -12,6 +12,7 @@ import { UsersService } from "@/services/users.service";
 import { UsersRegisterReq } from "@/models/users.model";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { cn } from "@/lib/utils";
+import { extractErrorReason, track, trackAdsSignUpConversion } from "@/lib/analytics";
 import {
   clearPendingBusinessOnboarding,
   isDraftOrganisationName,
@@ -23,35 +24,18 @@ import {
 
 type SignupMethod = "email" | "google";
 
-declare global {
-  interface Window {
-    gtag?: (
-      command: "event",
-      eventName: string,
-      parameters: {
-        method: SignupMethod;
-        event_callback?: () => void;
-        event_timeout?: number;
-      },
-    ) => void;
-  }
-}
-
 const BLUE = "#528ff0";
 
-const fireBusinessSignUp = (method: SignupMethod, onDone: () => void) => {
-  const gtag = window.gtag;
-  if (typeof gtag !== "function") {
-    onDone();
-    return;
-  }
-
-  gtag("event", "sign_up", { method });
-  gtag("event", "ads_conversion_Sign_up_1", {
+const fireSignUpConversion = (
+  method: SignupMethod,
+  isBusiness: boolean,
+  onDone: () => void,
+) => {
+  track("sign_up", {
     method,
-    event_callback: onDone,
-    event_timeout: 2000,
+    account_type: isBusiness ? "organization" : "user",
   });
+  trackAdsSignUpConversion(method, onDone);
 };
 
 const fieldClass =
@@ -95,6 +79,20 @@ const Register = () => {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errors, setErrors] = useState<{ name?: string; email?: string; mobile?: string }>({});
+  const signupViewTrackedRef = useRef(false);
+  const signupStartedRef = useRef(false);
+
+  useEffect(() => {
+    if (signupViewTrackedRef.current) return;
+    signupViewTrackedRef.current = true;
+    track("signup_view", { account_type: mode });
+  }, [mode]);
+
+  const markSignupStart = () => {
+    if (signupStartedRef.current) return;
+    signupStartedRef.current = true;
+    track("signup_start", { account_type: mode });
+  };
 
   useEffect(() => {
     clearPendingBusinessOnboarding();
@@ -132,7 +130,15 @@ const Register = () => {
     if (!cleanMobile) next.mobile = "Mobile number is required";
     else if (cleanMobile.length !== 10) next.mobile = "Enter a valid 10-digit mobile number";
     setErrors(next);
-    return Object.keys(next).length === 0;
+    const failedFields = Object.keys(next);
+    if (failedFields.length > 0) {
+      track("signup_failed", {
+        step: "validation",
+        reason: failedFields.join(","),
+        account_type: mode,
+      });
+    }
+    return failedFields.length === 0;
   };
 
   const registerAccount = async () => {
@@ -172,16 +178,12 @@ const Register = () => {
           },
         });
 
-      if (isBusiness) {
-        fireBusinessSignUp(signupMethod, redirectToLogin);
-      } else {
-        // Never auto-continue into the app — both user and organisation must login first.
-        redirectToLogin();
-      }
+      fireSignUpConversion(signupMethod, isBusiness, redirectToLogin);
     } catch (error: any) {
       const data = error?.response?.data;
       const message =
         data?.error || data?.message || error?.message || "Registration failed. Please try again.";
+      track("signup_failed", { step: "register_api", reason: extractErrorReason(error, "register_failed"), account_type: isBusiness ? "organization" : "user" });
         toast({
         title: "Registration Failed",
         description: message,
@@ -228,15 +230,17 @@ const Register = () => {
       description: "Please sign in to continue.",
     });
 
-    navigate("/login", {
-      replace: true,
-      state: {
-        justRegistered: true,
-        isBusiness: isOrgUser || mode === "organization",
-        googleEmail: userContext.useremail || userContext.email || "",
-        name: userContext.username || displayName,
-      },
-    });
+    const goLogin = () =>
+      navigate("/login", {
+        replace: true,
+        state: {
+          justRegistered: true,
+          isBusiness: isOrgUser || mode === "organization",
+          googleEmail: userContext.useremail || userContext.email || "",
+          name: userContext.username || displayName,
+        },
+      });
+    fireSignUpConversion("google", isOrgUser || mode === "organization", goLogin);
   };
 
   const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
@@ -290,7 +294,7 @@ const Register = () => {
       toast({
         title: "Google Sign-Up Failed",
         description:
-          error?.response?.data?.message ||
+          (track("signup_failed", { step: "google_signup", reason: extractErrorReason(error, "google_signup_failed"), account_type: mode }), error?.response?.data?.message) ||
           error?.response?.data?.error ||
           error?.message ||
           "Unable to continue with Google.",
@@ -442,7 +446,7 @@ const Register = () => {
                     <Input
                   id="user-name"
                   value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
+                  onChange={(e) => { markSignupStart(); setFullName(e.target.value); }}
                   placeholder="Your full name"
                       autoComplete="name"
                   className={cn(fieldClass, errors.name && "border-red-300")}
@@ -459,7 +463,7 @@ const Register = () => {
                   type="tel"
                       inputMode="tel"
                   value={mobile}
-                  onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                  onChange={(e) => { markSignupStart(); setMobile(e.target.value.replace(/\D/g, "").slice(0, 10)); }}
                   placeholder="10-digit mobile number"
                       autoComplete="tel"
                   className={cn(fieldClass, errors.mobile && "border-red-300")}
@@ -479,7 +483,7 @@ const Register = () => {
                   id="user-email"
                     type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => { markSignupStart(); setEmail(e.target.value); }}
                   placeholder="you@email.com"
                     autoComplete="email"
                   className={cn(fieldClass, errors.email && "border-red-300")}
@@ -536,7 +540,7 @@ const Register = () => {
                       <Input
                   id="biz-name"
                   value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
+                  onChange={(e) => { markSignupStart(); setFullName(e.target.value); }}
                   placeholder="Your full name"
                   autoComplete="name"
                   readOnly={googleVerified}
@@ -553,7 +557,7 @@ const Register = () => {
                   id="biz-email"
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => { markSignupStart(); setEmail(e.target.value); }}
                   placeholder="you@business.com"
                   autoComplete="email"
                   readOnly={googleVerified}
@@ -571,7 +575,7 @@ const Register = () => {
                   type="tel"
                   inputMode="tel"
                   value={mobile}
-                  onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                  onChange={(e) => { markSignupStart(); setMobile(e.target.value.replace(/\D/g, "").slice(0, 10)); }}
                   placeholder="10-digit mobile number"
                   autoComplete="tel"
                   className={cn(fieldClass, errors.mobile && "border-red-300")}

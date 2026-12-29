@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { extractErrorReason, track } from "@/lib/analytics";
 import { useAuth } from "@/contexts/AuthContext";
 import { AuthService } from "@/services/auth.service";
 import { OrganisationService } from "@/services/organisation.service";
@@ -107,6 +108,7 @@ const RegisterBusinessProfile = () => {
         if (cancelled) return;
         if (!isDraft) {
           setBusinessOnboardingStep("location");
+      track("business_profile_completed", { org_id: context.organisationid || 0 });
           navigate(BUSINESS_LOCATION_PATH, { replace: true });
         }
       } catch {
@@ -267,7 +269,11 @@ const RegisterBusinessProfile = () => {
       if (!ok) next.referral = referralMsg || "Invalid referral code.";
     }
     setErrors(next);
-    return Object.keys(next).length === 0;
+    const failed = Object.keys(next);
+    if (failed.length > 0) {
+      track("onboarding_failed", { step: "business_profile_validation", reason: failed.join(",") });
+    }
+    return failed.length === 0;
   };
 
   const handleContinue = async () => {

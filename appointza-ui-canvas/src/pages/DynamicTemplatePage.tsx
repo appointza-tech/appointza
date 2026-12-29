@@ -19,6 +19,7 @@ import {
 } from "@/utils/templateBookingNav.util";
 import { nextHtmlIfChanged, preparePublicSiteIframeHtml } from "@/utils/publicTemplateHtml.util";
 import { getPublicHtmlByGuid } from "@/services/publicHtml.service";
+import { setAnalyticsContext, track } from "@/lib/analytics";
 
 const LOAD_TIMEOUT_MS = 20_000;
 
@@ -45,6 +46,7 @@ const DynamicTemplatePage = () => {
   const navigate = useNavigate();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const titleSetRef = useRef(false);
+  const siteViewTrackedRef = useRef("");
   const token = decodeURIComponent(templateId?.trim() || "");
 
   const mapped =
@@ -152,6 +154,12 @@ const DynamicTemplatePage = () => {
 
         if (orgId > 0) {
           setOrganisationId(orgId);
+          setAnalyticsContext({ org_id: orgId, location_id: locationId || undefined });
+          const viewKey = orgId + ":" + locationId;
+          if (siteViewTrackedRef.current !== viewKey) {
+            siteViewTrackedRef.current = viewKey;
+            track("site_view", { org_id: orgId, location_id: locationId || undefined });
+          }
         }
 
         if (locationId > 0) {

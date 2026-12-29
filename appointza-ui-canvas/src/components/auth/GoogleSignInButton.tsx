@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { org } from "@/lib/orgTheme";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/analytics";
 import { signInNativeGoogle } from "@/utils/capacitorGoogleAuth.util";
 
 function GoogleMark({ className }: { className?: string }) {
@@ -76,6 +77,7 @@ export function GoogleSignInButton({
   }, [isNative]);
 
   const handleNativeClick = async () => {
+    track("google_signin_click", { platform: "native" });
     setNativeLoading(true);
     try {
       const { idToken } = await signInNativeGoogle();
@@ -124,7 +126,8 @@ export function GoogleSignInButton({
   const canSignIn = scriptLoadedSuccessfully && buttonWidth && !disabled && !loading;
 
   return (
-    <div ref={containerRef} className={cn("relative w-full min-h-11", className)}>
+    <div ref={containerRef}
+      onClickCapture={() => track("google_signin_click", { platform: "web" })} className={cn("relative w-full min-h-11", className)}>
       <div
         className={cn(
           org.btnOutline,

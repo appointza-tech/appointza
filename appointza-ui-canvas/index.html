@@ -3,11 +3,18 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <!-- Google Tag Manager -->
-    <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+    <!-- Google Tag Manager (skipped on admin/internal routes) -->
+    <script>(function(w,d,s,l,i){
+      var p=(w.location&&w.location.pathname||"/").toLowerCase();
+      var isInternal=p==="/organization"||p.indexOf("/organization/")===0||p==="/super-admin"||p.indexOf("/super-admin/")===0||p==="/admin"||p.indexOf("/admin/")===0||p==="/staff"||p.indexOf("/staff/")===0;
+      if(isInternal){w["ga-disable-G-5ZDVW9ZXN9"]=true;return;}
+      w[l]=w[l]||[];
+      if(typeof w.gtag!=="function"){w.gtag=function(){w[l].push(arguments);};}
+      w.__APPOINTZA_GTM_LOADED__=true;
+      w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});
+      var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';
+      j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;
+      f.parentNode.insertBefore(j,f);
     })(window,document,'script','dataLayer','GTM-WN5T5SND');</script>
     <!-- End Google Tag Manager -->
     <!-- Public browser keys (maps, push). URLs come from /appointza-urls.json, loaded in main.tsx. -->
@@ -79,11 +86,7 @@
   </head>
 
   <body>
-    <!-- Google Tag Manager (noscript) -->
-    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-WN5T5SND"
-    height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-    <!-- End Google Tag Manager (noscript) -->
-    <div id="root"><!-- React mounts here; public template surfaces get an immediate skeleton below via noscript-free inline paint --></div>
+<div id="root"><!-- React mounts here; public template surfaces get an immediate skeleton below via noscript-free inline paint --></div>
     <script>
       (function () {
         if (!window.__APPOINTZA_PUBLIC_TEMPLATE__) return;

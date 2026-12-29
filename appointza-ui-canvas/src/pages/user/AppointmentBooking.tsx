@@ -56,6 +56,7 @@ import {
 } from "@/models/appoinment.model";
 import type { CreatePaymentOrderReq, VerifyPaymentReq } from "@/services/payment.service";
 import { environment } from "@/utils/environment";
+import { extractErrorReason, setAnalyticsContext, track } from "@/lib/analytics";
 import { getServiceEffectivePriceForDate } from "@/utils/servicePricing.util";
 import {
   parseDotNetTimeSpanToMilliseconds,
@@ -146,6 +147,16 @@ const AppointmentBooking = () => {
   const [locationDetails, setLocationDetails] = useState<OrganisationLocation | null>(null);
   const [services, setServices] = useState<OrganisationServices[]>([]);
   const [timeSlots, setTimeSlots] = useState<AppoinmentFinal[]>([]);
+  const bookingStartTrackedRef = useRef(false);
+  useEffect(() => {
+    const oid = parseInt(organisationId || "0", 10) || 0;
+    const lid = parseInt(locationId || "0", 10) || 0;
+    setAnalyticsContext({ org_id: oid || undefined, location_id: lid || undefined, booking_type: "appointment" });
+    if (!bookingStartTrackedRef.current && oid > 0) {
+      bookingStartTrackedRef.current = true;
+      track("booking_start", { org_id: oid, location_id: lid || undefined, booking_type: "appointment" });
+    }
+  }, [organisationId, locationId]);
   const prefillDateParam = (searchParams.get("date") || "").trim();
   const prefillFromParam = (searchParams.get("from") || "").trim();
   const initialPrefillDate = useMemo(() => {
@@ -629,6 +640,15 @@ const AppointmentBooking = () => {
       
       if (response) {
         setTimeSlots(response);
+        const dateStr = selectedDate ? selectedDate.toISOString().slice(0, 10) : "";
+        track("slot_viewed", { date: dateStr, slot_count: response.length, booking_type: "appointment" });
+        if (response.length === 0) {
+          track("no_slots_available", {
+            date: dateStr,
+            service: selectedServices.map((sv) => sv.servicename).join(",").slice(0, 80) || "any",
+            booking_type: "appointment",
+          });
+        }
       }
     } catch (error) {
       console.error('❌ Error loading time slots:', error);
@@ -651,6 +671,9 @@ const AppointmentBooking = () => {
 
   // Handle service selection
   const handleServiceSelection = (service: OrganisationServices) => {
+    if (!selectedServices.some((item) => item.id === service.id)) {
+      track("service_selected", { service_id: service.id, service: service.servicename || "", booking_type: "appointment" });
+    }
     const item = new SelectedSerivice();
     item.id = service.id;
     item.servicename = service.Servicename;
@@ -733,6 +756,7 @@ const AppointmentBooking = () => {
 
   // Handle time slot selection
   const handleTimeSlotSelection = (timeSlot: AppoinmentFinal) => {
+    track("slot_selected", { date: selectedDate ? selectedDate.toISOString().slice(0, 10) : "", slot_time: String(timeSlot.fromtime || "").slice(0, 10), booking_type: "appointment" });
     if (isTimeSlotInPastForToday(selectedDate, timeSlot.fromtime)) {
       toast({
         title: "Time no longer available",
@@ -779,6 +803,7 @@ const AppointmentBooking = () => {
         description: "Please log in before booking an appointment. You will be redirected to the login page.",
         variant: "destructive"
       });
+      track("booking_auth_required", { booking_type: "appointment" });
       redirectToLogin(getCurrentAppPath(), navigate);
       return;
     }
@@ -812,6 +837,7 @@ const AppointmentBooking = () => {
         variant: "destructive"
       });
       // Redirect to login with return URL
+      track("booking_auth_required", { booking_type: "appointment" });
       redirectToLogin(getCurrentAppPath(), navigate);
       return;
     }
@@ -895,6 +921,7 @@ const AppointmentBooking = () => {
     appointment.totime = selectedTimeSlot.totime;
     appointment.fromtime = selectedTimeSlot.fromtime;
     appointment.attributes.servicelist = selectedServices;
+      track("details_submitted", { service_count: selectedServices.length, booking_type: "appointment" });
 
     setIsSubmittingBooking(true);
     try {
@@ -927,6 +954,7 @@ const AppointmentBooking = () => {
         }
       } else if (isBookingSuccessResponse(validationResponse)) {
         // Slot is available, no payment required - already booked
+        track("booking_completed", { value: calculateTotalAmount(), currency: "INR", booking_type: "appointment", payment_mode: "free_or_pay_at_venue" });
         await cancelPriorAppointmentIfRescheduling(
           appointmentService,
           parseInt(organisationId || "0", 10),
@@ -989,7 +1017,8 @@ const AppointmentBooking = () => {
           variant: "destructive"
         });
         setIsProcessingPayment(false);
-        redirectToLogin(getCurrentAppPath(), navigate);
+        track("booking_auth_required", { booking_type: "appointment" });
+      redirectToLogin(getCurrentAppPath(), navigate);
         return;
       }
 
@@ -1076,6 +1105,7 @@ const AppointmentBooking = () => {
         },
         modal: {
           ondismiss: function() {
+            track("payment_cancelled", { booking_type: "appointment" });
             setIsProcessingPayment(false);
             setShowPaymentModal(false);
           }
@@ -1083,11 +1113,19 @@ const AppointmentBooking = () => {
       };
 
       const razorpay = (window as any).Razorpay(options);
+      if (typeof razorpay.on === "function") {
+        razorpay.on("payment.failed", (resp: any) => {
+          const reason = resp?.error?.code || resp?.error?.description || resp?.error?.reason || "razorpay_failed";
+          track("payment_failed", { reason: String(reason).slice(0, 100), booking_type: "appointment" });
+        });
+      }
+      track("payment_start", { value: paymentOrder.amount, currency: "INR", booking_type: "appointment" });
       razorpay.open();
       setShowPaymentModal(true);
       
     } catch (error: any) {
-      console.error('Error initiating payment:', error);
+      console.error("Error initiating payment:", error);
+      track("payment_failed", { step: "initiate", reason: extractErrorReason(error, "payment_init_failed"), booking_type: "appointment" });
       toast({
         title: "Payment Error",
         description: error.message || "Failed to initiate payment. Please try again.",
@@ -1162,6 +1200,8 @@ const AppointmentBooking = () => {
             const verifyResult = await paymentService.verifyPayment(verifyReq);
             
             if (verifyResult.isvalid) {
+              track("payment_success", { value: calculateTotalAmount(), currency: "INR", booking_type: "appointment" });
+              track("booking_completed", { value: calculateTotalAmount(), currency: "INR", booking_type: "appointment", payment_mode: "online" });
               const statusLabel = bookingStatusLabelFromResponse(
                 bookedAppointment.statuscode || bookingResponse,
                 "PENDING",
@@ -1174,13 +1214,14 @@ const AppointmentBooking = () => {
               });
             } else {
               toast({
-                title: "Payment Verification Failed",
+                title: (track("payment_failed", { step: "verify", reason: verifyResult.message || "invalid_signature", booking_type: "appointment" }), "Payment Verification Failed"),
                 description: verifyResult.message || "Please contact support with your payment ID.",
                 variant: "destructive"
               });
             }
           } catch (verifyError: any) {
-            console.error('Payment verification error:', verifyError);
+            console.error("Payment verification error:", verifyError);
+            track("payment_failed", { step: "verify", reason: extractErrorReason(verifyError, "verify_error"), booking_type: "appointment" });
             toast({
               title: "Payment Verification Error",
               description: "Payment was successful but verification failed. Please contact support.",
