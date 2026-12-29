@@ -46,7 +46,7 @@ function upgradeContactFormsInHtml(html: string, organisationId: number): string
   if (out.includes('name="organisation_id"')) {
     out = out.replace(
       /(<input[^>]*name="organisation_id"[^>]*value=")[^"]*(")/gi,
-      `$1${orgId}$2`,
+      (_match, open: string, close: string) => `${open}${orgId}${close}`,
     );
   }
 

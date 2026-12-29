@@ -22,7 +22,7 @@ import {
   mustUseMainAppForAuth,
   redirectToLogin,
 } from "@/utils/authNavigation.util";
-import { formatEventDateLong } from "@/utils/eventDate.util";
+import { formatEventDateLong, formatEventTimeRange } from "@/utils/eventDate.util";
 import { EventService } from "@/services/event.service";
 import { Event, EventSelectReq } from "@/models/event.model";
 import { EventBookingService } from "@/services/eventbooking.service";
@@ -368,16 +368,21 @@ const EventBookingPage: React.FC = () => {
   };
 
   const getEventDateDisplay = (event: Event): string => {
+    let dateLabel = 'N/A';
     switch (event.event_type) {
       case 'single':
-        return formatEventDateLong(event.event_date);
+        dateLabel = formatEventDateLong(event.event_date);
+        break;
       case 'range':
-        return `${formatEventDateLong(event.from_date)} - ${formatEventDateLong(event.to_date)}`;
+        dateLabel = `${formatEventDateLong(event.from_date)} - ${formatEventDateLong(event.to_date)}`;
+        break;
       case 'daily':
-        return 'Daily Recurring';
-      default:
-        return 'N/A';
+        dateLabel = 'Daily Recurring';
+        break;
     }
+    const timeRange = formatEventTimeRange(event);
+    if (!timeRange) return dateLabel;
+    return dateLabel === 'N/A' ? timeRange : `${dateLabel} · ${timeRange}`;
   };
 
   // Handle payment flow

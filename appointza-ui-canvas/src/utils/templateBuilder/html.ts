@@ -72,7 +72,7 @@ function generateAppointzaBlockHtml(block: TemplateBuilderBlock): string {
       <div class="appointza-org-left">
         ${
           showLogo
-            ? `{{#organizationlogo}}<img src="{{ORGANISATION_LOGO_URL}}" alt="{{organisationdetail.name}}" class="appointza-org-logo" />{{/organizationlogo}}`
+            ? `{{#organizationlogo}}<img src="{{ORGANISATION_LOGO_URL}}" alt="{{organisationdetail.name}}" class="appointza-org-logo" onerror="this.style.display='none'" />{{/organizationlogo}}`
             : ""
         }
       </div>
@@ -192,6 +192,7 @@ function generateAppointzaBlockHtml(block: TemplateBuilderBlock): string {
             <h3 class="appointza-event-title">{{event_name}}</h3>
             <p class="appointza-event-amount">₹{{entry_amount}}</p>
           </div>
+          <p class="appointza-event-schedule">{{event_schedule}}</p>
           <p>{{description}}</p>
           <p class="appointza-event-meta">{{remainingslot}} slots</p>
           <a href="{{EVENTBOOKURL}}" data-appointza-book class="appointza-event-button">Register</a>
@@ -442,7 +443,7 @@ function generateStaticBlockHtml(block: TemplateBuilderBlock): string {
       const aboutTitle = String((d as any).title ?? "About us").trim() || "About us";
       const isPlaceholder =
         !aboutContent ||
-        /tell customers about your business/i.test(aboutContent);
+        /tell customers about your business|write a short story about your business/i.test(aboutContent);
       if (isPlaceholder) {
         // Public sites only show this when real org notes exist (BUG-25).
         return `

@@ -17,7 +17,7 @@ import { FilesService } from "@/services/files.service";
 import { useToast } from "@/hooks/use-toast";
 import { PublicBrowseShell } from "@/components/layout/PublicBrowseShell";
 import { useAuth } from "@/contexts/AuthContext";
-import { formatEventDateOnly } from "@/utils/eventDate.util";
+import { formatEventDateOnly, formatEventTimeRange } from "@/utils/eventDate.util";
 
 function formatEventLine(event: Event): string {
   const loc = event.location?.trim();
@@ -29,7 +29,8 @@ function formatEventLine(event: Event): string {
   } else if (event.event_type === "daily") {
     when = "Daily";
   }
-  return [when, loc].filter(Boolean).join(" • ");
+  const timeRange = formatEventTimeRange(event);
+  return [when, timeRange, loc].filter(Boolean).join(" • ");
 }
 
 /**

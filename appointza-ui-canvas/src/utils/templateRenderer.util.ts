@@ -184,9 +184,32 @@ const resolveSiteOrganisationId = (siteData: SiteDetailsItem): number => {
 };
 
 const PLACEHOLDER_ABOUT_SNIPPETS = [
+  "Write a short story about your business",
   "Tell customers about your business",
   "This text is saved in the template",
 ];
+
+const formatServiceDuration = (rawMinutes: unknown): string => {
+  const mins = Number(rawMinutes);
+  if (!Number.isFinite(mins) || mins <= 0) return "";
+  if (mins < 60) return `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem === 0 ? `${hrs} hr` : `${hrs} hr ${rem} min`;
+};
+
+const formatTime12h = (raw: unknown): string => {
+  const value = String(raw ?? "").trim();
+  if (!value) return "";
+  const match = value.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (!match) return value;
+  const h24 = parseInt(match[1], 10);
+  const m = parseInt(match[2], 10);
+  if (Number.isNaN(h24) || Number.isNaN(m) || h24 > 23 || m > 59) return value;
+  const suffix = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${suffix}`;
+};
 
 export const renderSiteTemplateHtml = (
   templateHtml: string,
@@ -383,7 +406,9 @@ export const renderSiteTemplateHtml = (
           "{{prize}}",
           formatInrAmount(getServiceStartingPrice(service as any) ?? 0),
         )
-        .replaceAll("{{timetaken}}", String(service?.timetaken ?? ""))
+        .replaceAll("{{timetaken}} mins", formatServiceDuration(service?.timetaken))
+        .replaceAll("{{timetaken}} min", formatServiceDuration(service?.timetaken))
+        .replaceAll("{{timetaken}}", formatServiceDuration(service?.timetaken))
         .replaceAll("{{notes}}", service?.notes || "")
         .replaceAll("{{service_id}}", String(serviceId))
         .replaceAll("{{SERVICE_BOOK_URL}}", `${getUiBaseUrl()}${serviceBookPath}`)
@@ -427,16 +452,68 @@ export const renderSiteTemplateHtml = (
       const eventImageUrl = buildFileGetUrl(filesApiBaseUrl, eventImageId);
       const templateWithImage = injectEventImageIfMissing(loopTemplate, eventImageUrl);
 
+      const evtRec = evt as {
+        event_name?: unknown;
+        event_type?: string;
+        event_date?: unknown;
+        from_date?: unknown;
+        to_date?: unknown;
+        start_time?: string;
+        end_time?: string;
+        timing_config?: { StartTime?: string; EndTime?: string } | null;
+        entry_amount?: unknown;
+        remainingslot?: unknown;
+      };
+      const eventDateLabel = formatDateValue(evtRec.event_date);
+      const fromDateLabel = formatDateValue(evtRec.from_date);
+      const toDateLabel = formatDateValue(evtRec.to_date);
+      const dateSummary =
+        evtRec.event_type === "range" && fromDateLabel && toDateLabel
+          ? `${fromDateLabel} – ${toDateLabel}`
+          : eventDateLabel || (fromDateLabel && toDateLabel ? `${fromDateLabel} – ${toDateLabel}` : fromDateLabel);
+      const startTimeLabel = formatTime12h(evtRec.start_time || evtRec.timing_config?.StartTime);
+      const endTimeLabel = formatTime12h(evtRec.end_time || evtRec.timing_config?.EndTime);
+      const eventTimeLabel =
+        startTimeLabel && endTimeLabel
+          ? `${startTimeLabel} – ${endTimeLabel}`
+          : startTimeLabel || endTimeLabel;
+      const eventScheduleLabel = [dateSummary, eventTimeLabel].filter(Boolean).join(" · ");
+      const rawAmount = Number(evtRec.entry_amount ?? 0);
+      const isFreeEvent = !Number.isFinite(rawAmount) || rawAmount <= 0;
+
       let eventHtml = templateWithImage
-        .replaceAll("{{event_name}}", String((evt as { event_name?: unknown }).event_name || ""))
-        .replaceAll("{{event_date}}", formatDateValue((evt as { event_date?: unknown }).event_date))
-        .replaceAll("{{from_date}}", formatDateValue((evt as { from_date?: unknown }).from_date))
-        .replaceAll("{{to_date}}", formatDateValue((evt as { to_date?: unknown }).to_date))
-        .replaceAll(
-          "{{entry_amount}}",
-          formatInrAmount((evt as { entry_amount?: unknown }).entry_amount ?? 0),
-        )
-        .replaceAll("{{remainingslot}}", String((evt as { remainingslot?: unknown }).remainingslot ?? ""))
+        .replaceAll("{{event_name}}", String(evtRec.event_name || ""))
+        .replaceAll("{{event_date}}", eventDateLabel || dateSummary)
+        .replaceAll("{{from_date}}", fromDateLabel)
+        .replaceAll("{{to_date}}", toDateLabel)
+        .replaceAll("{{start_time}}", startTimeLabel)
+        .replaceAll("{{end_time}}", endTimeLabel)
+        .replaceAll("{{event_time}}", eventTimeLabel)
+        .replaceAll("{{event_schedule}}", eventScheduleLabel)
+        .replaceAll("{{remainingslot}}", String(evtRec.remainingslot ?? ""));
+
+      if (isFreeEvent) {
+        eventHtml = eventHtml
+          .replaceAll("₹{{entry_amount}}", "Free")
+          .replaceAll("₹ {{entry_amount}}", "Free")
+          .replaceAll("Rs. {{entry_amount}}", "Free")
+          .replaceAll("Rs.{{entry_amount}}", "Free")
+          .replaceAll("INR {{entry_amount}}", "Free")
+          .replaceAll("{{entry_amount}}", "Free");
+      } else {
+        eventHtml = eventHtml.replaceAll("{{entry_amount}}", formatInrAmount(rawAmount));
+      }
+
+      const hasScheduleToken = /\{\{\s*(?:event_schedule|event_time|start_time)\s*\}\}/i.test(loopTemplate);
+      const hasDateToken = /\{\{\s*(?:event_date|from_date)\s*\}\}/i.test(loopTemplate);
+      const scheduleToInject = hasDateToken ? eventTimeLabel : eventScheduleLabel;
+      if (!hasScheduleToken && scheduleToInject) {
+        const scheduleMarkup = `<p class="appointza-event-schedule">${scheduleToInject}</p>`;
+        const injected = eventHtml.replace(/(<\/h[1-6]>)/i, `$1${scheduleMarkup}`);
+        eventHtml = injected !== eventHtml ? injected : `${scheduleMarkup}${eventHtml}`;
+      }
+
+      eventHtml = eventHtml
         .replaceAll("{{description}}", String((evt as { description?: unknown }).description || ""))
         .replaceAll("{{status}}", String((evt as { status?: unknown }).status || ""))
         .replaceAll("{{EVENTBOOKURL}}", `${frontendBaseUrl}/user/events/${String((evt as { id?: unknown }).id || "")}/book`)
@@ -689,6 +766,18 @@ export const renderSiteTemplateHtml = (
   // Normalize file/image URLs to a stable absolute HTTPS endpoint.
   html = html.replace(/https?:\/\/[^"'\s>]*\/api\/Files\/Get\?id=(\d+)/gi, (_m, id) => `${filesApiBaseUrl}/api/Files/Get?id=${id}`);
   html = html.replace(/(["'])\/api\/Files\/Get\?id=(\d+)\1/gi, (_m, quote, id) => `${quote}${filesApiBaseUrl}/api/Files/Get?id=${id}${quote}`);
+
+  if (!isEditorPreview) {
+    html = html.replace(/<section\b[^>]*>[\s\S]*?Customer A[\s\S]*?Customer B[\s\S]*?<\/section>/gi, "");
+    html = html.replace(/<a\b[^>]*\bhref\s*=\s*["'](?:tel|mailto):\s*["'][^>]*>[\s\S]*?<\/a>/gi, "");
+    html = html.replace(/(>)(\s*,\s*)+/g, "$1");
+    html = html.replace(/\s+at\s*\./g, ".");
+  }
+
+  html = html.replace(
+    /<img\b(?![^>]*\bonerror\s*=)([^>]*\/api\/Files\/Get\?id=\d+[^>]*)>/gi,
+    '<img$1 onerror="this.style.display=\'none\'">',
+  );
 
   // Image safety fallback: prevent broken/500 image requests from empty or unresolved ids.
   html = html.replace(/\/api\/Files\/Get\?id=\{\{[^}]+\}\}/gi, fallbackImageUrl);
