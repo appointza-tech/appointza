@@ -31,6 +31,12 @@ namespace appointza.AI.Orchestration
                 return null;
             }
 
+            // Never treat how-to, help, explanation, or explicit read-only questions as mutating actions.
+            if (IsHelpOrExplainQuestion(lower))
+            {
+                return null;
+            }
+
             if (IsAvailableRooms(lower))
             {
                 var date = ExtractDate(text) ?? "today";
@@ -150,6 +156,10 @@ namespace appointza.AI.Orchestration
             return null;
         }
 
+        private static bool IsHelpOrExplainQuestion(string lower) =>
+            Regex.IsMatch(lower, @"\b(how\s+do\s+i|how\s+to|how\s+can\s+i|where\s+do\s+i|where\s+can\s+i|what\s+is|can\s+you\s+explain|just\s+explain|explain\s+how|steps\s+to|guide\s+me|do\s+not\s+change|don't\s+change|do\s+not\s+create|don't\s+create|without\s+creating)\b") ||
+            (lower.StartsWith("how ") || lower.StartsWith("why ") || lower.StartsWith("where ") || lower.StartsWith("what "));
+
         private static bool IsAvailableRooms(string lower) =>
             (lower.Contains("available") && lower.Contains("room")) ||
             lower.Contains("rooms available") ||
@@ -204,8 +214,11 @@ namespace appointza.AI.Orchestration
                 var after = text[(idx + kw.Length)..].Trim();
                 after = Regex.Replace(after, @"^(?:named|called|:|-)\s*", "", RegexOptions.IgnoreCase);
                 after = Regex.Replace(after, @"\b(on|for|at|from|to|price|₹|rs\.?|inr|duration|mins?|minutes|slots?|limit|tomorrow|today)\b.*$", "", RegexOptions.IgnoreCase);
-                after = after.Trim().Trim('-', ':', ',');
-                if (!string.IsNullOrWhiteSpace(after) && !Regex.IsMatch(after, @"^\d+$"))
+                after = after.Trim().Trim('-', ':', ',', '?', '.', '!');
+                if (!string.IsNullOrWhiteSpace(after) &&
+                    !after.Contains('?') &&
+                    !Regex.IsMatch(after, @"\b(explain|do\s+not|don't|how\s+do\s+i|help\s+me)\b", RegexOptions.IgnoreCase) &&
+                    !Regex.IsMatch(after, @"^\d+$"))
                     return after;
             }
             return null;

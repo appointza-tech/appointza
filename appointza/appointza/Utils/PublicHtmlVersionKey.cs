@@ -14,10 +14,13 @@ namespace appointza.Utils
         {
             var locUpdated = site.locationdetail?.modifiedon ?? site.locationdetail?.createdon ?? DateTime.MinValue;
             var orgUpdated = site.organisationdetail?.modifiedon ?? site.organisationdetail?.createdon ?? DateTime.MinValue;
-            var eventStamp = events?
+            var eventList = events ?? new List<Event>();
+            var eventCount = eventList.Count;
+            var eventIds = string.Join(",", eventList.Select(e => e.id).OrderBy(id => id));
+            var eventStamp = eventList
                 .Select(e => e.updated_at)
                 .DefaultIfEmpty(DateTime.MinValue)
-                .Max() ?? DateTime.MinValue;
+                .Max();
 
             var services = site.orgnaisatinservice ?? new List<OrganisationServices>();
             var rooms = site.hospitality_rooms ?? new List<OrganisationRoom>();
@@ -48,6 +51,8 @@ namespace appointza.Utils
                 $"r{roomCount}",
                 serviceStamp.ToString("O"),
                 roomStamp.ToString("O"),
+                $"e{eventCount}",
+                $"eid[{eventIds}]",
                 $"sid[{serviceIds}]",
                 $"rid[{roomIds}]",
                 $"t{templateId}",

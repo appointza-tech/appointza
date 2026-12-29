@@ -7,6 +7,33 @@ import { DynamicReportFilters } from "@/components/reports/DynamicReportFilters"
 import { DynamicReportChart } from "@/components/reports/DynamicReportChart";
 import type { ReportDefinitionDto, ReportExecutionResult } from "@/models/dynamicReport.model";
 import { orgReportsService } from "@/services/orgReports.service";
+import { format as formatDate } from "date-fns";
+
+function formatReportCellValue(val: unknown, formatType?: string): string {
+  if (val === null || val === undefined || val === "") return "—";
+  if (typeof val === "boolean") return val ? "Yes" : "No";
+  const str = String(val).trim();
+  const fmt = (formatType || "text").toLowerCase();
+  if (fmt === "boolean" || str === "true" || str === "false") {
+    if (str.toLowerCase() === "true") return "Yes";
+    if (str.toLowerCase() === "false") return "No";
+  }
+  if (fmt === "currency" && !Number.isNaN(Number(val))) {
+    return `₹${Number(val).toLocaleString("en-IN")}`;
+  }
+  // Format ISO timestamps like 2026-12-09T00:00:00.0000000
+  const isoMatch = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(str);
+  if (isoMatch) {
+    const [, ymd, hh, mm, ss] = isoMatch;
+    const [y, m, d] = ymd.split("-").map(Number);
+    const hasNonZeroTime = hh !== undefined && (hh !== "00" || mm !== "00" || (ss && ss !== "00"));
+    const dt = new Date(y, m - 1, d, hasNonZeroTime ? Number(hh) : 0, hasNonZeroTime ? Number(mm) : 0);
+    if (!Number.isNaN(dt.getTime())) {
+      return hasNonZeroTime ? formatDate(dt, "dd MMM yyyy, h:mm a") : formatDate(dt, "dd MMM yyyy");
+    }
+  }
+  return str;
+}
 
 export default function OrganizationReportRunner() {
   const { id } = useParams();
@@ -20,6 +47,7 @@ export default function OrganizationReportRunner() {
   const [error, setError] = useState("");
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [result, setResult] = useState<ReportExecutionResult | null>(null);
+  const [runError, setRunError] = useState("");
 
   const load = useCallback(async () => {
     if (!reportId) return;
@@ -59,14 +87,34 @@ export default function OrganizationReportRunner() {
     }));
   }, [report, result]);
 
+  const sanitizeValues = (rawValues: Record<string, unknown>) => {
+    const cleaned: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(rawValues)) {
+      if (v === null || v === undefined) continue;
+      if (typeof v === "string" && v.trim() === "") continue;
+      if (Array.isArray(v) && v.length === 0) continue;
+      cleaned[k] = v;
+    }
+    return cleaned;
+  };
+
   const run = async () => {
     setRunning(true);
+    setRunError("");
     try {
-      const data = await orgReportsService.execute(reportId, values);
+      const data = await orgReportsService.execute(reportId, sanitizeValues(values));
       setResult(data);
     } catch (e) {
+      setResult(null);
+      const rawMsg = e instanceof Error ? e.message : "";
+      const friendly =
+        rawMsg && !/status code 4\d\d|status code 5\d\d|Request failed/i.test(rawMsg)
+          ? rawMsg
+          : "Could not run this report with the selected filters. Please check your filters and try again.";
+      setRunError(friendly);
       toast({
-        title: e instanceof Error ? e.message : "Execution failed",
+        title: "Report could not be generated",
+        description: friendly,
         variant: "destructive",
       });
     } finally {
@@ -77,7 +125,7 @@ export default function OrganizationReportRunner() {
   const doExport = async (format: "csv" | "excel" | "pdf") => {
     setExporting(format);
     try {
-      await orgReportsService.export(reportId, format, values);
+      await orgReportsService.export(reportId, format, sanitizeValues(values));
       toast({ title: `Exported ${format.toUpperCase()}` });
     } catch (e) {
       toast({
@@ -145,13 +193,29 @@ export default function OrganizationReportRunner() {
         <DynamicReportFilters
           parameters={report.parameters}
           values={values}
-          onChange={(name, value) => setValues((prev) => ({ ...prev, [name]: value }))}
+          onChange={(name, value) =>
+            setValues((prev) => {
+              const next = { ...prev };
+              if (value === "" || value === null || value === undefined) {
+                delete next[name];
+              } else {
+                next[name] = value;
+              }
+              return next;
+            })
+          }
         />
         <Button disabled={running} onClick={() => void run()}>
           {running ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Play className="mr-1.5 h-4 w-4" />}
           Run report
         </Button>
       </div>
+
+      {runError ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {runError}
+        </div>
+      ) : null}
 
       {result ? (
         <div className="space-y-4">
@@ -176,7 +240,7 @@ export default function OrganizationReportRunner() {
                         row[Object.keys(row).find((k) => k.toLowerCase() === c.column_key.toLowerCase()) ?? ""];
                       return (
                         <td key={c.column_key} className="px-3 py-2">
-                          {val === null || val === undefined ? "" : String(val)}
+                          {formatReportCellValue(val, c.format_type)}
                         </td>
                       );
                     })}

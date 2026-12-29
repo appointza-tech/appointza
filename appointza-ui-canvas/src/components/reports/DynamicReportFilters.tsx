@@ -11,10 +11,22 @@ type Props = {
 };
 
 export function DynamicReportFilters({ parameters, values, onChange, className }: Props) {
+  const dateOrderWeight = (p: ReportParameterDto) => {
+    const k = `${p.parameter_name} ${p.display_name || ""}`.toLowerCase();
+    if (/start|from/.test(k)) return -1;
+    if (/end|\bto\b/.test(k)) return 1;
+    return 0;
+  };
   const visible = (parameters ?? [])
     .filter((p) => p.is_visible)
     .slice()
-    .sort((a, b) => a.sort_order - b.sort_order);
+    .sort((a, b) => {
+      if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+      const da = dateOrderWeight(a);
+      const db = dateOrderWeight(b);
+      if (da !== db) return da - db;
+      return 0;
+    });
 
   if (visible.length === 0) return null;
 

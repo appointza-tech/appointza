@@ -108,11 +108,20 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
     is_active: true,
   });
 
+  const GATEWAY_ID_BY_NAME: Record<string, number> = {
+    razorpay: 1,
+    phonepe: 2,
+    stripe: 3,
+  };
+
   const handleInputChange = (field: string, value: any) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+    setFormData(prev => {
+      if (field === "gateway_name") {
+        const mappedId = GATEWAY_ID_BY_NAME[String(value).toLowerCase()] ?? 1;
+        return { ...prev, gateway_name: value, gateway_id: mappedId };
+      }
+      return { ...prev, [field]: value };
+    });
   };
 
   const handleEdit = (credential: PaymentGatewayCredentials) => {
@@ -529,16 +538,10 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
                 </Select>
               </div>
 
-              <div>
-                <Label htmlFor="gateway_id" className="text-sm sm:text-base">Gateway ID</Label>
-                <NumberInput
-                  id="gateway_id"
-                  min={1}
-                  value={formData.gateway_id}
-                  onValueChange={(gateway_id) => handleInputChange('gateway_id', gateway_id)}
-                  placeholder="Enter gateway ID"
-                  className="h-10 sm:h-11"
-                />
+              <div className="flex flex-col justify-end">
+                <p className="text-xs text-muted-foreground rounded-md border border-stone-200 bg-stone-50 px-3 py-2.5">
+                  Gateway ID is assigned automatically ({formData.gateway_name.toUpperCase()} · #{formData.gateway_id}). Enter the API Key and API Secret from your {formData.gateway_name} dashboard.
+                </p>
               </div>
 
               <div>

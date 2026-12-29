@@ -14,6 +14,7 @@ import EventBookingsPanel, {
   type EventBookingsPanelHandle,
 } from "@/components/organization/EventBookingsPanel";
 import UserAppointmentDetails from "@/components/organization/UserAppointmentDetails";
+import OnSpotRegistrationDialog from "@/components/organization/OnSpotRegistrationDialog";
 import RoomBookingDetailsDialog from "@/components/organization/RoomBookingDetailsDialog";
 import { AdminNewStayDialog } from "@/components/organization/AdminNewStayDialog";
 import { BookedAppoinmentRes, UpdateStatusReq } from "@/models/appoinment.model";
@@ -84,6 +85,14 @@ const OrganizationBookings = () => {
   const { id: globalLocationId, setId: setGlobalLocationId } = useGlobalId();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [isNewBookingOpen, setIsNewBookingOpen] = useState(
+    () => searchParams.get("new") === "1",
+  );
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setIsNewBookingOpen(true);
+    }
+  }, [searchParams]);
   const queryClient = useQueryClient();
   const organizationId = user?.organisationid || 1;
   const {
@@ -996,7 +1005,24 @@ const OrganizationBookings = () => {
       </AlertDialog>
 
       {selectedAppointment ? (
-        <UserAppointmentDetails
+        <OnSpotRegistrationDialog
+        open={isNewBookingOpen}
+        onOpenChange={(open) => {
+          setIsNewBookingOpen(open);
+          if (!open && searchParams.get("new") === "1") {
+            setSearchParams(
+              (prev) => {
+                const next = new URLSearchParams(prev);
+                next.delete("new");
+                return next;
+              },
+              { replace: true },
+            );
+          }
+        }}
+      />
+
+      <UserAppointmentDetails
           appointment={selectedAppointment}
           isOpen={isDetailsOpen}
           onClose={() => {

@@ -153,15 +153,6 @@ export function RoomStatusPanel({
     );
   }
 
-  if (loading) {
-    return (
-      <div className="flex items-center gap-2 py-12 text-[13px] text-[#667085]">
-        <Loader2 className="h-4 w-4 animate-spin text-[#2a5af5]" />
-        Loading status board…
-      </div>
-    );
-  }
-
   const asOfLabel = formatBoardDate(board?.as_of || asOfDate);
 
   return (
@@ -185,12 +176,22 @@ export function RoomStatusPanel({
           <Input
             type="date"
             value={asOfDate}
-            onChange={(e) => setAsOfDate(e.target.value || todayIsoLocal())}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val) setAsOfDate(val);
+            }}
             className={cn(org.input, "h-9 w-[160px]")}
             aria-label="Room status board date"
           />
         </div>
       </div>
+
+      {loading ? (
+        <div className="flex items-center gap-2 py-8 text-[13px] text-[#667085]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#2a5af5]" />
+          Loading status board…
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-2">
         {(board?.status_summary ?? []).map((item) => (

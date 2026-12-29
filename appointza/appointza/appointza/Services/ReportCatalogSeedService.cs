@@ -660,7 +660,7 @@ ORDER BY check_in DESC NULLS LAST, room_number",
                     "fin_service_revenue",
                     "Service-Wise Revenue",
                     "Sales & Finance",
-                    "Revenue inferred from appointment service line items in attributes JSON, joined to successful payments when present.",
+                    "Service-level revenue summary across bookings and completed payments.",
                     @"
 SELECT
   COALESCE(svc.servicename, item.service_name, 'Unknown service') AS service_name,
@@ -675,8 +675,10 @@ CROSS JOIN LATERAL (
     NULLIF(el->>'id', '')::bigint AS service_id
   FROM jsonb_array_elements(
     CASE
-      WHEN jsonb_typeof(COALESCE(a.attributes, '{}'::jsonb)->'servicelist') = 'array'
-        THEN a.attributes->'servicelist'
+      WHEN jsonb_typeof(COALESCE(a.attributes::jsonb, '{}'::jsonb)->'servicelist') = 'array'
+        THEN a.attributes::jsonb->'servicelist'
+      WHEN jsonb_typeof(COALESCE(a.attributes::jsonb, '{}'::jsonb)->'ServiceList') = 'array'
+        THEN a.attributes::jsonb->'ServiceList'
       ELSE '[]'::jsonb
     END
   ) el

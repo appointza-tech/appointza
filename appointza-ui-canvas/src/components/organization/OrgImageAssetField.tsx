@@ -97,9 +97,7 @@ export function OrgImageAssetField({
                   <X className="h-3.5 w-3.5" />
                 </Button>
               ) : null}
-              <span className="absolute bottom-2 left-2 rounded bg-black/55 px-1.5 py-0.5 font-mono text-[10px] text-white">
-                id: {id}
-              </span>
+
             </div>
           ))}
         </div>

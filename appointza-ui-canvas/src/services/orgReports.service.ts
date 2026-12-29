@@ -52,14 +52,23 @@ class OrgReportsService {
     const disposition = res.headers["content-disposition"] as string | undefined;
     const match = disposition?.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
     const fileName = match?.[1]?.replace(/['"]/g, "") || `report.${format === "excel" ? "xls" : format}`;
-    const url = window.URL.createObjectURL(res.data);
+    const contentType =
+      (res.headers["content-type"] as string | undefined) ||
+      (format === "pdf"
+        ? "application/pdf"
+        : format === "excel"
+          ? "application/vnd.ms-excel"
+          : "text/csv;charset=utf-8");
+    const blob = res.data instanceof Blob ? new Blob([res.data], { type: contentType }) : new Blob([res.data], { type: contentType });
+    const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = fileName;
+    a.style.display = "none";
     document.body.appendChild(a);
     a.click();
     a.remove();
-    window.URL.revokeObjectURL(url);
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 1500);
   }
 }
 

@@ -84,6 +84,31 @@ import {
 import { organisationQueryKey, useOrganisation } from "@/hooks/useOrganisation";
 import { useReferenceValues } from "@/hooks/useReferenceValues";
 
+const BUSINESS_TYPE_PRESETS: { code: string; label: string }[] = [
+  { code: "SALON_SPA", label: "Salon & Spa" },
+  { code: "CLINIC_HEALTHCARE", label: "Clinic & Healthcare" },
+  { code: "HOSPITALITY_STAYS", label: "Hotel, Resort & Homestay" },
+  { code: "TURF_SPORTS", label: "Turf & Sports Arena" },
+  { code: "FITNESS_WELLNESS", label: "Gym, Yoga & Wellness" },
+  { code: "IT_CONSULTANTS", label: "IT Consultants & Services" },
+  { code: "EDUCATION_COACHING", label: "Education & Coaching" },
+  { code: "EVENTS_EXPERIENCES", label: "Events & Experiences" },
+  { code: "AUTOMOTIVE_SERVICE", label: "Automotive & Car Care" },
+  { code: "PROFESSIONAL_SERVICES", label: "Professional Services" },
+];
+
+function formatBusinessTypeCode(code?: string | null): string {
+  const raw = (code || "").trim();
+  if (!raw) return "";
+  const preset = BUSINESS_TYPE_PRESETS.find((p) => p.code.toUpperCase() === raw.toUpperCase());
+  if (preset) return preset.label;
+  return raw
+    .replace(/[_-]+/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .replace(/\bIt\b/g, "IT");
+}
+
 /** Single-line address for cards — skips city/state/pin when already in addressline1. */
 function formatLocationCardAddress(loc: {
   addressline1?: string;
@@ -182,6 +207,7 @@ const LocationsScreen = ({
   
   // Pincode lookup state
   const [isLookingUpPincode, setIsLookingUpPincode] = useState(false);
+  const [pincodeTouched, setPincodeTouched] = useState(false);
   const [pincodeTimeout, setPincodeTimeout] = useState<NodeJS.Timeout | null>(null);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   
@@ -363,12 +389,16 @@ const LocationsScreen = ({
       
       if (data && data[0] && data[0].Status === 'Success' && data[0].PostOffice && data[0].PostOffice.length > 0) {
         const postOffice = data[0].PostOffice[0];
-        
+        const resolvedCountry = (postOffice.Country || 'India').trim();
+        const rawState = (postOffice.State || '').trim();
+        const resolvedState =
+          rawState && rawState.toLowerCase() !== resolvedCountry.toLowerCase() ? rawState : '';
+
         setLocation(prev => ({
           ...prev,
-          city: postOffice.District || '',
-          state: postOffice.State || '',
-          country: postOffice.Country || 'India',
+          city: (postOffice.District || '').trim(),
+          state: resolvedState,
+          country: resolvedCountry,
           pincode: pincode
         }));
         
@@ -691,9 +721,20 @@ const LocationsScreen = ({
       parsed: { lat: locationToEdit.latitude, lng: locationToEdit.longitude }
     });
     
+    const normalizedCountry = (locationToEdit.country || "India").trim().toLowerCase();
+    const stateLooksLikeCountry =
+      !locationToEdit.state?.trim() ||
+      locationToEdit.state.trim().toLowerCase() === normalizedCountry ||
+      locationToEdit.state.trim().toLowerCase() === "india";
+    if (stateLooksLikeCountry) {
+      locationToEdit.state = "";
+    }
     setLocation(locationToEdit);
     setImages(locationToEdit.images || []);
     setIsFromMap(!!locationToEdit.googlelocation);
+    if (stateLooksLikeCountry && /^\d{6}$/.test((locationToEdit.pincode || "").trim())) {
+      void lookupPincode(locationToEdit.pincode!.trim());
+    }
     setCustomUrlInput(normalizeCustomUrlSlug(locationToEdit.customurl) || "");
     
     // Load selected ReferenceValue IDs from facility_list
@@ -1024,9 +1065,8 @@ const LocationsScreen = ({
                           <Input
                             id="city"
                             value={location.city || ''}
-                            onChange={(e) => setLocation(prev => ({ ...prev, city: e.target.value.trim() }))}
+                            onChange={(e) => setLocation(prev => ({ ...prev, city: e.target.value }))}
                             placeholder="Enter city"
-                            disabled={isFromMap}
                             className={location.city ? "bg-green-50 border-green-300" : ""}
                           />
                           {location.city && (
@@ -1043,9 +1083,8 @@ const LocationsScreen = ({
                           <Input
                             id="state"
                             value={location.state || ''}
-                            onChange={(e) => setLocation(prev => ({ ...prev, state: e.target.value.trim() }))}
+                            onChange={(e) => setLocation(prev => ({ ...prev, state: e.target.value }))}
                             placeholder="Enter state"
-                            disabled={isFromMap}
                             className={location.state ? "bg-green-50 border-green-300" : ""}
                           />
                           {location.state && (
@@ -1068,6 +1107,7 @@ const LocationsScreen = ({
                               handlePincodeChange(value);
                             }}
                             onBlur={(e) => {
+                              setPincodeTouched(true);
                               if (e.target.value.trim().length === 6) {
                                 lookupPincode(e.target.value.trim());
                               }
@@ -1081,9 +1121,15 @@ const LocationsScreen = ({
                             </div>
                           )}
                         </div>
-                        <p className="text-xs text-gray-500 mt-1">
-                          Enter pincode to auto-fill city, state, and country
-                        </p>
+                        {pincodeTouched && (location.pincode || "").trim().length !== 6 ? (
+                          <p className="text-xs text-red-600 mt-1">
+                            Enter a valid 6-digit pincode.
+                          </p>
+                        ) : (
+                          <p className="text-xs text-gray-500 mt-1">
+                            Enter pincode to auto-fill city, state, and country
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -1498,9 +1544,9 @@ const LocationsScreen = ({
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="org-primary-type" className={org.label}>
-                        Primary type code
+                        Primary business type
                       </Label>
-                      <Input
+                      <select
                         id="org-primary-type"
                         value={organization.primarytypecode || ""}
                         onChange={(e) =>
@@ -1508,15 +1554,29 @@ const LocationsScreen = ({
                             prev ? { ...prev, primarytypecode: e.target.value } : null,
                           )
                         }
-                        placeholder="Enter primary type code"
-                        className={cn(org.input, "h-9")}
-                      />
+                        className={cn(org.input, "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm")}
+                      >
+                        <option value="">Select primary business type</option>
+                        {organization.primarytypecode &&
+                        !BUSINESS_TYPE_PRESETS.some(
+                          (p) => p.code.toUpperCase() === organization.primarytypecode!.toUpperCase(),
+                        ) ? (
+                          <option value={organization.primarytypecode}>
+                            {formatBusinessTypeCode(organization.primarytypecode)}
+                          </option>
+                        ) : null}
+                        {BUSINESS_TYPE_PRESETS.map((p) => (
+                          <option key={p.code} value={p.code}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="org-secondary-type" className={org.label}>
-                        Secondary type code
+                        Secondary business type
                       </Label>
-                      <Input
+                      <select
                         id="org-secondary-type"
                         value={organization.secondarytypecode || ""}
                         onChange={(e) =>
@@ -1524,9 +1584,23 @@ const LocationsScreen = ({
                             prev ? { ...prev, secondarytypecode: e.target.value } : null,
                           )
                         }
-                        placeholder="Enter secondary type code"
-                        className={cn(org.input, "h-9")}
-                      />
+                        className={cn(org.input, "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm")}
+                      >
+                        <option value="">None</option>
+                        {organization.secondarytypecode &&
+                        !BUSINESS_TYPE_PRESETS.some(
+                          (p) => p.code.toUpperCase() === organization.secondarytypecode!.toUpperCase(),
+                        ) ? (
+                          <option value={organization.secondarytypecode}>
+                            {formatBusinessTypeCode(organization.secondarytypecode)}
+                          </option>
+                        ) : null}
+                        {BUSINESS_TYPE_PRESETS.map((p) => (
+                          <option key={p.code} value={p.code}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 

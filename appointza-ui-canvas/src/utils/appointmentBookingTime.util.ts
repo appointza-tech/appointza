@@ -67,3 +67,34 @@ export function isTimeSlotInPastForToday(
   if (!start) return false;
   return start.getTime() <= now.getTime();
 }
+
+/** Returns YYYY-MM-DD and minutes-since-midnight in Asia/Kolkata (IST, UTC+05:30). */
+function getIstDateAndMinutes(date: Date): { dateKey: string; minutes: number } {
+  const istMs = date.getTime() + (5 * 60 + 30) * 60 * 1000;
+  const ist = new Date(istMs);
+  const y = ist.getUTCFullYear();
+  const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(ist.getUTCDate()).padStart(2, "0");
+  const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes() + ist.getUTCSeconds() / 60;
+  return { dateKey: `${y}-${m}-${d}`, minutes };
+}
+
+/** True when selectedDate is today in IST and the slot start time has already passed in IST. */
+export function isTimeSlotInPastForTodayIst(
+  selectedDate: Date,
+  fromtime: string | undefined | null,
+  now: Date = new Date(),
+): boolean {
+  if (!fromtime) return false;
+  const selectedKey = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}-${String(selectedDate.getDate()).padStart(2, "0")}`;
+  const { dateKey: todayIstKey, minutes: nowIstMinutes } = getIstDateAndMinutes(now);
+  if (selectedKey !== todayIstKey) return false;
+  const ms = parseDotNetTimeSpanToMilliseconds(fromtime);
+  if (ms != null && Number.isFinite(ms)) {
+    return ms / 60000 <= nowIstMinutes;
+  }
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(fromtime).trim());
+  if (!m) return false;
+  const slotMinutes = parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + parseInt(m[3] || "0", 10) / 60;
+  return slotMinutes <= nowIstMinutes;
+}

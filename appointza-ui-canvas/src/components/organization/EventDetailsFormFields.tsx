@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Label } from "@/components/ui/label";
@@ -125,6 +125,8 @@ export function EventDetailsFormFields({
   onEventImagesChange,
 }: EventDetailsFormFieldsProps) {
   const selectTriggerClass = cn(org.selectTrigger);
+  const [nameTouched, setNameTouched] = useState(false);
+  const nameError = nameTouched && !event.event_name.trim() ? "Event name is required." : "";
 
   return (
     <div className="grid gap-5">
@@ -136,9 +138,12 @@ export function EventDetailsFormFields({
           id={`${idPrefix}-name`}
           value={event.event_name}
           onChange={(e) => setEvent({ ...event, event_name: e.target.value })}
+          onBlur={() => setNameTouched(true)}
+          aria-invalid={Boolean(nameError)}
           placeholder="Enter event name"
-          className={serviceFormInputClass}
+          className={cn(serviceFormInputClass, nameError && "border-red-500 focus-visible:ring-red-200")}
         />
+        {nameError ? <p className="text-xs text-red-600">{nameError}</p> : null}
       </div>
 
       <div className="grid gap-2">

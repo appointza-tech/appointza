@@ -29,7 +29,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import FileViewer from "@/components/common/FileViewer";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
-import { getAppointmentStatusPresentation } from "@/utils/appointmentStatus.util";
+import { getAppointmentStatusPresentation, normalizeAppointmentStatusCode } from "@/utils/appointmentStatus.util";
+import { formatAppointmentTime } from "@/utils/appointmentTime.util";
 
 interface UserAppointmentDetailsProps {
   appointment: BookedAppoinmentRes;
@@ -322,7 +323,13 @@ const UserAppointmentDetails = ({ appointment, isOpen, onClose }: UserAppointmen
                     {format(new Date(currentAppointment.appoinmentdate), "EEEE, MMMM do, yyyy")}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {format(new Date(currentAppointment.appoinmentdate), "h:mm a")}
+                    {(() => {
+                      const fromLabel = formatAppointmentTime(currentAppointment.fromtime);
+                      const toLabel = formatAppointmentTime(currentAppointment.totime);
+                      if (fromLabel && toLabel) return `${fromLabel} – ${toLabel}`;
+                      if (fromLabel) return fromLabel;
+                      return format(new Date(currentAppointment.appoinmentdate), "h:mm a");
+                    })()}
                   </p>
                 </div>
 
@@ -341,9 +348,11 @@ const UserAppointmentDetails = ({ appointment, isOpen, onClose }: UserAppointmen
                   </div>
                   <p className="text-sm font-semibold">₹{getTotalPrice()}</p>
                   <div className="flex items-center space-x-2">
-                    <Badge variant={currentAppointment.ispaid ? "default" : "secondary"}>
-                      {currentAppointment.ispaid ? "Paid" : "Pending"}
-                    </Badge>
+                    {currentAppointment.ispaid ? (
+                      <Badge variant="default">Paid</Badge>
+                    ) : normalizeAppointmentStatusCode(currentAppointment.statuscode) !== "CANCELLED" ? (
+                      <Badge variant="secondary">Payment pending</Badge>
+                    ) : null}
                     {getStatusBadge()}
                   </div>
                 </div>

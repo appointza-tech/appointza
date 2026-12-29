@@ -144,6 +144,7 @@ const AppointmentBooking = () => {
 
   // State
   const [isLoading, setIsLoading] = useState(false);
+  const [orgLogoFailed, setOrgLogoFailed] = useState(false);
   const [organisationDetails, setOrganisationDetails] = useState<Organisation | null>(null);
   const [locationDetails, setLocationDetails] = useState<OrganisationLocation | null>(null);
   const [services, setServices] = useState<OrganisationServices[]>([]);
@@ -1423,29 +1424,32 @@ const AppointmentBooking = () => {
         {/* Header — org & location */}
         <div className="border-b border-gray-100 py-4 sm:py-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-orange-500 to-pink-500 text-lg font-bold text-white">
-              {organisationDetails?.organisationlogo ? (
-                <img
-                  src={filesService.get(organisationDetails.organisationlogo)}
-                  alt={organisationDetails.name}
-                  className="h-full w-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
-                />
-              ) : organisationDetails?.imageid ? (
-                <img
-                  src={filesService.get(organisationDetails.imageid)}
-                  alt={organisationDetails.name}
-                  className="h-full w-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
-                />
-              ) : (
-                (organisationDetails?.name || "A").charAt(0).toUpperCase()
-              )}
-            </div>
+            {(() => {
+              const rawLogo =
+                (organisationDetails as any)?.logo_url ||
+                organisationDetails?.organisationlogo ||
+                organisationDetails?.imageid;
+              const logoSrc =
+                rawLogo && !orgLogoFailed
+                  ? typeof rawLogo === "string" && /^(https?:\/\/|\/)/i.test(rawLogo)
+                    ? rawLogo
+                    : filesService.get(rawLogo)
+                  : "";
+              return (
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-orange-500 to-pink-500 text-lg font-bold text-white">
+                  {logoSrc ? (
+                    <img
+                      src={logoSrc}
+                      alt={organisationDetails?.name || "Organisation logo"}
+                      className="h-full w-full object-cover bg-white"
+                      onError={() => setOrgLogoFailed(true)}
+                    />
+                  ) : (
+                    (organisationDetails?.name || "A").charAt(0).toUpperCase()
+                  )}
+                </div>
+              );
+            })()}
             <div className="min-w-0">
               <h1 className="text-2xl font-bold truncate">
                 {rescheduleAppointmentId > 0
