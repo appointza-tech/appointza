@@ -56,6 +56,7 @@ import { FilesService } from "@/services/files.service";
 import { useLocation } from "@/hooks/useLocation";
 import { useLocationList } from "@/hooks/useLocationList";
 import IntegrationTokenPanel from "@/components/organization/IntegrationTokenPanel";
+import { AssetPickerDialog } from "@/components/templateBuilder/AssetPickerDialog";
 import ReferenceValuesPage from "@/pages/organization/ReferenceValues";
 
 /** Settings nav — vertical sidebar on desktop. Mobile uses a select dropdown. */
@@ -255,6 +256,7 @@ const OrganizationProfile = () => {
   );
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [profilePhotoPickerOpen, setProfilePhotoPickerOpen] = useState(false);
   const [profileImageVersion, setProfileImageVersion] = useState(0);
   const [profileImageBlobUrl, setProfileImageBlobUrl] = useState("");
   const [isProfileImageLoading, setIsProfileImageLoading] = useState(false);
@@ -611,11 +613,7 @@ const OrganizationProfile = () => {
   };
 
   // Handle profile image upload
-  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    event.target.value = "";
-
+  const handleSelectProfileAsset = async (imageId: number) => {
     if (!isAuthenticated || !userId || !profile.id) {
       toast({
         title: "Error",
@@ -627,13 +625,6 @@ const OrganizationProfile = () => {
 
     setIsUploadingImage(true);
     try {
-      const uploadedFiles = await filesService.upload([file]);
-
-      if (!uploadedFiles?.length) {
-        throw new Error("No file ID returned from upload");
-      }
-
-      const imageId = uploadedFiles[0];
       const updatedProfile = { ...profile, profileimage: imageId };
       setProfile(updatedProfile);
       setProfileImageVersion((v) => v + 1);
@@ -939,17 +930,11 @@ const OrganizationProfile = () => {
                   )}
                 </div>
                 <div className="w-full min-w-0 text-center md:w-auto md:text-left">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageUpload}
-                    className="hidden"
-                    id="profile-image-upload"
-                  />
                   <Button
+                    type="button"
                     variant="outline"
                     disabled={isUploadingImage}
-                    onClick={() => document.getElementById('profile-image-upload')?.click()}
+                    onClick={() => setProfilePhotoPickerOpen(true)}
                     className={cn(org.btnOutline, "mb-2 min-h-11 w-full touch-manipulation md:w-auto")}
                   >
                     {isUploadingImage ? (
@@ -957,13 +942,18 @@ const OrganizationProfile = () => {
                     ) : (
                       <Camera className="h-4 w-4 shrink-0 text-blue-600" />
                     )}
-                    {isUploadingImage
-                      ? "Uploading…"
-                      : profile.profileimage === 0
-                        ? "Upload Photo"
-                        : "Change Photo"}
+                    {isUploadingImage ? "Saving…" : "Choose image from assets"}
                   </Button>
-                  <p className="text-xs text-stone-500 md:text-sm">JPG, PNG or GIF. Max size 2MB.</p>
+                  <p className="text-xs text-stone-500 md:text-sm">Pick an existing asset or upload a new image in the asset picker.</p>
+                  <AssetPickerDialog
+                    open={profilePhotoPickerOpen}
+                    onOpenChange={setProfilePhotoPickerOpen}
+                    title="Choose profile photo from assets"
+                    onSelect={(id) => {
+                      setProfilePhotoPickerOpen(false);
+                      void handleSelectProfileAsset(id);
+                    }}
+                  />
                 </div>
               </div>
             </div>
