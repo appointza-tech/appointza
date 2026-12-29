@@ -9,6 +9,7 @@ import {
 } from "./assistantPanel";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { trackBusinessActivated } from "@/lib/analytics";
 import { assistantService } from "@/services/assistant.service";
 import { supportTicketService } from "@/services/supportTicket.service";
 import { SUPPORT_TICKET_MODULES } from "@/models/supportTicket.model";
@@ -313,6 +314,19 @@ export function AssistantWidget() {
           confirmToken: token,
         });
         applyResponse(response, true);
+        const activation = response?.businessActivation;
+        if (
+          activation?.is_first_catalog_item === true &&
+          (activation.first_item_type === "service" ||
+            activation.first_item_type === "event" ||
+            activation.first_item_type === "room")
+        ) {
+          trackBusinessActivated({
+            org_id: activation.org_id ?? null,
+            location_id: activation.location_id ?? null,
+            first_item_type: activation.first_item_type,
+          });
+        }
       } catch (err) {
         pushAssistant(
           getApiErrorMessage(

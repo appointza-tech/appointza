@@ -146,9 +146,16 @@ namespace appointza.Services
             // BUG-68: EnsureSchema on Save (Select already does). First insert after restart
             // must not fail when a bootstrap column/table is still missing.
             await HospitalitySchemaBootstrap.EnsureSchemaTransaction(db);
-            return room.id > 0
-                ? await UpdateTransaction(db, room)
-                : await InsertTransaction(db, room);
+            if (room.id > 0)
+            {
+                var updated = await UpdateTransaction(db, room);
+                updated.is_first_catalog_item = false;
+                return updated;
+            }
+            var isFirst = await BusinessActivationCatalog.IsCatalogEmptyTransaction(db, room.organisation_id);
+            var inserted = await InsertTransaction(db, room);
+            inserted.is_first_catalog_item = isFirst;
+            return inserted;
         }
 
         public async Task<OrganisationRoom> InsertTransaction(IDb db, OrganisationRoom room)

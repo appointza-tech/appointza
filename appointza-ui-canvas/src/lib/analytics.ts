@@ -458,6 +458,171 @@ export function trackJsError(message: string, route?: string): boolean {
   });
 }
 
+
+export type FirstCatalogItemType = "service" | "event" | "room";
+
+export interface BusinessActivatedParams {
+  org_id?: number | string | null;
+  location_id?: number | string | null;
+  first_item_type: FirstCatalogItemType;
+}
+
+/** Shape of the server flag returned on service/event/room create responses. */
+export interface CatalogCreateResult {
+  is_first_catalog_item?: boolean | null;
+  organisationid?: number | string | null;
+  organisation_id?: number | string | null;
+  organisationlocationid?: number | string | null;
+  organisation_location_id?: number | string | null;
+}
+
+export const BUSINESS_ACTIVATED_EVENT = "business_activated";
+export const ADS_BUSINESS_ACTIVATED_EVENT = "ads_conversion_business_activated";
+const BUSINESS_ACTIVATED_STORAGE_PREFIX = "appointza_business_activated_";
+const GTAG_JS_MARKER = "appointza-gtag-js";
+let gtagConfiguredWithoutPageView = false;
+
+export function businessActivationStorageKey(orgId: number | string): string {
+  return `${BUSINESS_ACTIVATED_STORAGE_PREFIX}${String(orgId)}`;
+}
+
+function hasBusinessActivationBeenSent(orgId: number | string): boolean {
+  try {
+    return window.localStorage?.getItem(businessActivationStorageKey(orgId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markBusinessActivationSent(orgId: number | string): void {
+  try {
+    window.localStorage?.setItem(businessActivationStorageKey(orgId), "1");
+  } catch {
+    /* storage unavailable: server flag still prevents repeats for later creates */
+  }
+}
+
+/**
+ * Load gtag.js for the GA4 measurement id directly (not GTM).
+ *
+ * Why not GTM: on admin routes GTM is never loaded, and loading the container would run
+ * its tags, including the GA4 config that sends a page_view (and the old
+ * ads_conversion_Sign_up_1 "Create event" rule listens to page_view). gtag.js loaded with
+ * config send_page_view:false sends only the events we push, so admin page views stay
+ * untracked. If GTM already loaded GA earlier in this SPA session (user came from a public
+ * page), the existing gtag is reused.
+ */
+function injectGtagJsIfNeeded(): void {
+  if (typeof document === "undefined") return;
+  if (document.querySelector("script[data-" + GTAG_JS_MARKER + '="1"]')) return;
+  if (
+    document.querySelector(
+      'script[src*="googletagmanager.com/gtag/js?id=' + GA4_MEASUREMENT_ID + '"]',
+    )
+  ) {
+    return;
+  }
+  const script = document.createElement("script");
+  script.async = true;
+  script.src = "https://www.googletagmanager.com/gtag/js?id=" + GA4_MEASUREMENT_ID;
+  script.setAttribute("data-" + GTAG_JS_MARKER, "1");
+  document.head.appendChild(script);
+}
+
+/**
+ * Fires GA4 business_activated plus ads_conversion_business_activated exactly once per
+ * organisation, when the server says the created service/event/room was the organisation's
+ * first catalog item. Works on admin routes (/organization/*) where normal tracking is off:
+ * ga-disable-G-5ZDVW9ZXN9 is lifted only until both hits are sent (event_callback), then
+ * restored. No page_view is sent.
+ */
+export function trackBusinessActivated(params: BusinessActivatedParams): boolean {
+  if (typeof window === "undefined") return false;
+  const orgId = params?.org_id;
+  if (orgId === undefined || orgId === null || String(orgId).trim() === "" || !(Number(orgId) > 0)) {
+    return false;
+  }
+  const itemType = params.first_item_type;
+  if (itemType !== "service" && itemType !== "event" && itemType !== "room") return false;
+  if (hasBusinessActivationBeenSent(orgId)) return false;
+
+  const gtag = ensureGtag();
+  if (!gtag) return false;
+
+  const disableKey = ("ga-disable-" + GA4_MEASUREMENT_ID) as "ga-disable-G-5ZDVW9ZXN9";
+  const wasDisabled = window[disableKey] === true;
+
+  // Lift the admin disable before configuring, so the config command is not dropped.
+  if (wasDisabled) window[disableKey] = false;
+
+  injectGtagJsIfNeeded();
+  if (!gtagConfiguredWithoutPageView) {
+    gtagConfiguredWithoutPageView = true;
+    gtag("js", new Date());
+    gtag("config", GA4_MEASUREMENT_ID, { send_page_view: false });
+  }
+
+  const cleanParams = sanitizeParams({
+    org_id: typeof orgId === "string" ? orgId : Number(orgId),
+    location_id:
+      params.location_id === undefined || params.location_id === null
+        ? undefined
+        : params.location_id,
+    first_item_type: itemType,
+    page_area: "admin",
+  });
+
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    if (wasDisabled) window[disableKey] = true;
+  };
+
+
+  gtag("event", BUSINESS_ACTIVATED_EVENT, {
+    ...cleanParams,
+    transport_type: "beacon",
+  });
+  gtag("event", ADS_BUSINESS_ACTIVATED_EVENT, {
+    ...cleanParams,
+    transport_type: "beacon",
+    event_callback: restore,
+    event_timeout: 2000,
+  });
+  // Fallback if gtag.js never loads (ad blocker) or the callback never runs.
+  window.setTimeout(restore, 4000);
+
+  markBusinessActivationSent(orgId);
+  return true;
+}
+
+/**
+ * Call after a service/event/room create API call succeeds. Fires only when the server
+ * returned is_first_catalog_item = true.
+ */
+export function maybeTrackBusinessActivatedFromCreate(
+  item: CatalogCreateResult | null | undefined,
+  firstItemType: FirstCatalogItemType,
+): boolean {
+  try {
+    if (!item || item.is_first_catalog_item !== true) return false;
+    const orgId = item.organisationid ?? item.organisation_id ?? null;
+    const locationId = item.organisationlocationid ?? item.organisation_location_id ?? null;
+    return trackBusinessActivated({
+      org_id: orgId,
+      location_id: locationId,
+      first_item_type: firstItemType,
+    });
+  } catch {
+    return false;
+  }
+}
+
+export function __resetBusinessActivationForTest(): void {
+  gtagConfiguredWithoutPageView = false;
+}
+
 export function __resetAnalyticsForTest(): void {
   activeContext = {};
   apiErrorLastSent.clear();

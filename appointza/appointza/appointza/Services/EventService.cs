@@ -192,6 +192,8 @@ namespace appointza.Services
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
+                eventItem.is_first_catalog_item =
+                    await BusinessActivationCatalog.IsCatalogEmptyTransaction(db, eventItem.organisation_id);
                 await this.InsertTransaction(db, eventItem);
             }
             return eventItem;

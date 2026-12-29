@@ -185,6 +185,8 @@ namespace appointza.Models.Hospitality
         public bool has_active_booking { get; set; }
         /// <summary>True when the org UI should show guest/stay actions for the requested date. Not stored.</summary>
         public bool can_manage { get; set; }
+        /// <summary>True when this create was the organisation's first service, event, or room. Not stored; analytics only.</summary>
+        public bool is_first_catalog_item { get; set; }
 
         [JsonIgnore] public string capacity_json { get => JsonSerializer.Serialize(capacity ?? new()); set => capacity = DeserializeObject(value, new RoomCapacityData()); }
         [JsonIgnore] public string pricing_json { get => JsonSerializer.Serialize(pricing ?? new()); set => pricing = DeserializeObject(value, new RoomPricingData()); }

@@ -93,6 +93,13 @@ namespace appointza.AI.Tools
             var saved = await _events.Insert(item);
             return new AssistantToolResult
             {
+                businessActivation = new appointza.AI.Models.BusinessActivationDto
+                {
+                    is_first_catalog_item = saved.is_first_catalog_item,
+                    first_item_type = "event",
+                    org_id = saved.organisation_id,
+                    location_id = saved.organisation_location_id,
+                },
                 success = true,
                 actionId = Name,
                 message = $"Event \"{saved.event_name}\" created for {date:yyyy-MM-dd} (id {saved.id}).",
