@@ -26,6 +26,36 @@ namespace appointza.Middlewares
             return false;
         }
 
+        /// <summary>Page navigation (not /api, not a static asset) that search engines could index.</summary>
+        static bool IsHtmlNavigation(HttpRequest request, string path)
+        {
+            if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method)) return false;
+            if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)) return false;
+            if (path.StartsWith("/health", StringComparison.OrdinalIgnoreCase)) return false;
+            if (MarketingSpaRouting.LooksLikeStaticAsset(path)) return false;
+            return true;
+        }
+
+        static async Task WriteBusinessSiteNotFoundAsync(HttpContext context)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers["X-Robots-Tag"] = "noindex";
+            if (HttpMethods.IsHead(context.Request.Method)) return;
+            await context.Response.WriteAsync(
+                "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\" />" +
+                "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />" +
+                "<meta name=\"robots\" content=\"noindex\" /><title>Business site not found | Appointza</title>" +
+                "<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;" +
+                "font-family:Inter,system-ui,sans-serif;background:#f5f7f9;color:#1a1a1a}main{text-align:center;padding:2rem}" +
+                "h1{font-size:1.5rem;margin:0 0 .5rem}p{color:#5b6572;margin:0 0 1.25rem}a{color:#2a5af5;text-decoration:none;font-weight:500}</style>" +
+                "</head><body><main><h1>Business site not found</h1>" +
+                "<p>This business website does not exist or is no longer active.</p>" +
+                "<p><a href=\"https://appointza.com/\">Go to Appointza</a> &middot; <a href=\"https://appointza.com/explore\">Explore businesses</a></p>" +
+                "</main></body></html>");
+        }
+
         public async Task InvokeAsync(
             HttpContext context,
             OrganisationService organisationService,
@@ -45,8 +75,11 @@ namespace appointza.Middlewares
 
                 if (!string.IsNullOrEmpty(customUrlSlug))
                 {
-                    // Skip DB work for SPA assets (/template/*, JS/CSS). Resolve only for / and /api/*.
-                    if (NeedsOrganisationResolve(path))
+                    var isHtmlNavigation = IsHtmlNavigation(context.Request, path);
+
+                    // Skip DB work for SPA assets (/template/*, JS/CSS). Resolve for /, /api/* and page navigations
+                    // so unknown/inactive business subdomains can return a real 404 instead of the SPA shell (200).
+                    if (NeedsOrganisationResolve(path) || isHtmlNavigation)
                     {
                         _logger.LogInformation("Processing request for custom URL subdomain: {CustomUrl}", customUrlSlug);
 
@@ -74,6 +107,13 @@ namespace appointza.Middlewares
                         {
                             _logger.LogWarning("No organization found for custom URL: {CustomUrl}", customUrlSlug);
                             context.Items["OrganizationId"] = 0;
+
+                            // SC-5: unknown or inactive business subdomain -> real HTTP 404 (not the homepage shell).
+                            if (isHtmlNavigation)
+                            {
+                                await WriteBusinessSiteNotFoundAsync(context);
+                                return;
+                            }
                         }
 
                         // Server-side redirect: subdomain root → same renderer as /template/{orgloctempid}
