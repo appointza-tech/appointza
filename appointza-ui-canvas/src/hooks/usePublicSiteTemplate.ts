@@ -98,9 +98,8 @@ export function usePublicSiteTemplate(locationId: number): UsePublicSiteTemplate
       setFromCache(false);
     }
 
-    if (canUseCache) {
-      return;
-    }
+    // Always revalidate in the background via If-None-Match ETag (stale-while-revalidate)
+    // so subdomain origins never serve stale cached HTML after updates on appointza.com.
 
     let cancelled = false;
 

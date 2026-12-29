@@ -699,9 +699,66 @@ namespace appointza.Controllers
                 output += bookingScript;
             }
 
+            output = StripEmptyDataSections(output);
+            output = InjectScrolledHeaderContrastFix(output);
             output = PublicTemplateContactForm.Inject(output, organisationId, apiBaseUrl);
 
             return output;
+        }
+
+        private static string InjectScrolledHeaderContrastFix(string html)
+        {
+            if (string.IsNullOrEmpty(html) || html.Contains("appointza-scrolled-header-fix", StringComparison.OrdinalIgnoreCase))
+                return html;
+
+            const string snippet = @"<style id=""appointza-scrolled-header-fix"">
+section[id] { scroll-margin-top: 88px; }
+header.az-header-scrolled, nav.az-header-scrolled {
+  background: rgba(15, 23, 42, 0.94) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.16) !important;
+  color: #ffffff !important;
+  z-index: 1000 !important;
+}
+header.az-header-scrolled a:not([class*=""btn""]):not([class*=""cta""]),
+header.az-header-scrolled span,
+header.az-header-scrolled h1,
+header.az-header-scrolled h2,
+nav.az-header-scrolled a:not([class*=""btn""]):not([class*=""cta""]),
+nav.az-header-scrolled span {
+  color: #ffffff !important;
+}
+</style>
+<script>
+(function(){
+  function isTransparentBg(bg){
+    if(!bg || bg === 'transparent') return true;
+    var m = bg.match(/rgba?(s*d+s*,s*d+s*,s*d+(?:s*,s*([0-9.]+))?s*)/i);
+    if(!m) return false;
+    return m[1] !== undefined && parseFloat(m[1]) < 0.7;
+  }
+  function init(){
+    var headers = Array.prototype.slice.call(document.querySelectorAll('header, nav')).filter(function(el){
+      var cs = window.getComputedStyle(el);
+      return (cs.position === 'fixed' || cs.position === 'sticky') && isTransparentBg(cs.backgroundColor);
+    });
+    if(!headers.length) return;
+    function update(){
+      var scrolled = window.scrollY > 24;
+      headers.forEach(function(el){ el.classList.toggle('az-header-scrolled', scrolled); });
+    }
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+  }
+  if(document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', init); } else { init(); }
+})();
+</script>";
+
+            var bodyEnd = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+            return bodyEnd >= 0
+                ? html.Insert(bodyEnd, snippet)
+                : html + snippet;
         }
 
         [HttpPost("ResolveTemplateBySubdomain")]
@@ -1059,7 +1116,7 @@ namespace appointza.Controllers
                     var eventTemplate = loop
                         .Replace("{{event_name}}", evt.event_name ?? "")
                         .Replace("{{event_date}}", evt.event_date?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? formattedEventDate)
-                        .Replace("{{from_date}}", evt.from_date?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "")
+                        .Replace("{{from_date}}", evt.from_date?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? formattedEventDate)
                         .Replace("{{to_date}}", evt.to_date?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "")
                         .Replace("{{start_time}}", FormatTime12h(ResolveEventStartTime(evt)))
                         .Replace("{{end_time}}", FormatTime12h(ResolveEventEndTime(evt)))
@@ -1080,14 +1137,18 @@ namespace appointza.Controllers
                     }
                     eventTemplate = eventTemplate.Replace("{{entry_amount}}", formattedAmount);
 
-                    // Inject event date & time when the saved template omits schedule tokens.
+                    // Inject event date & time when the saved template omits schedule tokens or date rendered empty.
                     var hasScheduleToken = loop.Contains("{{event_schedule}}", StringComparison.OrdinalIgnoreCase)
                         || loop.Contains("{{event_time}}", StringComparison.OrdinalIgnoreCase)
                         || loop.Contains("{{start_time}}", StringComparison.OrdinalIgnoreCase);
-                    var hasDateToken = loop.Contains("{{event_date}}", StringComparison.OrdinalIgnoreCase)
-                        || loop.Contains("{{from_date}}", StringComparison.OrdinalIgnoreCase);
-                    var scheduleToInject = hasDateToken ? formattedEventTime : formattedSchedule;
-                    if (!hasScheduleToken && !string.IsNullOrWhiteSpace(scheduleToInject))
+                    var hasRenderedDate = !string.IsNullOrWhiteSpace(formattedEventDate)
+                        && eventTemplate.Contains(formattedEventDate, StringComparison.OrdinalIgnoreCase);
+                    var hasRenderedTime = !string.IsNullOrWhiteSpace(formattedEventTime)
+                        && eventTemplate.Contains(formattedEventTime, StringComparison.OrdinalIgnoreCase);
+                    var scheduleToInject = !hasRenderedDate && !hasRenderedTime
+                        ? formattedSchedule
+                        : (!hasRenderedDate ? formattedEventDate : (!hasRenderedTime ? formattedEventTime : ""));
+                    if ((!hasScheduleToken || !hasRenderedDate) && !string.IsNullOrWhiteSpace(scheduleToInject))
                     {
                         var safeSchedule = System.Net.WebUtility.HtmlEncode(scheduleToInject);
                         var scheduleMarkup = $"<p class=\"appointza-event-schedule\">{safeSchedule}</p>";
@@ -1307,7 +1368,45 @@ namespace appointza.Controllers
                     .Replace("{{place.image_url}}", place.image_url ?? "")
                     .Replace("{{place.map_url}}", place.map_url ?? ""));
 
+            var guestServices = (profile?.guest_services ?? []).Where(g => g.is_active && !string.IsNullOrWhiteSpace(g.name)).ToList();
+            html = ApplyConditionalSection(html, "{{#hasguestservices}}", "{{/hasguestservices}}", guestServices.Count > 0);
+            html = ApplyLoopSection(html, "{{#guest_services}}", "{{/guest_services}}", guestServices, (loop, svc) =>
+                loop
+                    .Replace("{{guest_service.name}}", svc.name ?? "")
+                    .Replace("{{guest_service.description}}", svc.description ?? "")
+                    .Replace("{{guest_service.price}}", svc.price ?? "")
+                    .Replace("{{guest_service.category}}", svc.category ?? "")
+                    .Replace("{{guest_service.icon}}", svc.icon ?? ""));
+
+            var emptyReviews = new List<object>();
+            html = ApplyConditionalSection(html, "{{#hasreviews}}", "{{/hasreviews}}", false);
+            html = ApplyLoopSection(html, "{{#reviews}}", "{{/reviews}}", emptyReviews, (loop, _) => loop);
+
+            html = StripEmptyDataSections(html);
+
             return html;
+        }
+
+        private const string EmptyLoopSentinel = "<!--az-empty-loop-->";
+
+        private static string StripEmptyDataSections(string html)
+        {
+            if (string.IsNullOrEmpty(html) || !html.Contains(EmptyLoopSentinel, StringComparison.Ordinal))
+                return html;
+
+            html = Regex.Replace(
+                html,
+                @"<section\b[^>]*>(?:(?!</?section\b)[\s\S])*?" + Regex.Escape(EmptyLoopSentinel) + @"(?:(?!</?section\b)[\s\S])*?</section>",
+                m =>
+                {
+                    var block = m.Value;
+                    if (Regex.IsMatch(block, @"<(?:form|iframe|article)\b|/book\?|/book-appointment/|/user/events/", RegexOptions.IgnoreCase))
+                        return block.Replace(EmptyLoopSentinel, "");
+                    return "";
+                },
+                RegexOptions.IgnoreCase);
+
+            return html.Replace(EmptyLoopSentinel, "");
         }
 
         private static string ResolveRoomCode(OrganisationRoom room)
@@ -1451,7 +1550,7 @@ namespace appointza.Controllers
 
             if (items == null || items.Count == 0)
             {
-                return template.Substring(0, startIdx) + template.Substring(endIdx + endMarker.Length);
+                return template.Substring(0, startIdx) + EmptyLoopSentinel + template.Substring(endIdx + endMarker.Length);
             }
 
             var loopTemplate = template.Substring(startIdx + startMarker.Length, endIdx - startIdx - startMarker.Length);

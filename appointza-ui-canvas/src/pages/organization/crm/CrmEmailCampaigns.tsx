@@ -276,7 +276,7 @@ export default function CrmEmailCampaigns() {
               </div>
             </div>
             <Button type="button" size="sm" variant="outline" asChild>
-              <Link to="/organization/profile?tab=email">
+              <Link to="/organization/crm/email/settings">
                 {connectionStatus?.connected ? "Manage connection" : "Connect in Settings"}
               </Link>
             </Button>

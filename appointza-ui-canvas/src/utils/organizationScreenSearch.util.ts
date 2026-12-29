@@ -280,14 +280,14 @@ const ORGANIZATION_SCREEN_SEARCH_ITEMS: OrgScreenSearchItem[] = [
   {
     id: "settings-whatsapp",
     label: "WhatsApp integration",
-    to: "/organization/profile?tab=whatsapp",
+    to: "/organization/crm/whatsapp/settings",
     group: "Settings",
     keywords: ["whatsapp", "integration", "settings"],
   },
   {
     id: "settings-email",
     label: "Email integration",
-    to: "/organization/profile?tab=email",
+    to: "/organization/crm/email/settings",
     group: "Settings",
     keywords: ["email", "smtp", "integration", "settings"],
   },

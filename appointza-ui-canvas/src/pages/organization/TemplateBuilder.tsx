@@ -19,9 +19,28 @@ import {
   Images,
   Loader2,
   MoreHorizontal,
+  Palette,
   Pencil,
   Plus,
+  Save,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  TEMPLATE_THEME_PRESETS,
+  applyThemeOverrideToHtml,
+  requiresOverwriteConfirmation,
+  shouldOpenInBlocksMode,
+  type TemplateThemePreset,
+} from "@/utils/templateBuilder/builderHelpers";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
@@ -87,16 +106,7 @@ type BuilderMode = "blocks" | "html";
 type LeftTab = "blocks" | "media";
 type RightTab = "sections" | "settings";
 type SimplePane = "add" | "look" | "change";
-
-function notesHasBlocksProject(notes: string | null | undefined): boolean {
-  if (!notes?.trim()) return false;
-  try {
-    const parsed = JSON.parse(notes) as { builderVersion?: number; pages?: unknown };
-    return parsed?.builderVersion === 2 && !!parsed.pages;
-  } catch {
-    return false;
-  }
-}
+type BuilderStep = "edit" | "look" | "save";
 
 function TemplateBuilderInner() {
   const { toast } = useToast();
@@ -149,6 +159,10 @@ function TemplateBuilderInner() {
   const [leftTab, setLeftTab] = useState<LeftTab>("blocks");
   const [rightTab, setRightTab] = useState<RightTab>("sections");
   const [simplePane, setSimplePane] = useState<SimplePane>("look");
+  const [activeStep, setActiveStep] = useState<BuilderStep>("edit");
+  const [selectedThemeId, setSelectedThemeId] = useState<string>(TEMPLATE_THEME_PRESETS[0].id);
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
+  const [confirmSwitchToBlocksOpen, setConfirmSwitchToBlocksOpen] = useState(false);
   const [toolSide, setToolSide] = useState<"add" | "change">("add");
   /** Keep blocks JSON on save once the user works in Blocks mode or loads a blocks project. */
   const [persistBlocks, setPersistBlocks] = useState(true);
@@ -305,7 +319,7 @@ function TemplateBuilderInner() {
         (resp ?? []).filter(
           (t) =>
             t.identifier !== ORG_TEMPLATE_ASSETS_IDENTIFIER &&
-            Number(t.organizationid) === Number(organisationId),
+            Number(t.organizationid || (t as { organisationid?: number }).organisationid) === Number(organisationId),
         ),
       );
     } catch {
@@ -327,14 +341,21 @@ function TemplateBuilderInner() {
       setHtml(row.description || "");
       setSelectedBlockId(null);
 
-      if (notesHasBlocksProject(row.notes)) {
-        setProject(parseBuilderProject(row.notes));
+      if (shouldOpenInBlocksMode(row)) {
+        const parsed = parseBuilderProject(row.notes);
+        setProject(parsed);
+        setDebouncedHomePage(parsed.pages[HOME_PAGE_ID] ?? createDefaultProject().pages[HOME_PAGE_ID]);
+        setDebouncedTemplateName(row.displaytext || "");
         setBuilderMode("blocks");
         setPersistBlocks(true);
+        setActiveStep("edit");
       } else {
         setProject(createDefaultProject());
         setBuilderMode("html");
         setPersistBlocks(false);
+        setShowPreview(true);
+        setSimplePane("look");
+        setActiveStep("edit");
         if (!row.description?.trim()) {
           toast({
             title: "Empty template",
@@ -449,7 +470,7 @@ function TemplateBuilderInner() {
     );
   };
 
-  const switchMode = (mode: BuilderMode) => {
+  const switchMode = (mode: BuilderMode, force = false) => {
     if (mode === builderMode) {
       if (mode === "html") setSimplePane("add");
       return;
@@ -461,9 +482,41 @@ function TemplateBuilderInner() {
       setHtml((current) => (persistBlocks ? generated : current.trim() || generated));
       setSimplePane("add");
     } else {
+      if (!force && !persistBlocks && html.trim().length > 0) {
+        setConfirmSwitchToBlocksOpen(true);
+        return;
+      }
       setPersistBlocks(true);
     }
     setBuilderMode(mode);
+  };
+
+  const applyThemePreset = (preset: TemplateThemePreset) => {
+    setSelectedThemeId(preset.id);
+    if (builderMode === "html" || (!persistBlocks && html.trim().length > 0)) {
+      setHtml((prev) => applyThemeOverrideToHtml(prev, preset));
+    } else {
+      setBlocks((prev) =>
+        prev.map((block) =>
+          block.type.startsWith("hero")
+            ? {
+                ...block,
+                data: {
+                  ...block.data,
+                  backgroundColor: preset.accent,
+                  primaryColor: preset.accent,
+                },
+              }
+            : block,
+        ),
+      );
+    }
+    setShowPreview(true);
+    setSimplePane("look");
+    toast({
+      title: "Applied " + preset.label,
+      description: "Preview updated. Go to 3. Save when you want to keep this look.",
+    });
   };
 
   const handleAddBlock = (type: string) => {
@@ -562,6 +615,18 @@ function TemplateBuilderInner() {
     setSimplePane("look");
   }, []);
 
+  const requestSave = () => {
+    if (!templateName.trim()) {
+      toast({ title: "Add a page name", variant: "destructive" });
+      return;
+    }
+    if (requiresOverwriteConfirmation({ templateId, isActive, locations })) {
+      setConfirmSaveOpen(true);
+      return;
+    }
+    void handleSave();
+  };
+
   const handleSave = async () => {
     if (!templateName.trim()) {
       toast({ title: "Add a page name", variant: "destructive" });
@@ -648,9 +713,7 @@ function TemplateBuilderInner() {
         description:
           assignedLocationName ?
             `Updated live page for ${assignedLocationName}.`
-          : previewLocationId > 0 ?
-            "Page saved, but could not assign it to the selected location. Assign it from Templates in your profile."
-          : "Page saved. Select a location in preview, then save again to assign it.",
+          : "Page saved without changing your live location assignment. Assign it from Templates when ready to publish.",
       });
       await fetchSavedTemplates();
 
@@ -673,7 +736,7 @@ function TemplateBuilderInner() {
       const locationAlreadyAssigned = locations.some(
         (loc) => loc.id === previewLocationId && Number(loc.templateid) === savedTemplateId,
       );
-      const websiteAssigned = assignSucceeded || locationAlreadyAssigned;
+      const websiteAssigned = locationAlreadyAssigned;
 
       if (
         (isRegisterOnboarding || !isComplete) &&
@@ -886,29 +949,30 @@ function TemplateBuilderInner() {
               <button
                 type="button"
                 onClick={() => {
-                  switchMode("blocks");
+                  setActiveStep("edit");
                   setSimplePane("add");
                   setToolSide("add");
                 }}
                 className={cn(
                   "rounded-md px-2 py-0.5 font-medium transition",
-                  builderMode === "blocks" && simplePane !== "look"
+                  activeStep === "edit"
                     ? "bg-blue-50 text-blue-700"
                     : "text-stone-500 hover:bg-stone-100 hover:text-stone-800",
                 )}
               >
-                1. Add pieces
+                {builderMode === "html" ? "1. Edit HTML" : "1. Add pieces"}
               </button>
               <span className="text-stone-300" aria-hidden>›</span>
               <button
                 type="button"
                 onClick={() => {
+                  setActiveStep("look");
                   setShowPreview(true);
                   setSimplePane("look");
                 }}
                 className={cn(
                   "rounded-md px-2 py-0.5 font-medium transition",
-                  showPreview && simplePane === "look"
+                  activeStep === "look"
                     ? "bg-blue-50 text-blue-700"
                     : "text-stone-500 hover:bg-stone-100 hover:text-stone-800",
                 )}
@@ -918,9 +982,17 @@ function TemplateBuilderInner() {
               <span className="text-stone-300" aria-hidden>›</span>
               <button
                 type="button"
-                disabled={isSaving}
-                onClick={() => void handleSave()}
-                className="rounded-md px-2 py-0.5 font-medium text-stone-500 transition hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
+                onClick={() => {
+                  setActiveStep("save");
+                  setShowPreview(true);
+                  setSimplePane("look");
+                }}
+                className={cn(
+                  "rounded-md px-2 py-0.5 font-medium transition",
+                  activeStep === "save"
+                    ? "bg-blue-50 text-blue-700"
+                    : "text-stone-500 hover:bg-stone-100 hover:text-stone-800",
+                )}
               >
                 3. Save
               </button>
@@ -949,7 +1021,7 @@ function TemplateBuilderInner() {
             </DropdownMenuContent>
           </DropdownMenu>
           <Button
-            onClick={() => void handleSave()}
+            onClick={requestSave}
             disabled={isSaving}
             className="h-11 min-w-[5.5rem] bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 md:h-9"
           >
@@ -1057,7 +1129,103 @@ function TemplateBuilderInner() {
         </div>
       </header>
 
-      {builderMode === "html" ? (
+      {activeStep === "look" ? (
+        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)]">
+          <aside className="min-h-0 overflow-y-auto border-b border-stone-200 bg-white p-4 lg:border-b-0 lg:border-r">
+            <div className="flex items-center gap-2 text-appointza-navy">
+              <Palette className="h-4 w-4 text-blue-600" />
+              <h2 className="text-sm font-semibold">Theme &amp; Look</h2>
+            </div>
+            <p className="mt-1 text-xs text-stone-500">
+              Pick a colour palette and typography style. Changes update the live preview immediately.
+            </p>
+            <div className="mt-4 space-y-2">
+              {TEMPLATE_THEME_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyThemePreset(preset)}
+                  className={cn(
+                    "flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left transition",
+                    selectedThemeId === preset.id
+                      ? "border-blue-600 bg-blue-50/70"
+                      : "border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50",
+                  )}
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-appointza-navy">{preset.label}</p>
+                    <p className="text-xs text-stone-500">{preset.fontFamily.split(",")[0].replace(/'/g, "")}</p>
+                  </div>
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className="h-5 w-5 rounded-full border border-stone-300"
+                      style={{ backgroundColor: preset.accent }}
+                    />
+                    <span
+                      className="h-5 w-5 rounded-full border border-stone-300"
+                      style={{ backgroundColor: preset.surface }}
+                    />
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="mt-5 flex gap-2">
+              <Button type="button" variant="outline" size="sm" className="flex-1" onClick={() => setActiveStep("edit")}>
+                Back to editing
+              </Button>
+              <Button type="button" size="sm" className="flex-1 bg-blue-600 text-white hover:bg-blue-700" onClick={() => setActiveStep("save")}>
+                Next: Save
+              </Button>
+            </div>
+          </aside>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-0 lg:p-3">{previewPanel}</div>
+        </div>
+      ) : activeStep === "save" ? (
+        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[22rem_minmax(0,1fr)]">
+          <aside className="min-h-0 overflow-y-auto border-b border-stone-200 bg-white p-4 lg:border-b-0 lg:border-r">
+            <div className="flex items-center gap-2 text-appointza-navy">
+              <Save className="h-4 w-4 text-blue-600" />
+              <h2 className="text-sm font-semibold">Save this template</h2>
+            </div>
+            <p className="mt-1 text-xs text-stone-500">
+              Review your template details before saving. Saving never changes which template is assigned to a location.
+            </p>
+            <div className="mt-4 space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3 text-sm">
+              <div>
+                <p className="text-xs font-medium text-stone-500">Template name</p>
+                <p className="font-semibold text-appointza-navy">{templateName.trim() || "Untitled page"}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-stone-500">Format</p>
+                <p className="text-stone-700">{builderMode === "html" ? "Custom HTML" : "Visual blocks (" + blocks.length + " sections)"}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-stone-500">Status</p>
+                <p className="text-stone-700">
+                  {templateId > 0 && locations.some((loc) => Number(loc.templateid) === Number(templateId))
+                    ? "Live on assigned location — saving updates that live design."
+                    : "Saved in your template library (not assigned automatically)."}
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-col gap-2">
+              <Button
+                type="button"
+                disabled={isSaving}
+                onClick={requestSave}
+                className="w-full bg-blue-600 text-white hover:bg-blue-700"
+              >
+                {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Save changes
+              </Button>
+              <Button type="button" variant="outline" className="w-full" onClick={() => setActiveStep("edit")}>
+                Back to editing
+              </Button>
+            </div>
+          </aside>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-0 lg:p-3">{previewPanel}</div>
+        </div>
+      ) : builderMode === "html" ? (
         <div className="grid min-h-0 flex-1 grid-cols-1">
           {showPreview && simplePane === "look" ? (
             <div className="flex min-h-0 flex-col overflow-hidden p-0 lg:p-3">
@@ -1357,6 +1525,52 @@ function TemplateBuilderInner() {
           </nav>
         </div>
       )}
+
+      <AlertDialog open={confirmSaveOpen} onOpenChange={setConfirmSaveOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Overwrite published template?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {templateId > 0 && locations.some((loc) => Number(loc.templateid) === Number(templateId))
+                ? '"' + (templateName.trim() || "This template") + '" is currently live on a location. Saving will replace its saved design immediately.'
+                : '"' + (templateName.trim() || "This template") + '" is published. Are you sure you want to overwrite it with your current edits?'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmSaveOpen(false);
+                void handleSave();
+              }}
+            >
+              Yes, save changes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmSwitchToBlocksOpen} onOpenChange={setConfirmSwitchToBlocksOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Switch from custom HTML to visual pieces?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This template uses custom HTML. Switching to visual pieces will load the default block layout instead of your custom HTML.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep custom HTML</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmSwitchToBlocksOpen(false);
+                switchMode("blocks", true);
+              }}
+            >
+              Switch to pieces
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

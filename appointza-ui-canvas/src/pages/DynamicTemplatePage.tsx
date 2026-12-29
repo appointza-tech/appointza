@@ -117,9 +117,10 @@ const DynamicTemplatePage = () => {
           ? readFreshPublicSiteCache(existingMap.locationId)
           : null;
 
-      if (cachedFromMap?.renderedHtml) {
-        if (!cancelled) setLoading(false);
-        return;
+      // Paint cached HTML immediately if present, then always revalidate via ETag so
+      // subdomain origins (e.g. *.appointza.com) never stay stuck on stale localStorage HTML.
+      if (cachedFromMap?.renderedHtml && !cancelled) {
+        setLoading(false);
       }
 
       const staleCache =

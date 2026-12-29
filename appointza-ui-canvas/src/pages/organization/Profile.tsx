@@ -31,8 +31,6 @@ import {
   CreditCard,
   Settings,
   Building2,
-  MessageCircle,
-  Mail,
   Database,
 } from "lucide-react";
 import { org } from "@/lib/orgTheme";
@@ -58,8 +56,7 @@ import { FilesService } from "@/services/files.service";
 import { useLocation } from "@/hooks/useLocation";
 import { useLocationList } from "@/hooks/useLocationList";
 import IntegrationTokenPanel from "@/components/organization/IntegrationTokenPanel";
-import WhatsAppIntegrationSettings from "@/pages/organization/WhatsAppIntegrationSettings";
-import EmailIntegrationSettings from "@/pages/organization/EmailIntegrationSettings";
+import { AssetPickerDialog } from "@/components/templateBuilder/AssetPickerDialog";
 import ReferenceValuesPage from "@/pages/organization/ReferenceValues";
 
 /** Settings nav — vertical sidebar on desktop. Mobile uses a select dropdown. */
@@ -116,8 +113,6 @@ type ProfileSettingsTab =
   | "payment"
   | "loyalty"
   | "billing"
-  | "whatsapp"
-  | "email"
   | "appointment-values"
   | "account";
 
@@ -167,10 +162,6 @@ const OrganizationProfile = () => {
     if (hasPaymentSettingsAccess) list.push("payment");
     if (!isStaff) list.push("loyalty");
     if (!isStaff) list.push("billing");
-    if (!isStaff) {
-      list.push("whatsapp");
-      list.push("email");
-    }
     if (hasBusinessValuesAccess) list.push("appointment-values");
     list.push("account");
     return list;
@@ -197,8 +188,6 @@ const OrganizationProfile = () => {
           { value: "payment", label: "Payment Settings", icon: CreditCard },
           { value: "loyalty", label: "Loyalty", icon: Award },
           { value: "billing", label: "Credit Wallet", icon: Wallet },
-          { value: "whatsapp", label: "WhatsApp", icon: MessageCircle },
-          { value: "email", label: "Email", icon: Mail },
           { value: "appointment-values", label: "Reference Values", icon: Database },
           { value: "account", label: "Account", icon: Settings },
         ] as const
@@ -208,7 +197,7 @@ const OrganizationProfile = () => {
 
   const activeTab = useMemo(() => {
     const raw = searchParams.get("tab");
-    if (raw === "integrations") return "whatsapp";
+    if (raw === "integrations" || raw === "whatsapp" || raw === "email") return "profile";
     // Legacy deep link: ?tab=location&subtab=organization → Organisation tab
     if (raw === "location" && searchParams.get("subtab") === "organization") {
       return hasLocationManagementAccess ? "organization" : "profile";
@@ -267,6 +256,7 @@ const OrganizationProfile = () => {
   );
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [profilePhotoPickerOpen, setProfilePhotoPickerOpen] = useState(false);
   const [profileImageVersion, setProfileImageVersion] = useState(0);
   const [profileImageBlobUrl, setProfileImageBlobUrl] = useState("");
   const [isProfileImageLoading, setIsProfileImageLoading] = useState(false);
@@ -623,11 +613,7 @@ const OrganizationProfile = () => {
   };
 
   // Handle profile image upload
-  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    event.target.value = "";
-
+  const handleSelectProfileAsset = async (imageId: number) => {
     if (!isAuthenticated || !userId || !profile.id) {
       toast({
         title: "Error",
@@ -639,13 +625,6 @@ const OrganizationProfile = () => {
 
     setIsUploadingImage(true);
     try {
-      const uploadedFiles = await filesService.upload([file]);
-
-      if (!uploadedFiles?.length) {
-        throw new Error("No file ID returned from upload");
-      }
-
-      const imageId = uploadedFiles[0];
       const updatedProfile = { ...profile, profileimage: imageId };
       setProfile(updatedProfile);
       setProfileImageVersion((v) => v + 1);
@@ -906,18 +885,6 @@ const OrganizationProfile = () => {
                   Credit Wallet
                 </TabsTrigger>
               )}
-              {!isStaff && (
-                <TabsTrigger value="whatsapp" className={profileSidebarTriggerClass}>
-                  <MessageCircle className="h-4 w-4 shrink-0" />
-                  WhatsApp
-                </TabsTrigger>
-              )}
-              {!isStaff && (
-                <TabsTrigger value="email" className={profileSidebarTriggerClass}>
-                  <Mail className="h-4 w-4 shrink-0" />
-                  Email
-                </TabsTrigger>
-              )}
               <TabsTrigger value="account" className={profileSidebarTriggerClass}>
                 <Settings className="h-4 w-4 shrink-0" />
                 Account
@@ -963,17 +930,11 @@ const OrganizationProfile = () => {
                   )}
                 </div>
                 <div className="w-full min-w-0 text-center md:w-auto md:text-left">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageUpload}
-                    className="hidden"
-                    id="profile-image-upload"
-                  />
                   <Button
+                    type="button"
                     variant="outline"
                     disabled={isUploadingImage}
-                    onClick={() => document.getElementById('profile-image-upload')?.click()}
+                    onClick={() => setProfilePhotoPickerOpen(true)}
                     className={cn(org.btnOutline, "mb-2 min-h-11 w-full touch-manipulation md:w-auto")}
                   >
                     {isUploadingImage ? (
@@ -981,13 +942,18 @@ const OrganizationProfile = () => {
                     ) : (
                       <Camera className="h-4 w-4 shrink-0 text-blue-600" />
                     )}
-                    {isUploadingImage
-                      ? "Uploading…"
-                      : profile.profileimage === 0
-                        ? "Upload Photo"
-                        : "Change Photo"}
+                    {isUploadingImage ? "Saving…" : "Choose image from assets"}
                   </Button>
-                  <p className="text-xs text-stone-500 md:text-sm">JPG, PNG or GIF. Max size 2MB.</p>
+                  <p className="text-xs text-stone-500 md:text-sm">Pick an existing asset or upload a new image in the asset picker.</p>
+                  <AssetPickerDialog
+                    open={profilePhotoPickerOpen}
+                    onOpenChange={setProfilePhotoPickerOpen}
+                    title="Choose profile photo from assets"
+                    onSelect={(id) => {
+                      setProfilePhotoPickerOpen(false);
+                      void handleSelectProfileAsset(id);
+                    }}
+                  />
                 </div>
               </div>
             </div>

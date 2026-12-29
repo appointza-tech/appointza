@@ -4,7 +4,7 @@ namespace appointza.Utils;
 /// Detects which optional datasets a public template HTML actually references.
 /// When template HTML is unknown, callers should load conservatively (return true).
 /// </summary>
-internal static class PublicTemplateContentRequirements
+public static class PublicTemplateContentRequirements
 {
     public static bool RequiresEvents(string? templateHtml)
     {
@@ -73,7 +73,7 @@ internal static class PublicTemplateContentRequirements
     {
         foreach (var needle in needles)
         {
-            if (haystack.Contains(needle, StringComparison.Ordinal))
+            if (haystack.Contains(needle, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
 
