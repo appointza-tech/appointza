@@ -609,7 +609,7 @@ class PushNotificationService {
     // Show browser notification
     if (Notification.permission === 'granted') {
       const notificationTitle = payload.notification?.title || 'Appointza';
-      const notificationOptions: NotificationOptions = {
+      const notificationOptions: NotificationOptions & { vibrate?: number[] } = {
         body: payload.notification?.body || '',
         icon: '/images/appointza-logo.png',
         badge: '/images/appointza-logo.png',

@@ -42,7 +42,7 @@ interface WhatsAppTemplateButtonReq {
   phone_number?: string;
 }
 
-interface WhatsAppTemplateVariableMapping {
+export interface WhatsAppTemplateVariableMapping {
   index: number;
   placeholder: string;
   mapping_key: string;

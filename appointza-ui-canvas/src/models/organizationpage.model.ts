@@ -66,6 +66,7 @@ interface OrganizationPageService {
   Servicename: string;
   code: string;
   version: number;
+  show_price?: boolean;
   createdby: number;
   createdon: string;
   modifiedby: number;

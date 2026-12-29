@@ -1,10 +1,17 @@
 import { UsersContext } from '../models/users.model';
+import type { AuthUser } from '@/contexts/auth-context';
+
+/** Accepts either the stored login context or the AuthContext user. */
+type UserTypeInput =
+  | (Partial<UsersContext> & { isStaff?: boolean; locationid?: number })
+  | AuthUser
+  | null;
 
 export class UserTypeUtil {
   // Staff: has only locationid (no organisationid)
-  static isStaff(userContext: UsersContext | null): boolean {
+  static isStaff(userContext: UserTypeInput): boolean {
     return userContext?.isStaff === true && 
-           (userContext?.organisationlocationid ?? 0) > 0 && 
+           (userContext?.organisationlocationid ?? (userContext && 'locationid' in userContext ? userContext.locationid : 0) ?? 0) > 0 && 
            (userContext?.organisationid ?? 0) === 0;
   }
 

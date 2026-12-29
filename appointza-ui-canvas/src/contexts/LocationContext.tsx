@@ -9,8 +9,10 @@ interface LocationContextType {
   isStaff: boolean;
   getLocationDisplayName: () => string;
   getFullAddress: () => string;
-  getLocationList: () => Promise<LocationDetail[]>;
-  getLocationById: (locationId: number) => Promise<LocationDetail | null>;
+  initializeLocation: () => void;
+  getCurrentLocation: () => LocationDetail | null;
+  getLocationList: () => LocationDetail[];
+  getLocationById: (locationId: number) => LocationDetail | null;
   updateLocation: (location: LocationDetail) => void;
   clearLocation: () => void;
 }
