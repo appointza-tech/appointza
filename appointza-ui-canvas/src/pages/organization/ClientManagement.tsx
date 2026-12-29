@@ -192,30 +192,45 @@ const ClientManagement = () => {
       if (organisationId <= 0) return;
 
       const cached = loyaltyByUserId[clientUserId];
-      setSelectedLoyaltyWallet(
-        cached ?
-          { ...cached, client_name: cached.client_name || clientName, client_mobile: cached.client_mobile || clientMobile }
-        : {
-            client_user_id: clientUserId,
-            client_name: clientName,
-            client_mobile: clientMobile,
-          } as ClientLoyaltyWallet,
-      );
+      const baseWallet: ClientLoyaltyWallet = {
+        client_user_id: clientUserId,
+        client_name: cached?.client_name || clientName || "",
+        client_mobile: cached?.client_mobile || clientMobile || "",
+        current_points: cached?.current_points ?? 0,
+        completed_services_count: cached?.completed_services_count ?? 0,
+        total_spend: cached?.total_spend ?? 0,
+        total_points_earned: cached?.total_points_earned ?? 0,
+        total_points_redeemed: cached?.total_points_redeemed ?? 0,
+        current_tier_name: cached?.current_tier_name || "",
+        available_rewards: cached?.available_rewards ?? [],
+        recent_transactions: cached?.recent_transactions ?? [],
+      } as ClientLoyaltyWallet;
+      setSelectedLoyaltyWallet(baseWallet);
       setIsLoadingLoyaltyDetails(true);
       try {
-        const [transactions, rewards] = await Promise.all([
+        const [wallets, transactions, rewards] = await Promise.all([
+          cached ? Promise.resolve([cached]) : loyaltyService.selectCustomerWallets(organisationId, "", 0, clientUserId).catch(() => []),
           loyaltyService.selectTransactions(organisationId, clientUserId),
           loyaltyService.selectRewardGrants(organisationId, clientUserId),
         ]);
+        const fetchedWallet = wallets?.[0] ?? cached;
+        if (fetchedWallet) {
+          mergeWalletIntoLoyaltyMap(fetchedWallet);
+        }
         setSelectedLoyaltyWallet((prev) =>
           prev ?
             {
               ...prev,
-              ...cached,
-              client_name: prev.client_name || clientName,
-              client_mobile: prev.client_mobile || clientMobile,
-              recent_transactions: transactions,
-              available_rewards: rewards.filter((r) => r.status === "available"),
+              ...(fetchedWallet || {}),
+              client_name: fetchedWallet?.client_name || prev.client_name || clientName || "",
+              client_mobile: fetchedWallet?.client_mobile || prev.client_mobile || clientMobile || "",
+              current_points: fetchedWallet?.current_points ?? prev.current_points ?? 0,
+              completed_services_count: fetchedWallet?.completed_services_count ?? prev.completed_services_count ?? 0,
+              total_spend: fetchedWallet?.total_spend ?? prev.total_spend ?? 0,
+              total_points_earned: fetchedWallet?.total_points_earned ?? prev.total_points_earned ?? 0,
+              total_points_redeemed: fetchedWallet?.total_points_redeemed ?? prev.total_points_redeemed ?? 0,
+              recent_transactions: Array.isArray(transactions) ? transactions : [],
+              available_rewards: Array.isArray(rewards) ? rewards.filter((r) => r.status === "available") : [],
             }
           : null,
         );
@@ -1532,13 +1547,13 @@ const ClientManagement = () => {
                 <div>
                   <p className="text-xs text-stone-500">Points</p>
                   <p className="text-lg font-bold tabular-nums">
-                    {selectedLoyaltyWallet.current_points.toLocaleString()}
+                    {Number(selectedLoyaltyWallet.current_points ?? 0).toLocaleString()}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-stone-500">Services</p>
                   <p className="text-lg font-bold tabular-nums">
-                    {selectedLoyaltyWallet.completed_services_count}
+                    {selectedLoyaltyWallet.completed_services_count ?? 0}
                   </p>
                 </div>
                 <div>
@@ -1548,7 +1563,7 @@ const ClientManagement = () => {
                 <div>
                   <p className="text-xs text-stone-500">Spend</p>
                   <p className="text-lg font-bold tabular-nums">
-                    ₹{Number(selectedLoyaltyWallet.total_spend).toLocaleString()}
+                    ₹{Number(selectedLoyaltyWallet.total_spend ?? 0).toLocaleString()}
                   </p>
                 </div>
               </div>
@@ -1557,13 +1572,13 @@ const ClientManagement = () => {
                 <div>
                   <p className="text-xs text-stone-500">Total earned</p>
                   <p className="text-base font-semibold tabular-nums">
-                    {selectedLoyaltyWallet.total_points_earned.toLocaleString()}
+                    {Number(selectedLoyaltyWallet.total_points_earned ?? 0).toLocaleString()}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-stone-500">Redeemed</p>
                   <p className="text-base font-semibold tabular-nums">
-                    {selectedLoyaltyWallet.total_points_redeemed.toLocaleString()}
+                    {Number(selectedLoyaltyWallet.total_points_redeemed ?? 0).toLocaleString()}
                   </p>
                 </div>
               </div>
@@ -1574,7 +1589,7 @@ const ClientManagement = () => {
                   <p className="text-sm text-stone-400">No available rewards</p>
                 ) : (
                   <ul className="space-y-2">
-                    {selectedLoyaltyWallet.available_rewards.map((r) => (
+                    {(selectedLoyaltyWallet.available_rewards ?? []).map((r) => (
                       <li
                         key={r.id}
                         className="flex justify-between gap-3 rounded-lg border border-stone-200 px-3 py-2 text-sm"
@@ -1608,7 +1623,7 @@ const ClientManagement = () => {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {selectedLoyaltyWallet.recent_transactions.map((t) => (
+                      {(selectedLoyaltyWallet.recent_transactions ?? []).map((t) => (
                         <TableRow key={t.id}>
                           <TableCell className="text-xs">
                             {t.created_at ? format(new Date(t.created_at), "dd MMM yyyy HH:mm") : "—"}
