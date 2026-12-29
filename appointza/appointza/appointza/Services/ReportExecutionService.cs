@@ -273,6 +273,18 @@ namespace appointza.Services
             ReportParameterDto? meta)
         {
             var dataType = (meta?.data_type ?? GuessType(name)).ToLowerInvariant();
+            if (value is JsonElement rawJe)
+            {
+                value = rawJe.ValueKind switch
+                {
+                    JsonValueKind.Null or JsonValueKind.Undefined => null,
+                    JsonValueKind.String => rawJe.GetString(),
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    JsonValueKind.Number => rawJe.ToString(),
+                    _ => rawJe,
+                };
+            }
             if (value == null || (value is string s && string.IsNullOrWhiteSpace(s)))
             {
                 // NULL binding by type
