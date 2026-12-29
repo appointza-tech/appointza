@@ -29,6 +29,7 @@ import { Review, ReviewSelectReq } from "@/models/review.model";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
+import { track } from "@/lib/analytics";
 import { decodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
 import { formatEventDateLong, compareDateOnly, todayDateOnlyString } from "@/utils/eventDate.util";
 import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
@@ -386,6 +387,7 @@ const MyEventBookings: React.FC = () => {
           };
         }),
       );
+      track("booking_cancelled", { booking_type: "room", org_id: cancelling.organisation_id || undefined });
       toast({ title: "Booking cancelled" });
       setRoomToCancel(null);
       setRoomCancelReason("");
@@ -482,7 +484,7 @@ const MyEventBookings: React.FC = () => {
       
       toast({
         title: "Booking Cancelled",
-        description: "Your event booking has been cancelled successfully.",
+        description: (track("booking_cancelled", { booking_type: "event" }), "Your event booking has been cancelled successfully."),
       });
       
       // Refresh bookings list

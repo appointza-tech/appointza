@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { trackJsError } from "@/lib/analytics";
 
 const CHUNK_RELOAD_KEY = "appointza_chunk_reload_at";
 
@@ -41,6 +42,7 @@ export class AppErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     if (isStaleChunkError(error) && reloadOnceForStaleChunk()) return;
+    trackJsError(error?.message || "Unhandled UI error", window.location.pathname);
     console.error("Unhandled UI error:", error, info.componentStack);
   }
 

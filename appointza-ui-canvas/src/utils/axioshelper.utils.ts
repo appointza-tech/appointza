@@ -1,6 +1,15 @@
 import axios, { AxiosRequestHeaders } from 'axios';
 import { isUnauthorizedApiError } from '@/utils/apiAuth.util';
 import { getAuthToken } from '@/utils/authSession.util';
+import { trackApiError } from '@/lib/analytics';
+
+function reportApiErrorIfNeeded(url: string, error: unknown) {
+  if (axios.isCancel(error)) return;
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  if (typeof status === 'number' && status >= 400) {
+    trackApiError(url, status);
+  }
+}
 
 function notifySessionExpiredIfNeeded(error: unknown) {
   if (!isUnauthorizedApiError(error)) return;
@@ -42,6 +51,7 @@ export class AxiosHelperUtils {
       });
       return response.data;
     } catch (error) {
+      reportApiErrorIfNeeded(url, error);
       notifySessionExpiredIfNeeded(error);
       throw error;
     }
@@ -59,6 +69,7 @@ export class AxiosHelperUtils {
       });
       return response.data;
     } catch (error) {
+      reportApiErrorIfNeeded(url, error);
       notifySessionExpiredIfNeeded(error);
       throw error;
     }
@@ -87,6 +98,7 @@ export class AxiosHelperUtils {
       });
       return response.data;
     } catch (error) {
+      reportApiErrorIfNeeded(url, error);
       notifySessionExpiredIfNeeded(error);
       throw error;
     }
@@ -105,6 +117,7 @@ export class AxiosHelperUtils {
       });
       return response.data;
     } catch (error) {
+      reportApiErrorIfNeeded(url, error);
       notifySessionExpiredIfNeeded(error);
       throw error;
     }
@@ -123,6 +136,7 @@ export class AxiosHelperUtils {
       });
       return response.data;
     } catch (error) {
+      reportApiErrorIfNeeded(url, error);
       notifySessionExpiredIfNeeded(error);
       throw error;
     }

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import { AppoinmentService } from "@/services/appoinment.service";
 import { BookedAppoinmentRes, UpdateStatusReq, UpdatePaymentReq } from "@/models/appoinment.model";
@@ -167,7 +168,7 @@ const UserAppointments = () => {
 
       toast({
         title: "Success",
-        description: "Appointment cancelled successfully",
+        description: (track("booking_cancelled", { booking_type: "appointment", org_id: selectedAppointment?.organizationid || undefined }), "Appointment cancelled successfully"),
         variant: "default"
       });
     } catch (error) {
@@ -452,7 +453,7 @@ const UserAppointments = () => {
                                           .join(",");
                                         const svcQuery = serviceIds ? `&serviceIds=${encodeURIComponent(serviceIds)}` : "";
                                         navigate(
-                                          `/book-appointment/${appointment.organizationid}/${appointment.organisationlocationid}?reschedule=${appointment.id}${svcQuery}`,
+                                          (track("booking_rescheduled", { booking_type: "appointment", org_id: appointment.organizationid || undefined }), `/book-appointment/${appointment.organizationid}/${appointment.organisationlocationid}?reschedule=${appointment.id}${svcQuery}`),
                                         );
                                       }}
                                     >

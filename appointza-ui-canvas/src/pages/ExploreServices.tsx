@@ -9,6 +9,7 @@ import { Search, MapPin, Clock, Calendar, Users, RefreshCw, Loader2, AlertCircle
 import { getServiceStartingPrice } from "@/utils/servicePricing.util";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { track } from "@/lib/analytics";
 import { OrganisationService } from "@/services/organisation.service";
 
 import { ReferenceValueService } from "@/services/referencevalue.service";
@@ -147,6 +148,14 @@ const ExploreServices = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  useEffect(() => {
+    const activeTerm = (searchTerm || serviceSearchTerm || eventSearchTerm || "").trim();
+    if (!activeTerm) return;
+    const t = window.setTimeout(() => {
+      track("explore_search", { term: activeTerm.slice(0, 80), category: activeTab || "all" });
+    }, 800);
+    return () => window.clearTimeout(t);
+  }, [searchTerm, serviceSearchTerm, eventSearchTerm, activeTab]);
   const [selectedPrimaryType, setSelectedPrimaryType] = useState<number | null>(null);
   const [selectedSecondaryType, setSelectedSecondaryType] = useState<number | null>(null);
   const [primaryBusinessTypes, setPrimaryBusinessTypes] = useState<ReferenceValue[]>([]);
@@ -651,6 +660,7 @@ const ExploreServices = () => {
   };
 
   const handleBookSlot = (orgId: number, locationId: number) => {
+    track("business_click", { org_id: orgId, location_id: locationId });
     const dest = `/book-appointment/${orgId}/${locationId}`;
     if (isAuthenticated) {
       navigate(dest);

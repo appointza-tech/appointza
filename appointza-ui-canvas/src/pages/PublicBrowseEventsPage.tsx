@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
@@ -121,6 +122,7 @@ const PublicBrowseEventsPage: React.FC = () => {
   }, [events, searchTerm, paymentTypeFilter, eventTypeFilter]);
 
   const openBookingForm = (eventId: number) => {
+    track("event_register_start", { event_id: eventId, booking_type: "event" });
     const dest = `/user/events/${eventId}/book`;
     if (isAuthenticated) {
       navigate(dest);

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { extractErrorReason, setAnalyticsContext, track } from "@/lib/analytics";
 import {
   GuestHospitalityBookingService,
   type HospitalityBookingQuote,
@@ -162,6 +163,7 @@ export default function RoomBookingPage() {
   useEffect(() => {
     if (!authReady) return;
     if (!isAuthenticated) {
+      track("booking_auth_required", { booking_type: "room", org_id: parsed.organisationId || undefined });
       redirectToLogin(getCurrentAppPath());
     }
   }, [authReady, isAuthenticated]);
@@ -363,6 +365,40 @@ export default function RoomBookingPage() {
     bootstrapRooms.find((r) => r.id === roomId) ??
     null;
   const minBookingDate = todayIsoLocal();
+  const roomViewTrackedRef = useRef(false);
+  const lastTrackedDatesRef = useRef("");
+  const lastUnavailableRef = useRef("");
+
+  useEffect(() => {
+    if (!scopeReady) return;
+    setAnalyticsContext({
+      org_id: parsed.organisationId,
+      location_id: parsed.organisationLocationId,
+      booking_type: "room",
+    });
+    if (!roomViewTrackedRef.current) {
+      roomViewTrackedRef.current = true;
+      track("room_view", {
+        org_id: parsed.organisationId,
+        location_id: parsed.organisationLocationId,
+        room_id: parsed.roomId || undefined,
+        booking_type: "room",
+      });
+    }
+  }, [scopeReady, parsed.organisationId, parsed.organisationLocationId, parsed.roomId]);
+
+  useEffect(() => {
+    if (!datesReady || !scopeReady) return;
+    const key = checkIn + ":" + checkOut;
+    if (lastTrackedDatesRef.current !== key) {
+      lastTrackedDatesRef.current = key;
+      track("room_dates_selected", {
+        check_in: checkIn,
+        check_out: checkOut,
+        booking_type: "room",
+      });
+    }
+  }, [datesReady, scopeReady, checkIn, checkOut]);
   const minCheckOutDate = checkIn && checkIn >= minBookingDate ? checkIn : minBookingDate;
 
   // Apply property check-in/out times once; leave dates empty so the guest chooses first.
@@ -491,6 +527,7 @@ export default function RoomBookingPage() {
     }
 
     setSubmitting(true);
+    track("details_submitted", { booking_type: "room", room_id: roomId });
     try {
       const result = await bookingService.create({
         organisation_id: parsed.organisationId,
@@ -527,12 +564,12 @@ export default function RoomBookingPage() {
         paymentPolicy: paymentPolicy || undefined,
       });
       toast({
-        title: "Booking confirmed",
+        title: (track("booking_completed", { value: Number(result.quote?.total || 0), currency: "INR", booking_type: "room" }), "Booking confirmed"),
         description: `Reference ${result.booking_code}`,
       });
     } catch (err) {
       toast({
-        title: "Booking failed",
+        title: (track("booking_failed", { step: "create_room_booking", reason: extractErrorReason(err, "room_booking_failed"), booking_type: "room" }), "Booking failed"),
         description: err instanceof Error ? err.message : "Please try again.",
         variant: "destructive",
       });
@@ -608,6 +645,21 @@ export default function RoomBookingPage() {
     !roomsLoading &&
     !!preferredRoomId &&
     !availableRooms.some((r) => r.id === preferredRoomId);
+
+  useEffect(() => {
+    if (!datesReady || roomsLoading || !scopeReady) return;
+    const reason = availableRooms.length === 0
+      ? "no_rooms_available"
+      : preferredUnavailable
+        ? "preferred_room_unavailable"
+        : "";
+    if (!reason) return;
+    const key = checkIn + ":" + checkOut + ":" + reason;
+    if (lastUnavailableRef.current !== key) {
+      lastUnavailableRef.current = key;
+      track("room_unavailable", { reason, check_in: checkIn, check_out: checkOut, booking_type: "room" });
+    }
+  }, [datesReady, roomsLoading, scopeReady, availableRooms.length, preferredUnavailable, checkIn, checkOut]);
 
   return (
     <div className="min-h-screen bg-stone-50">

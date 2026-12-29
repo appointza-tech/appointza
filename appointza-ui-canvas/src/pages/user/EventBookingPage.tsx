@@ -34,6 +34,7 @@ import { ReferenceValueSelectReq } from "@/models/referencevalue.model";
 import { FilesService } from "@/services/files.service";
 import { PaymentService, CreatePaymentOrderReq, VerifyPaymentReq } from "@/services/payment.service";
 import { loadScript } from "@/utils/razorpay.util";
+import { extractErrorReason, setAnalyticsContext, track } from "@/lib/analytics";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { environment } from "@/utils/environment";
@@ -158,6 +159,19 @@ const EventBookingPage: React.FC = () => {
         if (response && response.length > 0) {
           const eventData = response[0];
           setEvent(eventData);
+          setAnalyticsContext({
+            org_id: eventData.organisation_id,
+            location_id: eventData.organisation_location_id,
+            booking_type: "event",
+          });
+          track("event_view", {
+            event_id: eventData.id,
+            org_id: eventData.organisation_id,
+            booking_type: "event",
+          });
+          if (typeof eventData.remainingslot === "number" && eventData.remainingslot <= 0) {
+            track("event_full", { event_id: eventData.id, booking_type: "event" });
+          }
           await loadEventFormConfig(eventData);
           await prefillFromLastBooking(eventData);
           
@@ -273,6 +287,7 @@ const EventBookingPage: React.FC = () => {
         variant: "destructive",
       });
       // Redirect to login with return URL
+      track("booking_auth_required", { booking_type: "event" });
       redirectToLogin(getCurrentAppPath(), navigate);
       return;
     }
@@ -289,7 +304,7 @@ const EventBookingPage: React.FC = () => {
     // Validate slots available
     if (event.remainingslot < numberOfPeople) {
       toast({
-        title: "Not enough slots",
+        title: (track("event_full", { event_id: event.id, reason: "insufficient_slots", booking_type: "event" }), "Not enough slots"),
         description: `Only ${event.remainingslot} slot(s) available.`,
         variant: "destructive",
       });
@@ -324,6 +339,8 @@ const EventBookingPage: React.FC = () => {
 
     try {
       setIsBooking(true);
+      track("event_register_start", { event_id: event.id, booking_type: "event" });
+      track("details_submitted", { event_id: event.id, attendees: numberOfPeople, booking_type: "event" });
 
       const booking = new EventBooking();
       booking.event_id = event.id;
@@ -349,6 +366,7 @@ const EventBookingPage: React.FC = () => {
       } else {
         // No payment required - book directly
         await eventBookingService.insert(booking);
+        track("booking_completed", { value: totalAmount, currency: "INR", booking_type: "event", payment_mode: "free" });
         setBookingSuccess(true);
         toast({
           title: "Booking Successful",
@@ -356,7 +374,8 @@ const EventBookingPage: React.FC = () => {
         });
       }
     } catch (error: any) {
-      console.error('Error booking event:', error);
+      console.error("Error booking event:", error);
+      track("booking_failed", { step: "book_event", reason: extractErrorReason(error, "event_booking_failed"), booking_type: "event" });
       toast({
         title: "Booking Failed",
         description: error?.message || "Failed to book event. Please try again.",
@@ -437,6 +456,7 @@ const EventBookingPage: React.FC = () => {
         },
         modal: {
           ondismiss: function() {
+            track("payment_cancelled", { booking_type: "event" });
             setIsProcessingPayment(false);
             setShowPaymentModal(false);
           }
@@ -444,11 +464,19 @@ const EventBookingPage: React.FC = () => {
       };
 
       const razorpay = (window as any).Razorpay(options);
+      if (typeof razorpay.on === "function") {
+        razorpay.on("payment.failed", (resp: any) => {
+          const reason = resp?.error?.code || resp?.error?.description || resp?.error?.reason || "razorpay_failed";
+          track("payment_failed", { reason: String(reason).slice(0, 100), booking_type: "event" });
+        });
+      }
+      track("payment_start", { value: paymentOrder.amount, currency: "INR", booking_type: "event" });
       razorpay.open();
       setShowPaymentModal(true);
       
     } catch (error: any) {
-      console.error('Error initiating payment:', error);
+      console.error("Error initiating payment:", error);
+      track("payment_failed", { step: "initiate", reason: extractErrorReason(error, "payment_init_failed"), booking_type: "event" });
       toast({
         title: "Payment Error",
         description: error.message || "Failed to initiate payment. Please try again.",
@@ -493,6 +521,9 @@ const EventBookingPage: React.FC = () => {
           const verifyResult = await paymentService.verifyPayment(verifyReq);
           
           if (verifyResult.isvalid) {
+            const val = Number(booking.total_amount || 0);
+            track("payment_success", { value: val, currency: "INR", booking_type: "event" });
+            track("booking_completed", { value: val, currency: "INR", booking_type: "event", payment_mode: "online" });
             setBookingSuccess(true);
             toast({
               title: "Payment Successful!",
@@ -500,13 +531,14 @@ const EventBookingPage: React.FC = () => {
             });
           } else {
             toast({
-              title: "Payment Verification Failed",
+              title: (track("payment_failed", { step: "verify", reason: verifyResult.message || "invalid_signature", booking_type: "event" }), "Payment Verification Failed"),
               description: verifyResult.message || "Please contact support with your payment ID.",
               variant: "destructive"
             });
           }
         } catch (verifyError: any) {
-          console.error('Payment verification error:', verifyError);
+          console.error("Payment verification error:", verifyError);
+          track("payment_failed", { step: "verify", reason: extractErrorReason(verifyError, "verify_error"), booking_type: "event" });
           toast({
             title: "Payment Verification Error",
             description: "Payment was successful but verification failed. Please contact support.",
