@@ -1279,12 +1279,30 @@ const ClientManagement = () => {
                 ))}
               </div>
             ) : listedClients.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#e6eaf0] bg-white px-4 py-12 text-center">
-                <p className="text-[15px] font-semibold text-[#1a1a1a]">No customers yet</p>
-                <p className="mt-1 text-[13px] text-[#5b6572]">
-                  Use mobile lookup above or On-Spot to add the first customer.
-                </p>
-              </div>
+              listSearch.trim() ? (
+                <div className="rounded-xl border border-dashed border-[#e6eaf0] bg-white px-4 py-12 text-center">
+                  <p className="text-[15px] font-semibold text-[#1a1a1a]">No customers match your search</p>
+                  <p className="mt-1 text-[13px] text-[#5b6572]">
+                    No customer found for “{listSearch.trim()}”. Try another mobile number or clear the search.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setListSearch("")}
+                    className="mt-3"
+                  >
+                    Clear search
+                  </Button>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#e6eaf0] bg-white px-4 py-12 text-center">
+                  <p className="text-[15px] font-semibold text-[#1a1a1a]">No customers yet</p>
+                  <p className="mt-1 text-[13px] text-[#5b6572]">
+                    Use mobile lookup above or On-Spot to add the first customer.
+                  </p>
+                </div>
+              )
             ) : (
               <div className="overflow-hidden rounded-xl border border-[#e6eaf0] bg-white">
                 <Table>
