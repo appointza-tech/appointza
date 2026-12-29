@@ -1,7 +1,7 @@
-const CACHE_PREFIX = "appointza:public-site:v1";
+const CACHE_PREFIX = "appointza:public-site:v2";
 const STALE_PREFIX = "appointza:public-site:stale";
-const GUID_MAP_PREFIX = "appointza:public-site:guid-map:v1";
-const SUBDOMAIN_PREFIX = "appointza:public-site:subdomain:v1";
+const GUID_MAP_PREFIX = "appointza:public-site:guid-map:v2";
+const SUBDOMAIN_PREFIX = "appointza:public-site:subdomain:v2";
 
 export type PublicSiteCacheEntry = {
   locationId: number;
