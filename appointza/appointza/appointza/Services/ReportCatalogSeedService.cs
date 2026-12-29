@@ -660,7 +660,7 @@ ORDER BY check_in DESC NULLS LAST, room_number",
                     "fin_service_revenue",
                     "Service-Wise Revenue",
                     "Sales & Finance",
-                    "Revenue inferred from appointment service line items in attributes JSON, joined to successful payments when present.",
+                    "Service-level revenue summary across bookings and completed payments.",
                     @"
 SELECT
   COALESCE(svc.servicename, item.service_name, 'Unknown service') AS service_name,
