@@ -109,7 +109,7 @@ namespace appointza.Utils
                 outHtml = Regex.Replace(
                     outHtml,
                     @"(<input[^>]*name=""organisation_id""[^>]*value="")[^""]*("")",
-                    $"$1{orgId}$2",
+                    m => $"{m.Groups[1].Value}{orgId}{m.Groups[2].Value}",
                     RegexOptions.IgnoreCase);
             }
 

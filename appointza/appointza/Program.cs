@@ -204,6 +204,10 @@ app.Use(async (ctx, next) =>
 // BUG-64: compress before static files so JS/CSS responses can be gzip'd.
 app.UseResponseCompression();
 
+// Serve prerendered marketing shells before UseDefaultFiles/UseStaticFiles so /plans etc.
+// return 200 directly without a trailing-slash 301 redirect.
+app.UseMarketingHtml(wwwrootPath, wwwrootProvider);
+
 app.UseDefaultFiles(new DefaultFilesOptions
 {
     FileProvider = wwwrootProvider,
@@ -274,8 +278,6 @@ foreach (var spaSegment in new[] { "appointza", "webzys" })
 }
 
 Console.WriteLine($"✅ wwwroot: {wwwrootPath}");
-
-app.UseMarketingHtml(wwwrootPath, wwwrootProvider);
 
 // COMMON MIDDLEWARE
 app.UseRouting();

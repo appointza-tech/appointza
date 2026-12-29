@@ -438,7 +438,12 @@ namespace appointza.Controllers
                 context.Events,
                 context.Facilities);
 
-            boundHtml = FinalizePublicHtml(boundHtml, apiBaseUrl, frontendBaseUrl, context.OrgId);
+            boundHtml = FinalizePublicHtml(
+                boundHtml,
+                apiBaseUrl,
+                frontendBaseUrl,
+                context.OrgId,
+                context.OrganisationDetail?.organisationnotes ?? context.SiteDetail?.organisationdetail?.notes ?? "");
 
             return new OrganisationTemplateResolveRes
             {
@@ -511,7 +516,12 @@ namespace appointza.Controllers
 </head><body><div class=""error""><h1>{title}</h1><p>{message}</p></div></body></html>";
         }
 
-        private static string FinalizePublicHtml(string html, string apiBaseUrl, string frontendBaseUrl, long organisationId = 0)
+        public static string FinalizePublicHtml(
+            string html,
+            string apiBaseUrl,
+            string frontendBaseUrl,
+            long organisationId = 0,
+            string organisationNotes = "")
         {
             var output = html ?? "";
 
@@ -519,6 +529,43 @@ namespace appointza.Controllers
             output = Regex.Replace(output, @"\{\{#[^}]+\}\}", "");
             output = Regex.Replace(output, @"\{\{\/[^}]+\}\}", "");
             output = Regex.Replace(output, @"\{\{[^}]+\}\}", "");
+
+            // Strip or replace placeholder About sections saved in older templates.
+            output = Regex.Replace(
+                output,
+                @"<section\b[^>]*>[\s\S]*?(?:Write a short story about your business|Tell customers about your business|This text is saved in the template)[\s\S]*?</section>",
+                m =>
+                {
+                    if (string.IsNullOrWhiteSpace(organisationNotes))
+                    {
+                        return "";
+                    }
+                    var safeNotes = System.Net.WebUtility.HtmlEncode(organisationNotes.Trim());
+                    return Regex.Replace(
+                        m.Value,
+                        @"<p\b[^>]*>[\s\S]*?(?:Write a short story about your business|Tell customers about your business|This text is saved in the template)[\s\S]*?</p>",
+                        $"<p class=\"az-muted\">{safeNotes}</p>",
+                        RegexOptions.IgnoreCase);
+                },
+                RegexOptions.IgnoreCase);
+
+            // Strip placeholder Customer A/B/C testimonial sections when no real reviews exist.
+            output = Regex.Replace(
+                output,
+                @"<section\b[^>]*>[\s\S]*?Customer A[\s\S]*?Customer B[\s\S]*?</section>",
+                "",
+                RegexOptions.IgnoreCase);
+
+            // Remove empty tel: and mailto: links so visitors never see dead links.
+            output = Regex.Replace(
+                output,
+                @"<a\b[^>]*\bhref\s*=\s*[""'](?:tel|mailto):\s*[""'][^>]*>[\s\S]*?</a>",
+                "",
+                RegexOptions.IgnoreCase);
+
+            // Clean up empty location/address artifacts (e.g. ", panruti/cuddalore" or "nature at .").
+            output = Regex.Replace(output, @"(>)(\s*,\s*)+", "$1");
+            output = Regex.Replace(output, @"\s+at\s*\.", ".");
 
             if (!string.IsNullOrWhiteSpace(frontendBaseUrl)
                 && !string.Equals(apiBaseUrl, frontendBaseUrl, StringComparison.OrdinalIgnoreCase))
@@ -552,6 +599,12 @@ namespace appointza.Controllers
 
             output = Regex.Replace(output, @"<img\b[^>]*\bsrc\s*=\s*""\s*""[^>]*>", "", RegexOptions.IgnoreCase);
             output = Regex.Replace(output, @"<img\b[^>]*\bsrc\s*=\s*'\s*'[^>]*>", "", RegexOptions.IgnoreCase);
+
+            output = Regex.Replace(
+                output,
+                @"<img\b(?![^>]*\bonerror\s*=)([^>]*\/api\/Files\/Get\?id=\d+[^>]*)>",
+                @"<img$1 onerror=""this.style.display='none'"">",
+                RegexOptions.IgnoreCase);
 
             var imgIndex = 0;
             output = Regex.Replace(
@@ -759,9 +812,23 @@ namespace appointza.Controllers
                 }) ?? new List<Event>()
                 : new List<Event>();
 
+            var locId = organisationDetail.organisationlocationid;
+            if (siteDetail.orgnaisatinservice != null && locId > 0)
+            {
+                siteDetail.orgnaisatinservice = siteDetail.orgnaisatinservice
+                    .Where(s => s.organisationlocationid == 0 || s.organisationlocationid == locId)
+                    .ToList();
+            }
+
             var facilities = siteDetail.facilities ?? new List<string>();
 
             var boundHtml = BindTemplate(templateHtml, siteDetail, organisationDetail, apiBaseUrl, frontendBaseUrl, events, facilities);
+            boundHtml = FinalizePublicHtml(
+                boundHtml,
+                apiBaseUrl,
+                frontendBaseUrl,
+                organisationDetail.organisationid,
+                organisationDetail.organisationnotes ?? siteDetail.organisationdetail?.notes ?? "");
 
             result.item = new OrganisationTemplateResolveRes
             {
@@ -775,7 +842,7 @@ namespace appointza.Controllers
             return Ok(result);
         }
 
-        private static string BindTemplate(
+        public static string BindTemplate(
             string templateHtml,
             Sitedetails siteDetail,
             OrganisationDetail organisationDetail,
@@ -817,7 +884,8 @@ namespace appointza.Controllers
             var gstNumber = siteDetail.organisationdetail?.gstnumber ?? "";
             html = html.Replace("{{organisationdetail.gstnumber}}", gstNumber);
             html = ApplyConditionalSection(html, "{{#gstnumber}}", "{{/gstnumber}}", !string.IsNullOrWhiteSpace(gstNumber));
-            var mobile = siteDetail.locationdetail?.whatsapp_mobile ?? "";
+            var mobile = (siteDetail.locationdetail?.whatsapp_mobile ?? "").Trim();
+            var email = (siteDetail.locationdetail?.email ?? "").Trim();
             var latitude = siteDetail.locationdetail?.latitude.ToString() ?? "";
             var longitude = siteDetail.locationdetail?.longitude.ToString() ?? "";
 
@@ -829,14 +897,19 @@ namespace appointza.Controllers
             html = html.Replace("{{locationdetail.country}}", country);
             html = html.Replace("{{locationdetail.googlelocation}}", googleLocation);
             html = html.Replace("{{locationdetail.mobile}}", mobile);
+            html = html.Replace("{{locationdetail.email}}", email);
             html = html.Replace("{{locationdetail.latitude}}", latitude);
             html = html.Replace("{{locationdetail.longitude}}", longitude);
             html = html.Replace("{{BOOKNOWURL}}", $"{frontendBaseUrl}/book-appointment/{organisationDetail?.organisationid ?? 0}/{organisationDetail?.organisationlocationid ?? 0}");
             html = html.Replace("{{STAY_BOOK_URL}}", $"{frontendBaseUrl}/book?organisationId={organisationDetail?.organisationid ?? 0}&locationId={organisationDetail?.organisationlocationid ?? 0}");
             html = html.Replace("{{currentyear}}", DateTime.Now.Year.ToString());
-            html = html.Replace("{{organizationemail}}", "");
+            html = html.Replace("{{organizationemail}}", email);
+            html = html.Replace("{{organisationemail}}", email);
 
             // Conditional sections — render inner content only when data exists
+            html = ApplyConditionalSection(html, "{{#hasphone}}", "{{/hasphone}}", !string.IsNullOrWhiteSpace(mobile));
+            html = ApplyConditionalSection(html, "{{#hasemail}}", "{{/hasemail}}", !string.IsNullOrWhiteSpace(email));
+            html = ApplyConditionalSection(html, "{{#hasabout}}", "{{/hasabout}}", !string.IsNullOrWhiteSpace(organisationNotes));
             html = ApplyConditionalSection(html, "{{#addressline2}}", "{{/addressline2}}", !string.IsNullOrWhiteSpace(address2));
             html = ApplyConditionalSection(html, "{{#country}}", "{{/country}}", !string.IsNullOrWhiteSpace(country));
             html = ApplyConditionalSection(html, "{{#googlemaps}}", "{{/googlemaps}}", !string.IsNullOrWhiteSpace(googleLocation));
@@ -895,10 +968,13 @@ namespace appointza.Controllers
                     var serviceBookUrl = service.id > 0
                         ? $"{frontendBaseUrl}/book-appointment/{orgId}/{locId}?serviceId={service.id}"
                         : $"{frontendBaseUrl}/book-appointment/{orgId}/{locId}";
+                    var formattedDuration = FormatServiceDuration(service.timetaken);
                     var serviceTemplate = loop
                         .Replace("{{Servicename}}", service.Servicename ?? "")
                         .Replace("{{prize}}", service.prize.ToString())
-                        .Replace("{{timetaken}}", service.timetaken.ToString())
+                        .Replace("{{timetaken}} mins", formattedDuration)
+                        .Replace("{{timetaken}} min", formattedDuration)
+                        .Replace("{{timetaken}}", formattedDuration)
                         .Replace("{{notes}}", service.notes ?? "")
                         .Replace("{{service_id}}", service.id.ToString())
                         .Replace("{{SERVICE_BOOK_URL}}", serviceBookUrl);
@@ -970,15 +1046,60 @@ namespace appointza.Controllers
                 events ?? new List<Event>(),
                 (loop, evt) =>
                 {
+                    var formattedEventDate = FormatEventDateLabel(evt);
+                    var formattedEventTime = FormatEventTimeRange(evt);
+                    var formattedSchedule = FormatEventSchedule(formattedEventDate, formattedEventTime);
+                    var isFreeEvent = evt.entry_amount <= 0;
+                    var formattedAmount = isFreeEvent
+                        ? "Free"
+                        : (evt.entry_amount % 1 == 0
+                            ? ((long)evt.entry_amount).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            : evt.entry_amount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+
                     var eventTemplate = loop
                         .Replace("{{event_name}}", evt.event_name ?? "")
-                        .Replace("{{event_date}}", evt.event_date?.ToString("yyyy-MM-dd") ?? "")
-                        .Replace("{{from_date}}", evt.from_date?.ToString("yyyy-MM-dd") ?? "")
-                        .Replace("{{to_date}}", evt.to_date?.ToString("yyyy-MM-dd") ?? "")
-                        .Replace("{{entry_amount}}", evt.entry_amount.ToString())
+                        .Replace("{{event_date}}", evt.event_date?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? formattedEventDate)
+                        .Replace("{{from_date}}", evt.from_date?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "")
+                        .Replace("{{to_date}}", evt.to_date?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "")
+                        .Replace("{{start_time}}", FormatTime12h(ResolveEventStartTime(evt)))
+                        .Replace("{{end_time}}", FormatTime12h(ResolveEventEndTime(evt)))
+                        .Replace("{{event_time}}", formattedEventTime)
+                        .Replace("{{event_schedule}}", formattedSchedule)
                         .Replace("{{remainingslot}}", evt.remainingslot.ToString())
                         .Replace("{{description}}", evt.description ?? "")
                         .Replace("{{status}}", evt.status ?? "");
+
+                    if (isFreeEvent)
+                    {
+                        eventTemplate = eventTemplate
+                            .Replace("₹{{entry_amount}}", "Free")
+                            .Replace("₹ {{entry_amount}}", "Free")
+                            .Replace("Rs. {{entry_amount}}", "Free")
+                            .Replace("Rs.{{entry_amount}}", "Free")
+                            .Replace("INR {{entry_amount}}", "Free");
+                    }
+                    eventTemplate = eventTemplate.Replace("{{entry_amount}}", formattedAmount);
+
+                    // Inject event date & time when the saved template omits schedule tokens.
+                    var hasScheduleToken = loop.Contains("{{event_schedule}}", StringComparison.OrdinalIgnoreCase)
+                        || loop.Contains("{{event_time}}", StringComparison.OrdinalIgnoreCase)
+                        || loop.Contains("{{start_time}}", StringComparison.OrdinalIgnoreCase);
+                    var hasDateToken = loop.Contains("{{event_date}}", StringComparison.OrdinalIgnoreCase)
+                        || loop.Contains("{{from_date}}", StringComparison.OrdinalIgnoreCase);
+                    var scheduleToInject = hasDateToken ? formattedEventTime : formattedSchedule;
+                    if (!hasScheduleToken && !string.IsNullOrWhiteSpace(scheduleToInject))
+                    {
+                        var safeSchedule = System.Net.WebUtility.HtmlEncode(scheduleToInject);
+                        var scheduleMarkup = $"<p class=\"appointza-event-schedule\">{safeSchedule}</p>";
+                        var injectedSchedule = Regex.Replace(
+                            eventTemplate,
+                            @"(</h[1-6]>)",
+                            $"$1{scheduleMarkup}",
+                            RegexOptions.IgnoreCase);
+                        eventTemplate = injectedSchedule != eventTemplate
+                            ? injectedSchedule
+                            : scheduleMarkup + eventTemplate;
+                    }
 
                     var eventImageId = evt.images?.ImageIds?.FirstOrDefault() ?? 0;
                     var eventImageUrl = eventImageId > 0
@@ -1209,6 +1330,71 @@ namespace appointza.Controllers
             if (long.TryParse(trimmed, out var id) && id > 0)
                 return $"{apiBaseUrl}/api/Files/Get?id={id}";
             return trimmed;
+        }
+
+        internal static string FormatServiceDuration(long minutes)
+        {
+            if (minutes <= 0) return "";
+            if (minutes < 60) return $"{minutes} min";
+            var hrs = minutes / 60;
+            var rem = minutes % 60;
+            return rem == 0 ? $"{hrs} hr" : $"{hrs} hr {rem} min";
+        }
+
+        internal static string ResolveEventStartTime(Event evt)
+        {
+            var direct = (evt.start_time ?? "").Trim();
+            if (!string.IsNullOrEmpty(direct)) return direct;
+            return (evt.timing_config?.StartTime ?? "").Trim();
+        }
+
+        internal static string ResolveEventEndTime(Event evt)
+        {
+            var direct = (evt.end_time ?? "").Trim();
+            if (!string.IsNullOrEmpty(direct)) return direct;
+            return (evt.timing_config?.EndTime ?? "").Trim();
+        }
+
+        internal static string FormatTime12h(string? raw)
+        {
+            var value = (raw ?? "").Trim();
+            if (string.IsNullOrEmpty(value)) return "";
+            if (TimeSpan.TryParse(value, out var ts))
+            {
+                var dt = DateTime.Today.Add(ts);
+                return dt.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            return value;
+        }
+
+        internal static string FormatEventTimeRange(Event evt)
+        {
+            var start = FormatTime12h(ResolveEventStartTime(evt));
+            var end = FormatTime12h(ResolveEventEndTime(evt));
+            if (!string.IsNullOrEmpty(start) && !string.IsNullOrEmpty(end))
+                return $"{start} – {end}";
+            return !string.IsNullOrEmpty(start) ? start : end;
+        }
+
+        internal static string FormatEventDateLabel(Event evt)
+        {
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            if (string.Equals(evt.event_type, "range", StringComparison.OrdinalIgnoreCase) && evt.from_date.HasValue && evt.to_date.HasValue)
+                return $"{evt.from_date.Value.ToString("dd MMM yyyy", ci)} – {evt.to_date.Value.ToString("dd MMM yyyy", ci)}";
+            if (evt.event_date.HasValue)
+                return evt.event_date.Value.ToString("dd MMM yyyy", ci);
+            if (evt.from_date.HasValue && evt.to_date.HasValue)
+                return $"{evt.from_date.Value.ToString("dd MMM yyyy", ci)} – {evt.to_date.Value.ToString("dd MMM yyyy", ci)}";
+            if (evt.from_date.HasValue)
+                return evt.from_date.Value.ToString("dd MMM yyyy", ci);
+            return "";
+        }
+
+        internal static string FormatEventSchedule(string dateLabel, string timeLabel)
+        {
+            if (!string.IsNullOrEmpty(dateLabel) && !string.IsNullOrEmpty(timeLabel))
+                return $"{dateLabel} · {timeLabel}";
+            return !string.IsNullOrEmpty(dateLabel) ? dateLabel : timeLabel;
         }
 
         private static string FormatRoomStatusLabel(string? status)

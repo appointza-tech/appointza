@@ -1,0 +1,115 @@
+using appointza.Controllers;
+using appointza.Models;
+using appointza.Models.Hospitality;
+using appointza.Utils;
+using Xunit;
+
+namespace appointza.Tests;
+
+public class PublicTemplateRenderingTests
+{
+    [Fact]
+    public void ContactForm_inject_preserves_numeric_org_id_without_regex_group_corruption()
+    {
+        var html = @"<html><body><section id=""contact""><form class=""az-form""><input type=""hidden"" name=""organisation_id"" value=""0"" /><button type=""submit"">Send</button></form></section></body></html>";
+        var result = PublicTemplateContactForm.Inject(html, 35, "https://appointza.com");
+
+        Assert.DoesNotContain("$135", result);
+        Assert.Contains(@"name=""organisation_id"" value=""35""", result);
+    }
+
+    [Fact]
+    public void BindTemplate_formats_event_date_time_free_amount_and_service_durations()
+    {
+        var template = @"
+<section id=""services"">
+{{#orgnaisatinservice}}<div><h3>{{Servicename}}</h3><span>{{timetaken}}</span><span>{{timetaken}} min</span></div>{{/orgnaisatinservice}}
+</section>
+<section id=""events"">
+{{#events}}<div><h3>{{event_name}}</h3><p>₹{{entry_amount}}</p></div>{{/events}}
+</section>
+{{#hasphone}}<a href=""tel:{{locationdetail.mobile}}"">Call</a>{{/hasphone}}
+{{#hasemail}}<a href=""mailto:{{organizationemail}}"">Mail</a>{{/hasemail}}";
+
+        var site = new Sitedetails
+        {
+            organisationdetail = new Organisation { id = 35, name = "Napz", notes = "Boutique stay" },
+            locationdetail = new OrganisationLocation { id = 37, city = "Panruti", email = "", whatsapp_mobile = "" },
+            orgnaisatinservice =
+            [
+                new OrganisationServices { id = 1, Servicename = "Quick", timetaken = 30, prize = 500, isactive = true },
+                new OrganisationServices { id = 2, Servicename = "Full", timetaken = 60, prize = 1000, isactive = true },
+            ],
+            hospitality_rooms =
+            [
+                new OrganisationRoom { id = 10, room_number = "999", room_name = "Suite 999", status = "available" },
+            ],
+        };
+        var org = new OrganisationDetail { organisationid = 35, organisationlocationid = 37, organisationname = "Napz", organisationnotes = "Boutique stay" };
+        var events = new List<Event>
+        {
+            new()
+            {
+                id = 5,
+                event_name = "Free Sunset Yoga",
+                event_type = "single",
+                event_date = new DateTime(2026, 12, 30),
+                start_time = "18:00",
+                end_time = "19:30",
+                entry_amount = 0m,
+                remainingslot = 20,
+            },
+        };
+
+        var bound = OrganisationSiteController.BindTemplate(template, site, org, "https://appointza.com", "https://appointza.com", events, []);
+        var finalized = OrganisationSiteController.FinalizePublicHtml(bound, "https://appointza.com", "https://appointza.com", 35, "Boutique stay");
+
+        Assert.Contains("30 min", finalized);
+        Assert.DoesNotContain("30 min min", finalized);
+        Assert.Contains("1 hr", finalized);
+        Assert.Contains("Free", finalized);
+        Assert.DoesNotContain("₹0", finalized);
+        Assert.Contains("30 Dec 2026", finalized);
+        Assert.Contains("6:00 PM – 7:30 PM", finalized);
+        Assert.DoesNotContain("href=\"tel:\"", finalized);
+        Assert.DoesNotContain("href=\"mailto:\"", finalized);
+    }
+
+    [Fact]
+    public void FinalizePublicHtml_strips_placeholder_about_testimonials_empty_links_and_broken_address_artifacts()
+    {
+        var html = @"
+<section id=""about""><h2>About</h2><p>Write a short story about your business. What makes you different?</p></section>
+<section id=""reviews""><div>Customer A</div><div>Customer B</div><div>Customer C</div></section>
+<p>Experience the quiet rhythm of nature at .</p>
+<p>, panruti/cuddalore</p>
+<a href=""tel:"">Call</a>
+<a href=""mailto: "">Email</a>
+<img src=""https://appointza.com/api/Files/Get?id=104"" alt=""Logo"" />";
+
+        var finalized = OrganisationSiteController.FinalizePublicHtml(html, "https://appointza.com", "https://appointza.com", 35, "");
+
+        Assert.DoesNotContain("Write a short story", finalized);
+        Assert.DoesNotContain("Customer A", finalized);
+        Assert.Contains("the quiet rhythm of nature.", finalized);
+        Assert.DoesNotContain("at .", finalized);
+        Assert.Contains("<p>panruti/cuddalore</p>", finalized);
+        Assert.DoesNotContain("tel:", finalized);
+        Assert.DoesNotContain("mailto:", finalized);
+        Assert.Contains("onerror=\"this.style.display='none'\"", finalized);
+    }
+
+    [Theory]
+    [InlineData("/book")]
+    [InlineData("/book-appointment/35/37")]
+    [InlineData("/explore/organization/35")]
+    [InlineData("/events")]
+    [InlineData("/services")]
+    [InlineData("/delete-account")]
+    [InlineData("/template/12345678-1234-1234-1234-1234567890ab")]
+    public void PublicSpaPaths_and_MarketingSpaRouting_allow_required_public_routes(string path)
+    {
+        Assert.True(PublicSpaPaths.IsAllowed(path));
+        Assert.True(MarketingSpaRouting.IsKnownSpaPath(path));
+    }
+}
