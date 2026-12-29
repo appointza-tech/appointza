@@ -1,4 +1,5 @@
 import { isCrmNavPathVisible } from "@/utils/crmFeatures.util";
+import { isDisabledSocialPath } from "@/utils/socialFeatures.util";
 
 export type OrgScreenSearchItem = {
   id: string;
@@ -368,6 +369,7 @@ export function visibleOrganizationScreenSearchItems(opts: {
 } = {}): OrgScreenSearchItem[] {
   return ORGANIZATION_SCREEN_SEARCH_ITEMS.filter(
     (item) =>
+      !isDisabledSocialPath(item.to) &&
       isCrmNavPathVisible(item.to.split("#")[0] || item.to, opts) &&
       staffCanSearchItem(item, opts),
   );
@@ -378,11 +380,12 @@ export function filterOrganizationScreens(
   items: OrgScreenSearchItem[] = ORGANIZATION_SCREEN_SEARCH_ITEMS,
 ): OrgScreenSearchItem[] {
   const q = normalizeQuery(query);
-  if (!q) return items;
+  const available = items.filter((item) => !isDisabledSocialPath(item.to));
+  if (!q) return available;
 
   const tokens = q.split(" ").filter(Boolean);
 
-  const scored = items
+  const scored = available
     .map((item) => {
       const haystack = [item.label, item.group, item.to, ...item.keywords]
         .join(" ")

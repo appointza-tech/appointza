@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { visibleOrganizationScreenSearchItems } from "@/utils/organizationScreenSearch.util";
+import { filterOrganizationScreens, visibleOrganizationScreenSearchItems } from "@/utils/organizationScreenSearch.util";
+import { SOCIAL_ACCOUNTS_ENABLED, isDisabledSocialPath } from "@/utils/socialFeatures.util";
 import { crmFeatures } from "@/utils/crmFeatures.util";
 import { resolveAssistantRoute } from "@/utils/assistantScreens";
 
@@ -36,7 +37,7 @@ describe("visibleOrganizationScreenSearchItems", () => {
     expect(paths).toContain("/organization/dashboard");
   });
 
-  it("keeps Social and Customers search hits for permitted staff while hiding CRM", () => {
+  it("keeps Customers search hits for permitted staff while hiding Social and CRM", () => {
     const items = visibleOrganizationScreenSearchItems({
       isStaff: true,
       permissions: {
@@ -45,8 +46,24 @@ describe("visibleOrganizationScreenSearchItems", () => {
       },
     });
     const paths = items.map((item) => item.to);
-    expect(paths).toContain("/organization/social/calendar");
+    expect(paths.some((to) => to.startsWith("/organization/social"))).toBe(false);
     expect(paths).toContain("/organization/clients");
     expect(paths.some((to) => to.startsWith("/organization/crm"))).toBe(false);
+  });
+
+  it("hides every Social screen when Social is disabled", () => {
+    expect(SOCIAL_ACCOUNTS_ENABLED).toBe(false);
+    for (const opts of [{}, { isSuperAdmin: true }, { isStaff: true, permissions: { editandviewSocial: true } }]) {
+      const items = visibleOrganizationScreenSearchItems(opts);
+      expect(items.some((item) => item.to.startsWith("/organization/social"))).toBe(false);
+    }
+    for (const query of ["", "social", "social accounts", "salespilot", "bluesky"]) {
+      expect(
+        filterOrganizationScreens(query).some((item) => item.to.startsWith("/organization/social")),
+      ).toBe(false);
+    }
+    expect(isDisabledSocialPath("/organization/social")).toBe(true);
+    expect(isDisabledSocialPath("/organization/social/accounts?oauth=connected")).toBe(true);
+    expect(isDisabledSocialPath("/organization/dashboard")).toBe(false);
   });
 });
