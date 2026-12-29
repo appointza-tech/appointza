@@ -14,11 +14,15 @@
       w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});
       var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';
       j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;
-      f.parentNode.insertBefore(j,f);
+      // Load GTM after the page has loaded (idle) so it does not compete with first paint.
+      var load=function(){f.parentNode.insertBefore(j,f);};
+      var later=function(){if(w.requestIdleCallback){w.requestIdleCallback(load,{timeout:3000});}else{w.setTimeout(load,1);}};
+      if(d.readyState==='complete'){later();}else{w.addEventListener('load',later,{once:true});}
     })(window,document,'script','dataLayer','GTM-WN5T5SND');</script>
     <!-- End Google Tag Manager -->
     <!-- Public browser keys (maps, push). URLs come from /appointza-urls.json, loaded in main.tsx. -->
-    <script src="/config.js"></script>
+    <!-- defer: module scripts run after deferred scripts, so APP_CONFIG is set before main.tsx runs -->
+    <script defer src="/config.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Appointza</title>
     <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
@@ -33,10 +37,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- UI font: Inter (matches product / category-list style) -->
+    <!-- Load the font CSS without blocking first paint -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=optional"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=optional" rel="stylesheet" /></noscript>
     <script>
       (function () {
         function isPublicOrgTemplateSurface() {

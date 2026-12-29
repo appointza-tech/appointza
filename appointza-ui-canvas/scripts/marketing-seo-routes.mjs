@@ -224,6 +224,72 @@ export const marketingSeoRoutes = [
       "Browse verified organisations on Appointza and book directly online.",
   },
   {
+    path: "/services",
+    title: "Services — Book on Appointza",
+    description:
+      "Browse services from salons, clinics, gyms and businesses on Appointza.",
+    canonical: `${SITE}/services`,
+    h1: "Popular Services on Appointza",
+    intro:
+      "Browse services offered by salons, spas, clinics, gyms, turfs and other local businesses on Appointza, and book an appointment directly with the business.",
+    sections: [
+      {
+        heading: "Find and Book a Service",
+        items: [
+          "Compare services by business, location and price before you book.",
+          "Pick an available date and time slot on the business booking page.",
+          "Pay online with UPI or Razorpay where the business accepts online payments, or pay at the business.",
+        ],
+      },
+      {
+        heading: "For Businesses",
+        paragraphs: [
+          "Every organisation on Appointza gets a free branded website with its services, prices, business hours and direct booking buttons. New organisations start with 50 free booking credits.",
+        ],
+      },
+    ],
+  },
+  {
+    path: "/events",
+    title: "Events — Browse all public events | Appointza",
+    description:
+      "Browse all upcoming public events on Appointza and book tickets.",
+    canonical: `${SITE}/events`,
+    h1: "Upcoming Public Events on Appointza",
+    intro:
+      "Browse upcoming public events, workshops and classes listed by organisers on Appointza, and book your tickets online.",
+    sections: [
+      {
+        heading: "Discover and Book Events",
+        items: [
+          "See upcoming events with dates, venues, entry fees and available spots.",
+          "Book tickets for yourself or a group directly with the organiser.",
+          "Pay online with UPI or Razorpay where the organiser accepts online payments.",
+        ],
+      },
+    ],
+  },
+  {
+    path: "/organisations",
+    title: "Organisations on Appointza",
+    description:
+      "Discover verified businesses and book on Appointza.",
+    canonical: `${SITE}/organisations`,
+    h1: "Organisations on Appointza",
+    intro:
+      "Discover businesses on Appointza, including salons, clinics, homestays, resorts, turfs and event organisers, and book appointments, stays and events directly.",
+    sections: [
+      {
+        heading: "Browse Businesses",
+        items: [
+          "Open a business to see its services, rooms, events, photos, hours and location.",
+          "Book directly on the business website or booking page.",
+          "Businesses can list themselves free with a branded website at yourbusiness.appointza.com.",
+        ],
+      },
+    ],
+  },
+  {
     path: "/help",
     title: "Appointza Help Center — FAQs on Bookings, Credit Wallet, Custom Websites & UPI Payments",
     description:

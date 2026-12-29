@@ -39,6 +39,8 @@ export function PublicBrowseShell({
       <Helmet>
         <title>{title}</title>
         <meta name="description" content={metaDescription} />
+        <link rel="canonical" href={`https://appointza.com${pathname === "/" ? "/" : pathname.replace(/\/+$/, "")}`} />
+        <meta property="og:url" content={`https://appointza.com${pathname === "/" ? "/" : pathname.replace(/\/+$/, "")}`} />
       </Helmet>
 
       <header className="sticky top-0 z-50 border-b border-blue-50 bg-white shadow-[0_8px_30px_-22px_rgba(36,76,170,0.3)] md:bg-white/90 md:backdrop-blur-xl">

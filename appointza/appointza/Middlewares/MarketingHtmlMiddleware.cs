@@ -29,6 +29,9 @@ public class MarketingHtmlMiddleware
         ("/use-cases", "0.8", "monthly"),
         ("/demo", "0.8", "monthly"),
         ("/explore", "0.8", "daily"),
+        ("/services", "0.6", "daily"),
+        ("/events", "0.6", "daily"),
+        ("/organisations", "0.6", "daily"),
         ("/help", "0.7", "monthly"),
         ("/contact", "0.7", "monthly"),
         ("/blog", "0.7", "weekly"),
@@ -55,12 +58,41 @@ public class MarketingHtmlMiddleware
         var path = context.Request.Path.Value ?? "/";
         var host = context.Request.Host.Host ?? "";
 
+        var query = context.Request.QueryString.HasValue ? context.Request.QueryString.Value : "";
+
+        // SC-1: images.appointza.com is a file host only (/api/Files, static assets).
+        // Page URLs there were indexed as soft 404 / duplicates -> 301 to the same path on the apex.
+        if (SearchConsoleRouting.IsImagesHost(host) && !SearchConsoleRouting.ImagesHostPathIsFile(path))
+        {
+            Redirect301(context, SearchConsoleRouting.ImagesHostRedirectTarget(path, query));
+            return;
+        }
+
+        // SC-2: http:// -> https:// on Appointza hosts (only when the proxy says the request was http).
+        if (SearchConsoleRouting.IsAppointzaFamilyHost(host) &&
+            !string.Equals(host, "www.appointza.com", StringComparison.OrdinalIgnoreCase) &&
+            SearchConsoleRouting.IsForwardedHttp(context.Request.Headers["X-Forwarded-Proto"].ToString()))
+        {
+            var httpsPath = path;
+            if (MarketingSpaRouting.IsMainMarketingHost(host))
+            {
+                httpsPath = SearchConsoleRouting.LegacyAppointzaPrefixTarget(path) ?? path;
+                httpsPath = SearchConsoleRouting.MarketingAliasTarget(httpsPath) ?? httpsPath;
+                if (httpsPath.Length > 1 && httpsPath.EndsWith('/'))
+                    httpsPath = SearchConsoleRouting.StripTrailingSlash(httpsPath);
+            }
+            Redirect301(context, $"https://{SearchConsoleRouting.NormalizeHost(host)}{httpsPath}{query}");
+            return;
+        }
+
         // SEO-1: 301 redirect www.appointza.com -> https://appointza.com
         if (string.Equals(host, "www.appointza.com", StringComparison.OrdinalIgnoreCase))
         {
-            var normalizedTargetPath = path.Length > 1 && path.EndsWith('/')
-                ? path.TrimEnd('/')
-                : path;
+            var normalizedTargetPath = SearchConsoleRouting.LegacyAppointzaPrefixTarget(path) ?? path;
+            normalizedTargetPath = SearchConsoleRouting.MarketingAliasTarget(normalizedTargetPath) ?? normalizedTargetPath;
+            normalizedTargetPath = normalizedTargetPath.Length > 1 && normalizedTargetPath.EndsWith('/')
+                ? normalizedTargetPath.TrimEnd('/')
+                : normalizedTargetPath;
             var targetUrl = $"https://appointza.com{normalizedTargetPath}{context.Request.QueryString}";
             context.Response.StatusCode = StatusCodes.Status301MovedPermanently;
             context.Response.Headers.Location = targetUrl;
@@ -93,6 +125,27 @@ public class MarketingHtmlMiddleware
         {
             await _next(context);
             return;
+        }
+
+        // SC-3: legacy /appointza/* prefix -> same path without the prefix (301)
+        if (MarketingSpaRouting.IsMainMarketingHost(host) &&
+            !MarketingSpaRouting.IsOrganisationPublicHost(host))
+        {
+            var legacyTarget = SearchConsoleRouting.LegacyAppointzaPrefixTarget(path);
+            if (legacyTarget != null)
+            {
+                legacyTarget = SearchConsoleRouting.MarketingAliasTarget(legacyTarget) ?? legacyTarget;
+                Redirect301(context, $"{legacyTarget}{query}");
+                return;
+            }
+
+            // SC-4: client-side aliases -> permanent redirects (/pricing -> /plans, /about -> /)
+            var aliasTarget = SearchConsoleRouting.MarketingAliasTarget(path);
+            if (aliasTarget != null)
+            {
+                Redirect301(context, $"{aliasTarget}{query}");
+                return;
+            }
         }
 
         // SEO-2: Canonicalise trailing slashes on apex marketing pages with 301 -> no trailing slash
@@ -144,6 +197,12 @@ public class MarketingHtmlMiddleware
         }
 
         await _next(context);
+    }
+
+    static void Redirect301(HttpContext context, string location)
+    {
+        context.Response.StatusCode = StatusCodes.Status301MovedPermanently;
+        context.Response.Headers.Location = location;
     }
 
     public static string BuildSitemapXml(IEnumerable<(string Slug, string OrgLocTempId, DateTime? UpdatedUtc)> businessSites, DateTime todayUtc)

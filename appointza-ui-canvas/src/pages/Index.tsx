@@ -2,7 +2,6 @@ import MarketingHomePage from "@/components/home/MarketingHomePage";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { getAppBaseUrl } from "@/utils/environment";
 import { OrganisationService } from "@/services/organisation.service";
 import { Capacitor } from "@capacitor/core";
 import { useSafeArea } from "@/hooks/useSafeArea";
@@ -17,7 +16,8 @@ import {
 } from "@/utils/homeSeo";
 
 const Index = () => {
-  const seoBaseUrl = getAppBaseUrl() || window.location.origin;
+  // Canonical host is always the apex, never www / http / a business subdomain.
+  const seoBaseUrl = "https://appointza.com";
   const seoImageUrl = `${seoBaseUrl}/images/appointza-logo.png`;
   const initialCustomDomain = extractOrganisationCustomSubdomain(window.location.host);
   const [isCustomDomain, setIsCustomDomain] = useState<boolean>(!!initialCustomDomain);
@@ -252,29 +252,6 @@ const Index = () => {
           })}
         </script>
 
-        <script type="application/ld+json">
-          {JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Product",
-            "name": "Appointza Appointment Booking Software",
-            "description": HOME_SEO_DESCRIPTION,
-            "brand": {
-              "@type": "Brand",
-              "name": "Appointza"
-            },
-            "category": "Appointment Booking Software",
-            "url": seoBaseUrl,
-            "image": seoImageUrl,
-            "offers": {
-              "@type": "Offer",
-              "price": "0",
-              "priceCurrency": "INR",
-              "availability": "https://schema.org/InStock",
-              "url": `${seoBaseUrl}/register`
-            }
-          })}
-        </script>
-        
         <script type="application/ld+json">
           {JSON.stringify(buildHomeFaqSchema(`${seoBaseUrl}/#faq`))}
         </script>
