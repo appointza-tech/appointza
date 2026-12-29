@@ -1146,7 +1146,9 @@ export default function OrganizationLoyalty({ embedded = false }: { embedded?: b
                 <div className="space-y-2">
                   <Label>Min services</Label>
                   <NumberInput
-                    value={editingTier.min_services}
+                    value={editingTier.min_services ?? 0}
+                    emptyWhenZero={false}
+                    min={0}
                     onValueChange={(v) => setEditingTier({ ...editingTier, min_services: v ?? 0 })}
                   />
                 </div>
@@ -1163,7 +1165,10 @@ export default function OrganizationLoyalty({ embedded = false }: { embedded?: b
                 <div className="space-y-2">
                   <Label>Discount %</Label>
                   <NumberInput
-                    value={editingTier.discount_percent}
+                    value={editingTier.discount_percent ?? 0}
+                    emptyWhenZero={false}
+                    min={0}
+                    max={100}
                     onValueChange={(v) =>
                       setEditingTier({ ...editingTier, discount_percent: v ?? 0 })
                     }
