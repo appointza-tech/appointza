@@ -388,12 +388,16 @@ const LocationsScreen = ({
       
       if (data && data[0] && data[0].Status === 'Success' && data[0].PostOffice && data[0].PostOffice.length > 0) {
         const postOffice = data[0].PostOffice[0];
-        
+        const resolvedCountry = (postOffice.Country || 'India').trim();
+        const rawState = (postOffice.State || '').trim();
+        const resolvedState =
+          rawState && rawState.toLowerCase() !== resolvedCountry.toLowerCase() ? rawState : '';
+
         setLocation(prev => ({
           ...prev,
-          city: postOffice.District || '',
-          state: postOffice.State || '',
-          country: postOffice.Country || 'India',
+          city: (postOffice.District || '').trim(),
+          state: resolvedState,
+          country: resolvedCountry,
           pincode: pincode
         }));
         
@@ -716,9 +720,20 @@ const LocationsScreen = ({
       parsed: { lat: locationToEdit.latitude, lng: locationToEdit.longitude }
     });
     
+    const normalizedCountry = (locationToEdit.country || "India").trim().toLowerCase();
+    const stateLooksLikeCountry =
+      !locationToEdit.state?.trim() ||
+      locationToEdit.state.trim().toLowerCase() === normalizedCountry ||
+      locationToEdit.state.trim().toLowerCase() === "india";
+    if (stateLooksLikeCountry) {
+      locationToEdit.state = "";
+    }
     setLocation(locationToEdit);
     setImages(locationToEdit.images || []);
     setIsFromMap(!!locationToEdit.googlelocation);
+    if (stateLooksLikeCountry && /^\d{6}$/.test((locationToEdit.pincode || "").trim())) {
+      void lookupPincode(locationToEdit.pincode!.trim());
+    }
     setCustomUrlInput(normalizeCustomUrlSlug(locationToEdit.customurl) || "");
     
     // Load selected ReferenceValue IDs from facility_list
@@ -1049,9 +1064,8 @@ const LocationsScreen = ({
                           <Input
                             id="city"
                             value={location.city || ''}
-                            onChange={(e) => setLocation(prev => ({ ...prev, city: e.target.value.trim() }))}
+                            onChange={(e) => setLocation(prev => ({ ...prev, city: e.target.value }))}
                             placeholder="Enter city"
-                            disabled={isFromMap}
                             className={location.city ? "bg-green-50 border-green-300" : ""}
                           />
                           {location.city && (
@@ -1068,9 +1082,8 @@ const LocationsScreen = ({
                           <Input
                             id="state"
                             value={location.state || ''}
-                            onChange={(e) => setLocation(prev => ({ ...prev, state: e.target.value.trim() }))}
+                            onChange={(e) => setLocation(prev => ({ ...prev, state: e.target.value }))}
                             placeholder="Enter state"
-                            disabled={isFromMap}
                             className={location.state ? "bg-green-50 border-green-300" : ""}
                           />
                           {location.state && (
