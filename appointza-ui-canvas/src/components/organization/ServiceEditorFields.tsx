@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +28,8 @@ export function ServiceEditorFields({
   onServiceImagesChange,
 }: ServiceEditorFieldsProps) {
   const prefix = idPrefix ? `${idPrefix}-` : "";
+  const [nameTouched, setNameTouched] = useState(false);
+  const nameError = nameTouched && !service.Servicename.trim() ? "Service name is required." : "";
 
   return (
     <>
@@ -37,9 +41,12 @@ export function ServiceEditorFields({
           id={`${prefix}name`}
           value={service.Servicename}
           onChange={(e) => onChange({ ...service, Servicename: e.target.value })}
-          className={serviceFormInputClass}
+          onBlur={() => setNameTouched(true)}
+          aria-invalid={Boolean(nameError)}
+          className={cn(serviceFormInputClass, nameError && "border-red-500 focus-visible:ring-red-200")}
           placeholder="Enter service name"
         />
+        {nameError ? <p className="text-xs text-red-600">{nameError}</p> : null}
       </div>
 
       {!service.Iscombo && (

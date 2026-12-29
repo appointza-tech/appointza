@@ -207,6 +207,7 @@ const LocationsScreen = ({
   
   // Pincode lookup state
   const [isLookingUpPincode, setIsLookingUpPincode] = useState(false);
+  const [pincodeTouched, setPincodeTouched] = useState(false);
   const [pincodeTimeout, setPincodeTimeout] = useState<NodeJS.Timeout | null>(null);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   
@@ -1106,6 +1107,7 @@ const LocationsScreen = ({
                               handlePincodeChange(value);
                             }}
                             onBlur={(e) => {
+                              setPincodeTouched(true);
                               if (e.target.value.trim().length === 6) {
                                 lookupPincode(e.target.value.trim());
                               }
@@ -1119,9 +1121,15 @@ const LocationsScreen = ({
                             </div>
                           )}
                         </div>
-                        <p className="text-xs text-gray-500 mt-1">
-                          Enter pincode to auto-fill city, state, and country
-                        </p>
+                        {pincodeTouched && (location.pincode || "").trim().length !== 6 ? (
+                          <p className="text-xs text-red-600 mt-1">
+                            Enter a valid 6-digit pincode.
+                          </p>
+                        ) : (
+                          <p className="text-xs text-gray-500 mt-1">
+                            Enter pincode to auto-fill city, state, and country
+                          </p>
+                        )}
                       </div>
                     </div>
 
