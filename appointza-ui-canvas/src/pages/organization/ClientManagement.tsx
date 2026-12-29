@@ -56,7 +56,8 @@ import {
   roomPaymentSummary,
   roomStatusDisplay,
 } from "@/utils/roomBooking.util";
-import { formatRoomStayStatus, statusClassName } from "@/models/hospitality.model";
+import { statusClassName } from "@/models/hospitality.model";
+import { formatRoomStayStatus } from "@/utils/appointzaFormatters";
 import { decodeEventBookingNotes, encodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
 import { formatEventDateLong } from "@/utils/eventDate.util";
 import {
