@@ -80,7 +80,7 @@ export class FilesService {
         let resp = await this.http.post<ActionRes<number[]>>(
             this.baseurl + '/upload',
             formData,
-            true,
+            false,
             {} // Empty headers - axios will set Content-Type automatically for FormData
         );
         

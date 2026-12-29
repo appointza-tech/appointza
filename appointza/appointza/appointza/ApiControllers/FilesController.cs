@@ -90,7 +90,13 @@ namespace appointza.Controllers
         public async Task<IActionResult> Get(int id)
         {
             Files file = await filesService.Get(id);
-            var etag = $"\"file-{file.id}-v{file.version}\"";
+            var content = file.content ?? Array.Empty<byte>();
+            if (content.Length == 0)
+            {
+                return NotFound();
+            }
+
+            var etag = $"\"file-{file.id}-v{file.version}-b{content.Length}\"";
             var ifNoneMatch = Request.Headers.IfNoneMatch.ToString();
             if (!string.IsNullOrWhiteSpace(ifNoneMatch)
                 && ifNoneMatch.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -101,7 +107,7 @@ namespace appointza.Controllers
                 return StatusCode(StatusCodes.Status304NotModified);
             }
 
-            Stream stream = new MemoryStream(file.content);
+            Stream stream = new MemoryStream(content);
             var contentType = ResolveContentType(file.type);
             Response.Headers.ETag = etag;
             Response.Headers.CacheControl = "public, max-age=86400";

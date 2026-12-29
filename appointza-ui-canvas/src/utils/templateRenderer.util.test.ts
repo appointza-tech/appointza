@@ -62,4 +62,18 @@ describe("renderSiteTemplateHtml", () => {
       "{{#hasfacilities}}F{{#facilities}}{{facility_displaytext}}{{/facilities}}{{/hasfacilities}}end";
     expect(render(tpl, baseSite)).toBe("end");
   });
+
+  it("binds organisation logo URL and normalizes lowercase /api/Files/get URLs", () => {
+    const site = {
+      organisationdetail: { id: 35, name: "Appointza", organisationlogo: 104 },
+      locationdetail: { id: 37, organisationid: 35, name: "Main" },
+    } as never;
+    const tpl =
+      '{{#organizationlogo}}<img src="{{ORGANISATION_LOGO_URL}}" />{{/organizationlogo}}' +
+      '<img src="{{environment.baseurl}}/api/Files/get?id=83" />';
+    const out = render(tpl, site);
+    expect(out).toContain("/api/Files/Get?id=104");
+    expect(out).toContain("/api/Files/Get?id=83");
+    expect(out).not.toContain("/api/Files/get?id=83");
+  });
 });

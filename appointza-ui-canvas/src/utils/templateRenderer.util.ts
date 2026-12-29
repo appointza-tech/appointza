@@ -687,15 +687,15 @@ export const renderSiteTemplateHtml = (
   );
 
   // Normalize file/image URLs to a stable absolute HTTPS endpoint.
-  html = html.replace(/https?:\/\/[^"'\s>]*\/api\/Files\/Get\?id=(\d+)/g, (_m, id) => `${filesApiBaseUrl}/api/Files/Get?id=${id}`);
-  html = html.replace(/(["'])\/api\/Files\/Get\?id=(\d+)\1/g, (_m, quote, id) => `${quote}${filesApiBaseUrl}/api/Files/Get?id=${id}${quote}`);
+  html = html.replace(/https?:\/\/[^"'\s>]*\/api\/Files\/Get\?id=(\d+)/gi, (_m, id) => `${filesApiBaseUrl}/api/Files/Get?id=${id}`);
+  html = html.replace(/(["'])\/api\/Files\/Get\?id=(\d+)\1/gi, (_m, quote, id) => `${quote}${filesApiBaseUrl}/api/Files/Get?id=${id}${quote}`);
 
   // Image safety fallback: prevent broken/500 image requests from empty or unresolved ids.
-  html = html.replace(/\/api\/Files\/Get\?id=\{\{[^}]+\}\}/g, fallbackImageUrl);
-  html = html.replace(/\/api\/Files\/Get\?id=(?=["'\s>])/g, fallbackImageUrl);
-  html = html.replace(/\/api\/Files\/Get\?id=0(?=["'\s>])/g, fallbackImageUrl);
-  html = html.replace(/src=(['"])\s*\/api\/Files\/Get\?id=\s*\1/g, `src=$1${fallbackImageUrl}$1`);
-  html = html.replace(/src=(['"])\s*\/api\/Files\/Get\?id=0\s*\1/g, `src=$1${fallbackImageUrl}$1`);
+  html = html.replace(/\/api\/Files\/Get\?id=\{\{[^}]+\}\}/gi, fallbackImageUrl);
+  html = html.replace(/\/api\/Files\/Get\?id=(?=["'\s>])/gi, fallbackImageUrl);
+  html = html.replace(/\/api\/Files\/Get\?id=0(?=["'\s>])/gi, fallbackImageUrl);
+  html = html.replace(/src=(['"])\s*\/api\/Files\/Get\?id=\s*\1/gi, `src=$1${fallbackImageUrl}$1`);
+  html = html.replace(/src=(['"])\s*\/api\/Files\/Get\?id=0\s*\1/gi, `src=$1${fallbackImageUrl}$1`);
   html = html.replace(/src=(['"])\s*\{\{event_image_url\}\}\s*\1/g, `src=$1${fallbackImageUrl}$1`);
 
   return html;

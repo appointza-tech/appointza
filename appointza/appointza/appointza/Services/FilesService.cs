@@ -118,14 +118,15 @@ namespace appointza.Services
             files.isactive = true;
             files.version = 1;
             files.createdon = DateTime.UtcNow;
-            files.createdby = requeststate.usercontext.userid;
+            var actorId = CallerScope.ActorId(requeststate.usercontext);
+            files.createdby = actorId;
             files.modifiedon = DateTime.UtcNow;
-            files.modifiedby = requeststate.usercontext.userid;
+            files.modifiedby = actorId;
 
             DbCommand command = db.GetCommand(query);
 
-            db.AddParameter(command, "type", DbTypes.Types.String).Value = files.type;
-            db.AddParameter(command, "content", DbTypes.Types.ByteArray).Value = files.content;
+            db.AddParameter(command, "type", DbTypes.Types.String).Value = files.type ?? "";
+            db.AddParameter(command, "content", DbTypes.Types.ByteArray).Value = files.content ?? Array.Empty<byte>();
             db.AddParameter(command, "version", DbTypes.Types.Integer).Value = files.version;
             db.AddParameter(command, "createdby", DbTypes.Types.Long).Value = files.createdby;
             db.AddParameter(command, "createdon", DbTypes.Types.DateTime).Value = files.createdon;
@@ -255,9 +256,10 @@ namespace appointza.Services
                     continue;
                 }
 
-                var content = new byte[item.Length];
-                Stream fileStream = item.OpenReadStream();
-                fileStream.Read(content);
+                await using Stream fileStream = item.OpenReadStream();
+                using var buffer = new MemoryStream();
+                await fileStream.CopyToAsync(buffer);
+                var content = buffer.ToArray();
 
                 Files file = new Files();
                 file.type = item.FileName.Split('.').Last();
@@ -302,12 +304,40 @@ namespace appointza.Services
                 throw new AppException(AppException.ErrorCodes.FileNotFound);
             }
 
-            if (file.content.Length == 0 && applicationenvironment.awss3config.iss3enabled)
+            if (file.content.Length == 0)
             {
-                file.content = await awss3service.GetObj(file.id.ToString());
+                if (applicationenvironment.awss3config.iss3enabled)
+                {
+                    file.content = await awss3service.GetObj(file.id.ToString());
+                }
+
+                // SelectTransaction intentionally omits Files.content for list calls; load bytes here.
+                if (file.content.Length == 0)
+                {
+                    file.content = await SelectContentByIdTransaction(db, file.id);
+                }
             }
 
             return file;
+        }
+
+        async Task<byte[]> SelectContentByIdTransaction(IDb db, long id)
+        {
+            const string sql = @"
+                SELECT content
+                FROM Files
+                WHERE id = @id
+                  AND isactive = TRUE
+                LIMIT 1";
+            var command = db.GetCommand(sql);
+            db.AddParameter(command, "id", DbTypes.Types.Long).Value = id;
+            using var reader = await db.Execute(command);
+            if (await reader.ReadAsync() && reader["content"] != DBNull.Value)
+            {
+                return (byte[])reader["content"];
+            }
+
+            return Array.Empty<byte>();
         }
 
         async Task<bool> IsReferencedAsync(IDb db, long id, long organisationId)
@@ -334,6 +364,33 @@ namespace appointza.Services
                     WHERE COALESCE(e.images::text, '') ~ @pattern
                       AND (@org = 0 OR e.organisation_id = @org)
                 )
+                OR EXISTS (
+                    SELECT 1 FROM referencevalue rv
+                    WHERE rv.referencetypeid = 5
+                      AND rv.isactive = TRUE
+                      AND (
+                          COALESCE(rv.notes, '') ~ @pattern
+                          OR COALESCE(rv.description, '') ~* @file_url_pattern
+                      )
+                      AND (@org = 0 OR rv.organizationid = @org)
+                )
+                OR EXISTS (
+                    SELECT 1 FROM organisation_rooms r
+                    WHERE r.isactive = TRUE
+                      AND (
+                          COALESCE(r.main_photo, '') ~ @pattern
+                          OR COALESCE(r.gallery_photos::text, '') ~ @pattern
+                      )
+                      AND (@org = 0 OR r.organisation_id = @org)
+                )
+                OR EXISTS (
+                    SELECT 1 FROM organisation_hospitality_profile hp
+                    WHERE (
+                          COALESCE(hp.packages::text, '') ~ @pattern
+                          OR COALESCE(hp.nearby_places::text, '') ~ @pattern
+                      )
+                      AND (@org = 0 OR hp.organisation_id = @org)
+                )
                 OR (
                     @org > 0 AND EXISTS (
                         SELECT 1 FROM appoinment a
@@ -349,6 +406,7 @@ namespace appointza.Services
             db.AddParameter(command, "id", DbTypes.Types.Long).Value = id;
             db.AddParameter(command, "org", DbTypes.Types.Long).Value = organisationId;
             db.AddParameter(command, "pattern", DbTypes.Types.String).Value = "(^|[^0-9])" + id + "([^0-9]|$)";
+            db.AddParameter(command, "file_url_pattern", DbTypes.Types.String).Value = @"api/files/get\?id=" + id + @"([^0-9]|$)";
             using var reader = await db.Execute(command);
             return await reader.ReadAsync();
         }

@@ -69,6 +69,9 @@ import { formatAppointzaDateTime } from "@/utils/appointzaFormatters";
 const templatesSectionIconWrap =
   "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600";
 
+const isHtmlTemplate = (content?: string | null): boolean =>
+  Boolean(content && /<!doctype\s+html|<html\b/i.test(content));
+
 const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -188,7 +191,7 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
 
   const renderTemplatePreviewHtml = useCallback(
     (templateContent: string) => {
-      if (!templateContent?.includes("<!DOCTYPE html")) {
+      if (!isHtmlTemplate(templateContent)) {
         return templateContent;
       }
       if (!previewSiteData) {
@@ -661,7 +664,7 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
             onClick={() => selectAndAssignTemplate(template.id)}
           >
             <div className="aspect-video bg-stone-100 overflow-hidden">
-              {template.content && template.content.includes("<!DOCTYPE html>") ? (
+              {isHtmlTemplate(template.content) ? (
                 previewLoading && selectedLocationId ? (
                   <div className="flex h-full items-center justify-center">
                     <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
@@ -819,10 +822,7 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
       );
     }
 
-    if (
-      selectedTemplateData.content &&
-      selectedTemplateData.content.includes("<!DOCTYPE html>")
-    ) {
+    if (isHtmlTemplate(selectedTemplateData.content)) {
       return (
         <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
           <iframe
