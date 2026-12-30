@@ -79,6 +79,13 @@ const ORGANIZATION_SCREEN_SEARCH_ITEMS: OrgScreenSearchItem[] = [
     keywords: ["hospitality", "packages", "add-ons"],
   },
   {
+    id: "hospitality-nearby",
+    label: "Nearby places",
+    to: "/organization/hospitality?section=nearby",
+    group: "Catalogue",
+    keywords: ["nearby", "what's nearby", "attractions", "places", "stay", "hospitality", "temple", "station"],
+  },
+  {
     id: "assets",
     label: "Assets",
     to: "/organization/assets",

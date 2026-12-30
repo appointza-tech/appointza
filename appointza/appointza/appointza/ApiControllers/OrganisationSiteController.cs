@@ -1258,6 +1258,57 @@ nav.az-header-scrolled span {
             return html;
         }
 
+        /// <summary>
+        /// Templates without a {{#nearby_places}} block still show "What's nearby" when the
+        /// location has visible nearby places. Inserted before the footer (or end of body).
+        /// </summary>
+        private static string AppendNearbyPlacesFallback(string html, List<HospitalityNearbyPlace> places)
+        {
+            if (string.IsNullOrEmpty(html) || places.Count == 0)
+                return html;
+            if (html.Contains("appointza-nearby-section", StringComparison.OrdinalIgnoreCase)
+                || html.Contains("id=\"nearby\"", StringComparison.OrdinalIgnoreCase)
+                || html.Contains("data-appointza-nearby-fallback", StringComparison.OrdinalIgnoreCase))
+                return html;
+
+            var sb = new System.Text.StringBuilder();
+            sb.Append("<section id=\"nearby\" data-appointza-nearby-fallback=\"1\" style=\"padding:2.5rem 1rem;background:#f8fafc;\">");
+            sb.Append("<div style=\"max-width:1100px;margin:0 auto;\">");
+            sb.Append("<h2 style=\"text-align:center;margin:0 0 1.25rem;font-size:1.6rem;\">What&#39;s nearby</h2>");
+            sb.Append("<div style=\"display:grid;gap:0.9rem;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));\">");
+            foreach (var place in places)
+            {
+                var meta = string.Join(" \u00B7 ", new[]
+                {
+                    OrganisationNearbyPlaceService.CategoryLabel(place.category),
+                    place.distance ?? "",
+                    place.travel_time ?? "",
+                }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => System.Net.WebUtility.HtmlEncode(x.Trim())));
+                sb.Append("<article style=\"background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:0.9rem 1rem;\">");
+                sb.Append("<div style=\"font-size:1.3rem;line-height:1;\">")
+                  .Append(System.Net.WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(place.icon) ? "\U0001F4CD" : place.icon))
+                  .Append("</div>");
+                sb.Append("<div style=\"font-weight:600;margin-top:0.35rem;\">")
+                  .Append(System.Net.WebUtility.HtmlEncode(place.name ?? ""))
+                  .Append("</div>");
+                if (meta.Length > 0)
+                    sb.Append("<div style=\"color:#64748b;font-size:0.85rem;margin-top:0.2rem;\">").Append(meta).Append("</div>");
+                if (!string.IsNullOrWhiteSpace(place.note))
+                    sb.Append("<div style=\"color:#475569;font-size:0.85rem;margin-top:0.25rem;\">")
+                      .Append(System.Net.WebUtility.HtmlEncode(place.note))
+                      .Append("</div>");
+                sb.Append("</article>");
+            }
+            sb.Append("</div></div></section>");
+
+            var footer = html.LastIndexOf("<footer", StringComparison.OrdinalIgnoreCase);
+            if (footer >= 0)
+                return html[..footer] + sb + html[footer..];
+            var body = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+            if (body >= 0)
+                return html[..body] + sb + html[body..];
+            return html + sb;
+        }
         private static string BindHospitalitySections(
             string templateHtml,
             Sitedetails siteDetail,
@@ -1371,7 +1422,9 @@ nav.az-header-scrolled span {
                     .Replace("{{place.travel_time}}", place.travel_time ?? "")
                     .Replace("{{place.icon}}", place.icon ?? "")
                     .Replace("{{place.image_url}}", place.image_url ?? "")
-                    .Replace("{{place.map_url}}", place.map_url ?? ""));
+                    .Replace("{{place.map_url}}", place.map_url ?? "")
+                    .Replace("{{place.note}}", System.Net.WebUtility.HtmlEncode(place.note ?? ""))
+                    .Replace("{{place.category}}", System.Net.WebUtility.HtmlEncode(place.category ?? "")));
 
             var guestServices = (profile?.guest_services ?? []).Where(g => g.is_active && !string.IsNullOrWhiteSpace(g.name)).ToList();
             html = ApplyConditionalSection(html, "{{#hasguestservices}}", "{{/hasguestservices}}", guestServices.Count > 0);
@@ -1397,6 +1450,7 @@ nav.az-header-scrolled span {
                     .Replace("{{review.date}}", rev.created_at.ToString("dd MMM yyyy")));
 
             html = StripEmptyDataSections(html);
+            html = AppendNearbyPlacesFallback(html, nearbyPlaces);
 
             return html;
         }

@@ -53,6 +53,7 @@ export type AnalyticsEventName =
   | "room_view"
   | "room_dates_selected"
   | "room_unavailable"
+  | "nearby_places_viewed"
   // Events
   | "event_view"
   | "event_register_start"
