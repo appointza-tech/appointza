@@ -49,7 +49,7 @@ namespace appointza.Models.Hospitality
         public string nearby_places_json
         {
             get => JsonSerializer.Serialize(nearby_places ?? []);
-            set => nearby_places = DeserializeJsonList<HospitalityNearbyPlace>(value);
+            set => nearby_places = DeserializeLegacyNearby(value);
         }
 
         [JsonIgnore]
@@ -57,6 +57,58 @@ namespace appointza.Models.Hospitality
         {
             get => JsonSerializer.Serialize(guest_services ?? []);
             set => guest_services = DeserializeJsonList<HospitalityGuestService>(value);
+        }
+
+        static List<HospitalityNearbyPlace> DeserializeLegacyNearby(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return [];
+            try
+            {
+                using var doc = JsonDocument.Parse(value);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array) return [];
+                var result = new List<HospitalityNearbyPlace>();
+                foreach (var item in doc.RootElement.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    try
+                    {
+                        var place = item.Deserialize<HospitalityNearbyPlace>();
+                        if (place != null) result.Add(place);
+                    }
+                    catch (JsonException)
+                    {
+                        // Older entries may store numeric distances or other unexpected values.
+                        static string? Read(JsonElement obj, string key)
+                        {
+                            if (!obj.TryGetProperty(key, out var v)) return null;
+                            return v.ValueKind switch
+                            {
+                                JsonValueKind.String => v.GetString(),
+                                JsonValueKind.Number => v.GetRawText(),
+                                _ => null,
+                            };
+                        }
+                        var name = Read(item, "name");
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+                        result.Add(new HospitalityNearbyPlace
+                        {
+                            name = name,
+                            distance = Read(item, "distance") ?? "",
+                            travel_time = Read(item, "travel_time"),
+                            icon = Read(item, "icon"),
+                            image_url = Read(item, "image_url"),
+                            map_url = Read(item, "map_url"),
+                            category = Read(item, "category"),
+                            note = Read(item, "note"),
+                        });
+                    }
+                }
+                return result;
+            }
+            catch (JsonException)
+            {
+                return [];
+            }
         }
 
         static List<T> DeserializeJsonList<T>(string? value)
@@ -194,7 +246,7 @@ namespace appointza.Models.Hospitality
         [JsonIgnore] public string capacity_json { get => JsonSerializer.Serialize(capacity ?? new()); set => capacity = DeserializeObject(value, new RoomCapacityData()); }
         [JsonIgnore] public string pricing_json { get => JsonSerializer.Serialize(pricing ?? new()); set => pricing = DeserializeObject(value, new RoomPricingData()); }
         [JsonIgnore] public string amenities_json { get => JsonSerializer.Serialize(amenities ?? []); set => amenities = DeserializeStringList(value); }
-        [JsonIgnore] public string gallery_photos_json { get => JsonSerializer.Serialize(gallery_photos ?? []); set => gallery_photos = DeserializeStringList(value); }
+        [JsonIgnore] public string gallery_photos_json { get => JsonSerializer.Serialize(gallery_photos ?? []); set => gallery_photos = DeserializeGallery(value); }
         [JsonIgnore] public string booking_rules_json { get => JsonSerializer.Serialize(booking_rules ?? new()); set => booking_rules = DeserializeObject(value, new RoomBookingRulesData()); }
         [JsonIgnore] public string guest_json { get => guest == null ? "null" : JsonSerializer.Serialize(guest); set => guest = string.IsNullOrWhiteSpace(value) || value == "null" ? null : DeserializeObject(value, new RoomGuestData()); }
         [JsonIgnore] public string booking_json { get => booking == null ? "null" : JsonSerializer.Serialize(booking); set => booking = string.IsNullOrWhiteSpace(value) || value == "null" ? null : DeserializeObject(value, new RoomBookingData()); }
@@ -206,6 +258,56 @@ namespace appointza.Models.Hospitality
             if (string.IsNullOrWhiteSpace(value) || value == "null") return fallback;
             try { return JsonSerializer.Deserialize<T>(value) ?? fallback; }
             catch { return fallback; }
+        }
+
+        static List<string> DeserializeGallery(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return [];
+            try
+            {
+                using var doc = JsonDocument.Parse(value);
+                var root = doc.RootElement;
+                var result = new List<string>();
+                void Add(JsonElement item, bool nested = false)
+                {
+                    string? photo = item.ValueKind switch
+                    {
+                        JsonValueKind.String => item.GetString(),
+                        JsonValueKind.Number => item.GetRawText(),
+                        _ => null,
+                    };
+                    if (item.ValueKind == JsonValueKind.Object && !nested)
+                    {
+                        foreach (var key in new[] { "url", "image_url", "src", "id", "file_id", "fileId" })
+                        {
+                            if (item.TryGetProperty(key, out var child) &&
+                                child.ValueKind is JsonValueKind.String or JsonValueKind.Number)
+                            {
+                                var before = result.Count;
+                                Add(child, true);
+                                if (result.Count > before) break;
+                            }
+                        }
+                        return;
+                    }
+                    photo = photo?.Trim();
+                    if (!string.IsNullOrEmpty(photo) && photo != "0")
+                        result.Add(photo);
+                }
+                if (root.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in root.EnumerateArray()) Add(item);
+                }
+                else
+                {
+                    Add(root);
+                }
+                return result;
+            }
+            catch (JsonException)
+            {
+                return [];
+            }
         }
 
         static List<string> DeserializeStringList(string? value)

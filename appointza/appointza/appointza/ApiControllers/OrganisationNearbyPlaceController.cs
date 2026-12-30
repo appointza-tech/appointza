@@ -29,6 +29,8 @@ namespace appointza.Controllers
         {
             if (ex is UnauthorizedAccessException)
                 return StatusCode(StatusCodes.Status403Forbidden, new ActionRes<T> { error = "Unauthorized" });
+            if (ex is NearbyPlacesUnavailableException)
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new ActionRes<T> { error = ex.Message });
             if (ex is ArgumentException)
                 return BadRequest(new ActionRes<T> { error = ex.Message });
             logger.LogError(ex, "Nearby places {Action} failed", action);

@@ -169,8 +169,87 @@ namespace appointza.Services
             isactive = reader["isactive"] == DBNull.Value || Convert.ToBoolean(reader["isactive"]),
         };
 
+        public const string MissingTableMessage =
+            "Nearby places cannot be saved because the table needs to be created by running Database/migrations/create_organisation_location_nearby_place.sql.";
+
+        public static bool IsMissingTable(Exception ex)
+        {
+            var pg = HospitalitySchemaBootstrap.FindPostgres(ex);
+            return pg?.SqlState == Npgsql.PostgresErrorCodes.UndefinedTable
+                && pg.MessageText.Contains("organisation_location_nearby_place", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool IsUnavailable(Exception ex)
+        {
+            if (IsMissingTable(ex)) return true;
+            var pg = HospitalitySchemaBootstrap.FindPostgres(ex);
+            return pg?.SqlState == Npgsql.PostgresErrorCodes.InsufficientPrivilege
+                && pg.MessageText.Contains("organisation_location_nearby_place", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static async Task<List<OrganisationLocationNearbyPlace>> WriteAsync(
+            Func<Task<List<OrganisationLocationNearbyPlace>>> action)
+        {
+            try
+            {
+                return await action();
+            }
+            catch (Exception ex) when (IsMissingTable(ex))
+            {
+                HospitalitySchemaBootstrap.NearbyUnavailable = true;
+                HospitalitySchemaBootstrap.Log(
+                    "Nearby places write failed. Error: " + HospitalitySchemaBootstrap.Describe(ex), ex);
+                throw new NearbyPlacesUnavailableException(ex);
+            }
+        }
+
+        public static List<HospitalityNearbyPlace> LegacyPlaces(OrganisationHospitalityProfile? profile) =>
+            (profile?.nearby_places ?? [])
+                .Where(p => p != null && !string.IsNullOrWhiteSpace(p.name))
+                .ToList();
+
+        public static List<PublicNearbyPlace> LegacyBookingFallback(OrganisationHospitalityProfile? profile) =>
+            LegacyPlaces(profile)
+                .Select((p, i) => new PublicNearbyPlace
+                {
+                    id = -(i + 1),
+                    name = p.name,
+                    category = NormalizeCategory(p.category),
+                    distance_text = p.distance ?? "",
+                    travel_time_text = p.travel_time,
+                    note = p.note,
+                    sort_order = i + 1,
+                })
+                .ToList();
+
+        public static async Task<List<PublicNearbyPlace>> GetBookingLegacyFallbackTransaction(
+            IDb db, OrganisationHospitalityProfile? profile, long organisationId, long locationId)
+        {
+            if (profile == null || LegacyPlaces(profile).Count == 0)
+                return [];
+            try
+            {
+                var (_, unavailable) = await SelectCoreTransaction(db, organisationId, locationId, visibleOnly: true);
+                return unavailable ? LegacyBookingFallback(profile) : [];
+            }
+            catch (Exception ex)
+            {
+                // Nearby places are optional for booking; keep the booking page available.
+                HospitalitySchemaBootstrap.Log(
+                    "Booking nearby places could not be read. Error: " + HospitalitySchemaBootstrap.Describe(ex), ex);
+                return LegacyBookingFallback(profile);
+            }
+        }
+
         /// <summary>Reads active places for a location. visibleOnly for public callers.</summary>
         public static async Task<List<OrganisationLocationNearbyPlace>> SelectTransaction(
+            IDb db, long organisationId, long locationId, bool visibleOnly)
+        {
+            var (list, _) = await SelectCoreTransaction(db, organisationId, locationId, visibleOnly);
+            return list;
+        }
+
+        static async Task<(List<OrganisationLocationNearbyPlace> List, bool Unavailable)> SelectCoreTransaction(
             IDb db, long organisationId, long locationId, bool visibleOnly)
         {
             await HospitalitySchemaBootstrap.EnsureSchemaTransaction(db);
@@ -189,10 +268,29 @@ namespace appointza.Services
                 db.AddParameter(cmd, "organisationid", DbTypes.Types.Long).Value = organisationId;
 
             var list = new List<OrganisationLocationNearbyPlace>();
-            using var reader = await db.Execute(cmd);
-            while (await reader.ReadAsync())
-                list.Add(Map(reader));
-            return list;
+            var savepoint = await HospitalitySchemaBootstrap.BeginSavepoint(db);
+            try
+            {
+                using (var reader = await db.Execute(cmd))
+                {
+                    while (await reader.ReadAsync())
+                        list.Add(Map(reader));
+                }
+                await HospitalitySchemaBootstrap.ReleaseSavepoint(db, savepoint);
+                HospitalitySchemaBootstrap.NearbyUnavailable = false;
+                return (list, false);
+            }
+            catch (Exception ex)
+            {
+                await HospitalitySchemaBootstrap.RollbackSavepoint(db, savepoint);
+                if (!IsUnavailable(ex))
+                    throw;
+                HospitalitySchemaBootstrap.NearbyUnavailable = true;
+                HospitalitySchemaBootstrap.Log(
+                    "Nearby places are unavailable; using the organisation's existing nearby places. Error: "
+                    + HospitalitySchemaBootstrap.Describe(ex), ex);
+                return ([], true);
+            }
         }
 
         static async Task<OrganisationLocationNearbyPlace?> GetOwnedTransaction(IDb db, long organisationId, long id)
@@ -225,7 +323,10 @@ namespace appointza.Services
             return await SelectTransaction(db, orgId, req!.organisationlocationid, visibleOnly: false);
         }
 
-        public async Task<List<OrganisationLocationNearbyPlace>> Save(NearbyPlaceSaveReq request)
+        public Task<List<OrganisationLocationNearbyPlace>> Save(NearbyPlaceSaveReq request) =>
+            WriteAsync(() => SaveCore(request));
+
+        async Task<List<OrganisationLocationNearbyPlace>> SaveCore(NearbyPlaceSaveReq request)
         {
             var orgId = await RequireOperatorOrgAsync();
             var req = NormalizeSave(request);
@@ -301,7 +402,10 @@ namespace appointza.Services
             db.AddParameter(cmd, "is_visible", DbTypes.Types.Boolean).Value = req.is_visible;
         }
 
-        public async Task<List<OrganisationLocationNearbyPlace>> Delete(NearbyPlaceIdReq req)
+        public Task<List<OrganisationLocationNearbyPlace>> Delete(NearbyPlaceIdReq req) =>
+            WriteAsync(() => DeleteCore(req));
+
+        async Task<List<OrganisationLocationNearbyPlace>> DeleteCore(NearbyPlaceIdReq req)
         {
             var orgId = await RequireOperatorOrgAsync();
             if (req == null || req.id <= 0)
@@ -326,7 +430,10 @@ namespace appointza.Services
             return await SelectTransaction(db, orgId, existing.organisationlocationid, visibleOnly: false);
         }
 
-        public async Task<List<OrganisationLocationNearbyPlace>> SetVisibility(NearbyPlaceVisibilityReq req)
+        public Task<List<OrganisationLocationNearbyPlace>> SetVisibility(NearbyPlaceVisibilityReq req) =>
+            WriteAsync(() => SetVisibilityCore(req));
+
+        async Task<List<OrganisationLocationNearbyPlace>> SetVisibilityCore(NearbyPlaceVisibilityReq req)
         {
             var orgId = await RequireOperatorOrgAsync();
             if (req == null || req.id <= 0)
@@ -352,7 +459,10 @@ namespace appointza.Services
             return await SelectTransaction(db, orgId, existing.organisationlocationid, visibleOnly: false);
         }
 
-        public async Task<List<OrganisationLocationNearbyPlace>> Reorder(NearbyPlaceReorderReq req)
+        public Task<List<OrganisationLocationNearbyPlace>> Reorder(NearbyPlaceReorderReq req) =>
+            WriteAsync(() => ReorderCore(req));
+
+        async Task<List<OrganisationLocationNearbyPlace>> ReorderCore(NearbyPlaceReorderReq req)
         {
             var orgId = await RequireOperatorOrgAsync();
             if (req == null || req.organisationlocationid <= 0)
@@ -416,5 +526,14 @@ namespace appointza.Services
             note = p.note,
             sort_order = p.sort_order,
         };
+    }
+}
+
+namespace appointza.Services
+{
+    public sealed class NearbyPlacesUnavailableException : Exception
+    {
+        public NearbyPlacesUnavailableException(Exception inner)
+            : base(OrganisationNearbyPlaceService.MissingTableMessage, inner) { }
     }
 }

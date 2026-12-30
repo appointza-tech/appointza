@@ -1,12 +1,90 @@
 using appointza.Utils;
 using System.Data.Common;
+using System.Text.RegularExpressions;
+using Npgsql;
+
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("appointza.Tests")]
 
 namespace appointza.Services
 {
     static class HospitalitySchemaBootstrap
     {
         private static volatile bool _schemaEnsured;
+        private static bool _legacyEnsured;
+        private static DateTimeOffset? _retryAt;
+        private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(3);
         private static readonly SemaphoreSlim _schemaLock = new(1, 1);
+        private static int _savepointCounter;
+        private static ILogger? _logger;
+        internal static Func<DateTimeOffset> UtcNow = () => DateTimeOffset.UtcNow;
+        internal static volatile bool NearbyUnavailable;
+
+        internal static void ConfigureLogging(ILoggerFactory factory) =>
+            _logger = factory.CreateLogger("appointza.Services.HospitalitySchemaBootstrap");
+
+        static bool IsOptional(string sql) =>
+            sql.Contains("organisation_location_nearby_place", StringComparison.OrdinalIgnoreCase);
+
+        internal static PostgresException? FindPostgres(Exception ex)
+        {
+            for (Exception? e = ex; e != null; e = e.InnerException)
+                if (e is PostgresException pg)
+                    return pg;
+            return null;
+        }
+
+        internal static void Log(string message, Exception? ex = null)
+        {
+            try
+            {
+                if (_logger != null)
+                    _logger.LogError(ex, "{Message}", message);
+                else
+                    Console.Error.WriteLine(message);
+            }
+            catch
+            {
+                // Logging must not break the caller.
+            }
+        }
+
+        internal static string Describe(Exception ex)
+        {
+            var pg = FindPostgres(ex);
+            return pg != null
+                ? $"SQLSTATE {pg.SqlState}: {pg.MessageText}" + (string.IsNullOrEmpty(pg.Detail) ? "" : $" Detail: {pg.Detail}")
+                : $"{ex.GetType().Name}: {ex.Message}";
+        }
+
+        internal static async Task<string?> BeginSavepoint(IDb db)
+        {
+            bool active;
+            using (var probe = db.GetCommand(""))
+            {
+                active = probe.Transaction != null;
+                if (active && probe.Transaction is NpgsqlTransaction npgsql)
+                    active = npgsql.Connection != null;
+            }
+            if (!active)
+                return null;
+            var name = "hospitality_sp_" + Interlocked.Increment(ref _savepointCounter);
+            await db.ExecuteNonQuery(db.GetCommand("SAVEPOINT " + name));
+            return name;
+        }
+
+        internal static async Task ReleaseSavepoint(IDb db, string? name)
+        {
+            if (name != null)
+                await db.ExecuteNonQuery(db.GetCommand("RELEASE SAVEPOINT " + name));
+        }
+
+        internal static async Task RollbackSavepoint(IDb db, string? name)
+        {
+            if (name == null)
+                return;
+            await db.ExecuteNonQuery(db.GetCommand("ROLLBACK TO SAVEPOINT " + name));
+            await ReleaseSavepoint(db, name);
+        }
 
         public static async Task EnsureSchemaTransaction(IDb db)
         {
@@ -17,6 +95,8 @@ namespace appointza.Services
             try
             {
                 if (_schemaEnsured)
+                    return;
+                if (_retryAt.HasValue && UtcNow() < _retryAt.Value)
                     return;
 
                 string[] statements =
@@ -432,13 +512,63 @@ namespace appointza.Services
                 """,
             ];
 
+                var optionalFailed = false;
                 foreach (var sql in statements)
                 {
-                    DbCommand cmd = db.GetCommand(sql);
-                    await db.ExecuteNonQuery(cmd);
+                    var optional = IsOptional(sql);
+                    if (!optional && _legacyEnsured)
+                        continue;
+
+                    string? savepoint = null;
+                    try
+                    {
+                        if (optional && optionalFailed && sql.TrimStart().StartsWith("CREATE INDEX", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        savepoint = await BeginSavepoint(db);
+                        DbCommand cmd = db.GetCommand(sql);
+                        await db.ExecuteNonQuery(cmd);
+                        await ReleaseSavepoint(db, savepoint);
+                    }
+                    catch (Exception ex)
+                    {
+                        var statement = Regex.Replace(sql, @"\s+", " ").Trim();
+                        Log($"Hospitality schema bootstrap failed. SQL: {statement} | Error: {Describe(ex)}", ex);
+                        try
+                        {
+                            await RollbackSavepoint(db, savepoint);
+                        }
+                        catch (Exception rollbackEx)
+                        {
+                            Log($"Hospitality schema bootstrap could not roll back its savepoint. Error: {Describe(rollbackEx)}", rollbackEx);
+                            if (optional)
+                            {
+                                optionalFailed = true;
+                                _retryAt = UtcNow() + RetryDelay;
+                                NearbyUnavailable = true;
+                            }
+                            throw;
+                        }
+
+                        // Keep existing failures for the original hospitality schema.
+                        if (!optional)
+                            throw;
+
+                        optionalFailed = true;
+                    }
                 }
 
-                _schemaEnsured = true;
+                _legacyEnsured = true;
+                if (optionalFailed)
+                {
+                    NearbyUnavailable = true;
+                    _retryAt = UtcNow() + RetryDelay;
+                }
+                else
+                {
+                    NearbyUnavailable = false;
+                    _retryAt = null;
+                    _schemaEnsured = true;
+                }
             }
             finally
             {

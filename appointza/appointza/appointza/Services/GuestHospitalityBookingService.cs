@@ -69,7 +69,9 @@ namespace appointza.Services
                 req.check_out_time,
                 profile);
 
-            var packages = profile.packages.Where(p => p.is_active).OrderBy(p => p.sort_order).ToList();
+            var packages = (profile.packages ?? []).Where(p => p != null && p.is_active).OrderBy(p => p.sort_order).ToList();
+            var legacyNearby = await OrganisationNearbyPlaceService.GetBookingLegacyFallbackTransaction(
+                db, profile, req.organisation_id, req.organisation_location_id);
             var selectedPackage = packages.FirstOrDefault(p => p.id == req.package_id);
 
             PublicBookableRoom? selectedRoom = null;
@@ -94,10 +96,11 @@ namespace appointza.Services
                     cancellation_policy = profile.cancellation_policy,
                     payment_policy = profile.payment_policy,
                     packages = packages,
-                    guest_services = profile.guest_services.Where(s => s.is_active).OrderBy(s => s.sort_order).ToList(),
+                    guest_services = (profile.guest_services ?? []).Where(s => s != null && s.is_active).OrderBy(s => s.sort_order).ToList(),
                 },
                 rooms,
                 packages,
+                legacy_nearby_places = legacyNearby,
                 selected_room_id = selectedRoom?.id,
                 selected_package_id = selectedPackage?.id,
                 check_in = resolvedCheckIn,
@@ -979,8 +982,12 @@ namespace appointza.Services
                 outDate);
         }
 
-        static PublicBookableRoom ToPublicRoom(OrganisationRoom room) => new()
+        static PublicBookableRoom ToPublicRoom(OrganisationRoom? room)
         {
+            room ??= new OrganisationRoom();
+            var photos = appointza.Utils.RoomPhotoTemplate.Collect(room);
+            return new PublicBookableRoom
+            {
             id = ResolveRoomCode(room),
             room_number = room.room_number,
             room_name = room.room_name,
@@ -989,12 +996,12 @@ namespace appointza.Services
             capacity = room.capacity ?? new RoomCapacityData(),
             pricing = room.pricing ?? new RoomPricingData(),
             amenities = room.amenities ?? [],
-            main_photo = appointza.Utils.RoomPhotoTemplate.Collect(room).FirstOrDefault() ?? "",
-            gallery_photos = room.gallery_photos ?? [],
-            image_url = appointza.Utils.RoomPhotoTemplate.Collect(room) is { Count: > 0 } photos
-                ? appointza.Utils.RoomPhotoTemplate.Url(photos[0], "")
-                : "",
-        };
+            main_photo = photos.FirstOrDefault(p => appointza.Utils.RoomPhotoTemplate.Url(p, "").Length > 0)
+                ?? photos.FirstOrDefault() ?? "",
+            gallery_photos = (room.gallery_photos ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).ToList(),
+            image_url = appointza.Utils.RoomPhotoTemplate.FirstUrl(room, ""),
+            };
+        }
 
         static string ResolveRoomCode(OrganisationRoom room)
         {

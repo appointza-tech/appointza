@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 import {
   PublicNearbyPlace,
   groupNearbyPlacesByCategory,
+  parseNearbyPlaceList,
+  parsePublicNearbyPlace,
 } from "@/models/nearbyPlace.model";
 import { nearbyPlaceService } from "@/services/nearbyPlace.service";
 import { NEARBY_PLACE_CATEGORY_ICONS } from "@/components/organization/NearbyPlacesLocationPanel";
@@ -19,6 +21,7 @@ export function NearbyPlacesSection({
   source,
   className,
   hidden = false,
+  legacyPlaces,
 }: {
   organisationId: number;
   locationId: number;
@@ -26,6 +29,7 @@ export function NearbyPlacesSection({
   className?: string;
   /** Skip rendering (e.g. when the room details view already shows it). */
   hidden?: boolean;
+  legacyPlaces?: unknown;
 }) {
   const [places, setPlaces] = useState<PublicNearbyPlace[]>([]);
   const trackedFor = useRef(0);
@@ -60,9 +64,12 @@ export function NearbyPlacesSection({
     });
   }, [places.length, locationId, organisationId, source]);
 
-  if (hidden || places.length === 0) return null;
+  const displayed = places.length > 0
+    ? places
+    : parseNearbyPlaceList(legacyPlaces, parsePublicNearbyPlace);
+  if (hidden || displayed.length === 0) return null;
 
-  const groups = groupNearbyPlacesByCategory(places);
+  const groups = groupNearbyPlacesByCategory(displayed);
 
   return (
     <section

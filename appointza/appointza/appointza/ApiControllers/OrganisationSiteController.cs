@@ -1324,7 +1324,7 @@ nav.az-header-scrolled span {
                 && !string.Equals(r.status, "blocked", StringComparison.OrdinalIgnoreCase)).ToList();
             var packages = (profile?.packages ?? []).Where(p => p.is_active && !string.IsNullOrWhiteSpace(p.name)).OrderBy(p => p.sort_order).ToList();
             var foodMenu = (profile?.food_menu ?? []).Where(f => !string.IsNullOrWhiteSpace(f.title) || !string.IsNullOrWhiteSpace(f.meal)).ToList();
-            var nearbyPlaces = (profile?.nearby_places ?? []).Where(p => !string.IsNullOrWhiteSpace(p.name)).ToList();
+            var nearbyPlaces = appointza.Services.OrganisationNearbyPlaceService.LegacyPlaces(profile);
 
             var cancellationPolicy = profile?.cancellation_policy ?? "";
             var paymentPolicy = profile?.payment_policy ?? "";
@@ -1363,8 +1363,8 @@ nav.az-header-scrolled span {
                 var available = !string.Equals(room.status, "maintenance", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(room.status, "blocked", StringComparison.OrdinalIgnoreCase);
                 var name = !string.IsNullOrWhiteSpace(room.room_name) ? room.room_name.Trim() : $"Room {room.room_number}";
-                var photos = RoomPhotoTemplate.Collect(room);
-                var mainPhoto = photos.Count > 0 ? RoomPhotoTemplate.Url(photos[0], apiBaseUrl) : "";
+                if (room == null) return "";
+                var mainPhoto = RoomPhotoTemplate.FirstUrl(room, apiBaseUrl);
                 var bookUrl = $"{frontendBaseUrl}/book?roomId={Uri.EscapeDataString(code)}&organisationId={organisationId}&locationId={locationId}";
 
                 var roomHtml = RoomPhotoTemplate.PrepareLoop(loop, room, apiBaseUrl, mainPhoto)
