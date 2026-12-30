@@ -1,6 +1,7 @@
 using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
+using appointza.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -87,7 +88,7 @@ namespace appointza.Controllers
         }
         [AllowAnonymous]
         [HttpGet("Get")]
-        public async Task<IActionResult> Get(int id)
+        public async Task<IActionResult> Get(int id, int? w = null)
         {
             Files file = await filesService.Get(id);
             var content = file.content ?? Array.Empty<byte>();
@@ -96,7 +97,23 @@ namespace appointza.Controllers
                 return NotFound();
             }
 
-            var etag = $"\"file-{file.id}-v{file.version}-b{content.Length}\"";
+            var fileType = file.type;
+            var resized = false;
+            var variant = "";
+            if (w.HasValue && w.Value > 0 && FileThumbnail.IsResizable(file.type))
+            {
+                var width = FileThumbnail.NormalizeWidth(w.Value);
+                variant = $"-w{width}";
+                var thumbnail = await FileThumbnail.GetAsync(file.id, file.version, file.type, content, width);
+                if (thumbnail != null)
+                {
+                    content = thumbnail;
+                    fileType = "jpg";
+                    resized = true;
+                }
+            }
+
+            var etag = $"\"file-{file.id}-v{file.version}-b{content.Length}{variant}\"";
             var ifNoneMatch = Request.Headers.IfNoneMatch.ToString();
             if (!string.IsNullOrWhiteSpace(ifNoneMatch)
                 && ifNoneMatch.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -108,9 +125,11 @@ namespace appointza.Controllers
             }
 
             Stream stream = new MemoryStream(content);
-            var contentType = ResolveContentType(file.type);
+            var contentType = ResolveContentType(fileType);
             Response.Headers.ETag = etag;
             Response.Headers.CacheControl = "public, max-age=86400";
+            if (resized)
+                return File(stream, contentType, enableRangeProcessing: true);
             return File(stream, contentType, $"{file.id}.{file.type}", enableRangeProcessing: true);
         }
 

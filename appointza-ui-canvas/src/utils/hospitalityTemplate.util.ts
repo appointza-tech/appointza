@@ -8,6 +8,7 @@ import type {
 } from "@/models/hospitality.model";
 import type { SiteDetailsItem } from "@/models/sitedetail.model";
 import { defaultRoomCode } from "@/utils/roomAmenities.util";
+import { buildTemplateRoomPhotoHtml, templateRoomPhotoUrls } from "@/utils/roomPhotoTemplate.util";
 import { buildRoomBookPath, buildPackageBookPath } from "@/utils/templateBookingNav.util";
 
 export type TemplateRoomItem = {
@@ -19,6 +20,8 @@ export type TemplateRoomItem = {
   capacity: number;
   price: number;
   main_photo: string;
+  image_url?: string;
+  image_html?: string;
   video_url: string;
   status: string;
   status_label: string;
@@ -115,7 +118,9 @@ export function buildTemplateRooms(
         type: room.room_type,
         capacity: room.capacity?.total_guests ?? 2,
         price: room.pricing?.price_per_night ?? 0,
-        main_photo: resolveMediaUrl(room.main_photo, filesApiBaseUrl, fallbackImageUrl),
+        main_photo: templateRoomPhotoUrls(room.main_photo, room.gallery_photos, filesApiBaseUrl)[0] || fallbackImageUrl,
+        image_url: templateRoomPhotoUrls(room.main_photo, room.gallery_photos, filesApiBaseUrl)[0] || "",
+        image_html: buildTemplateRoomPhotoHtml(templateRoomPhotoUrls(room.main_photo, room.gallery_photos, filesApiBaseUrl), name),
         video_url: room.booking_rules?.video_url ?? "",
         status: "available",
         status_label: "Available",

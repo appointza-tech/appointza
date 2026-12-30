@@ -57,7 +57,8 @@ namespace appointza.Utils
                 $"rid[{roomIds}]",
                 $"t{templateId}",
                 $"h{htmlHash}",
-                $"hc{hospHash}");
+                $"hc{hospHash}",
+                "roomphotos1");
         }
 
         public static string ShortHash(string value)

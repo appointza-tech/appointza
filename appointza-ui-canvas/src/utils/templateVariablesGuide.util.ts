@@ -290,6 +290,8 @@ export function buildAiTemplatePrompt(ctx: TemplateBusinessContext): string {
     "{{room.capacity}}",
     "{{room.price}}",
     "{{room.main_photo}}",
+    "{{room.image_url}} / {{image_url}} — small room photo",
+    "{{room.image_html}} — room photo or gallery, with a placeholder when there is no photo",
     "{{room.video_url}}",
     "{{room.status}}",
     "{{room.status_label}}",

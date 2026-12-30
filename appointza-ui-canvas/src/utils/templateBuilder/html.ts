@@ -278,7 +278,7 @@ function generateAppointzaBlockHtml(block: TemplateBuilderBlock): string {
       {{#rooms}}
       <article class="appointza-room-card">
         <div class="appointza-room-media">
-          <img src="{{room.main_photo}}" alt="{{room.name}}" loading="lazy" />
+          {{room.image_html}}
         </div>
         <div class="appointza-room-body">
           <h3>{{room.name}}</h3>

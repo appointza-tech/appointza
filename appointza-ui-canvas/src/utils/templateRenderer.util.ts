@@ -1,3 +1,4 @@
+import { prepareTemplateRoomPhotos } from "@/utils/roomPhotoTemplate.util";
 import { SiteDetailsItem } from "@/models/sitedetail.model";
 import { environment, getUiBaseUrl } from "@/utils/environment";
 import { injectContactFormSupport } from "@/utils/templateContactForm.util";
@@ -681,7 +682,7 @@ export const renderSiteTemplateHtml = (
   );
 
   html = applyLoopSectionTracked(html, "{{#rooms}}", "{{/rooms}}", templateRooms, (loopTemplate, room) => {
-    let roomHtml = loopTemplate
+    let roomHtml = prepareTemplateRoomPhotos(loopTemplate, room)
       .replaceAll("{{room.id}}", room.id)
       .replaceAll("{{room.room_number}}", room.room_number)
       .replaceAll("{{room.room_name}}", room.room_name)
