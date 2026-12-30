@@ -882,6 +882,7 @@ export default function RoomBookingPage() {
                           <NearbyPlacesSection
                             organisationId={parsed.organisationId}
                             locationId={parsed.organisationLocationId}
+                            legacyPlaces={page.legacy_nearby_places}
                             source="room_details"
                             className="mt-3"
                           />
@@ -1140,6 +1141,7 @@ export default function RoomBookingPage() {
           <NearbyPlacesSection
             organisationId={parsed.organisationId}
             locationId={parsed.organisationLocationId}
+                            legacyPlaces={page.legacy_nearby_places}
             source="stay_booking"
             hidden={Boolean(selectedRoom)}
             className="mt-4"

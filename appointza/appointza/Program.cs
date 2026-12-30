@@ -134,6 +134,8 @@ if (appointza.Middlewares.AppointzaRateLimiting.IsEnabled(builder.Environment, b
 var app = builder.Build();
 
 CorsOriginChecker.Current = app.Services.GetRequiredService<CorsOriginChecker>();
+appointza.Services.HospitalitySchemaBootstrap.ConfigureLogging(
+    app.Services.GetRequiredService<ILoggerFactory>());
 
 // Must run before redirects and URL generation so /explore stays on https.
 app.UseForwardedHeaders();
