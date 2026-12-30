@@ -605,6 +605,40 @@ namespace appointza.Services
             return service.weekday_price > 0 ? service.weekday_price : service.prize;
         }
 
+        /// <summary>
+        /// Location nearby places (owner-entered, visible only) replace the legacy org-level
+        /// nearby_places JSON on the public site when the location has any.
+        /// </summary>
+        static async Task MergeLocationNearbyPlacesTransaction(IDb db, Sitedetails site, long orgId, long locId)
+        {
+            if (locId <= 0) return;
+            try
+            {
+                var places = await OrganisationNearbyPlaceService.SelectTransaction(db, orgId, locId, visibleOnly: true);
+                if (places.Count == 0) return;
+
+                site.hospitality_profile ??= new OrganisationHospitalityProfile { organisation_id = orgId };
+                site.hospitality_profile.nearby_places = places
+                    .Where(p => !string.IsNullOrWhiteSpace(p.name))
+                    .Select(p => new HospitalityNearbyPlace
+                    {
+                        name = p.name,
+                        distance = string.IsNullOrWhiteSpace(p.distance_text) && p.distance_km.HasValue
+                            ? p.distance_km.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " km"
+                            : p.distance_text,
+                        travel_time = p.travel_time_text,
+                        icon = OrganisationNearbyPlaceService.CategoryIcon(p.category),
+                        category = p.category,
+                        note = p.note,
+                    })
+                    .ToList();
+            }
+            catch
+            {
+                // Keep the legacy nearby places if the new table cannot be read.
+            }
+        }
+
         async Task EnrichHospitalityDataTransaction(IDb db, List<Sitedetails> sites)
         {
             foreach (var site in sites)
@@ -617,6 +651,7 @@ namespace appointza.Services
                 try
                 {
                     site.hospitality_profile = await hospitalityContentService.GetProfileTransaction(db, orgId);
+                    await MergeLocationNearbyPlacesTransaction(db, site, orgId, locId);
                 }
                 catch
                 {

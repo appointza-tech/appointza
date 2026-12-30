@@ -140,6 +140,9 @@ namespace appointza.Models.Hospitality
         public string? icon { get; set; }
         public string? image_url { get; set; }
         public string? map_url { get; set; }
+        /// <summary>Set for location nearby places (organisation_location_nearby_place).</summary>
+        public string? category { get; set; }
+        public string? note { get; set; }
     }
 
     public class HospitalityGuestService

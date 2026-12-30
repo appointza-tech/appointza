@@ -161,6 +161,7 @@ namespace appointza
             services.AddScoped<OrganisationOnboardingService>();
             services.AddScoped<OrganisationBillingStatsService>();
             services.AddScoped<OrganisationHospitalityContentService>();
+            services.AddScoped<OrganisationNearbyPlaceService>();
             services.AddScoped<OrganisationRoomService>();
             services.AddScoped<GuestHospitalityBookingService>();
             services.AddScoped<OrganisationLoyaltyService>();

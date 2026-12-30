@@ -19,6 +19,7 @@ import { parseRoomBookingSearchParams } from "@/utils/roomBookingLinks.util";
 import { formatRoomTypeLabel } from "@/utils/roomAmenities.util";
 import { formatRoomPricingRateSummary } from "@/utils/roomBooking.util";
 import { useAuth } from "@/contexts/AuthContext";
+import { NearbyPlacesSection } from "@/components/public/NearbyPlacesSection";
 import {
   getCurrentAppPath,
   redirectToLogin,
@@ -832,6 +833,7 @@ export default function RoomBookingPage() {
                         </select>
 
                         {selectedRoom ? (
+                          <>
                           <div className="rounded-lg border bg-stone-50 p-3 text-sm">
                             <p className="font-medium">{formatRoomLabel(selectedRoom)}</p>
                             <p className="text-stone-500">
@@ -841,6 +843,13 @@ export default function RoomBookingPage() {
                                 : null}
                             </p>
                           </div>
+                          <NearbyPlacesSection
+                            organisationId={parsed.organisationId}
+                            locationId={parsed.organisationLocationId}
+                            source="room_details"
+                            className="mt-3"
+                          />
+                          </>
                         ) : null}
                       </>
                     )}
@@ -1092,6 +1101,13 @@ export default function RoomBookingPage() {
               ) : null}
             </CardContent>
           </Card>
+          <NearbyPlacesSection
+            organisationId={parsed.organisationId}
+            locationId={parsed.organisationLocationId}
+            source="stay_booking"
+            hidden={Boolean(selectedRoom)}
+            className="mt-4"
+          />
         </aside>
       </div>
     </div>

@@ -24,6 +24,7 @@ import { org } from "@/lib/orgTheme";
 import { settingsEmbedded } from "@/lib/settingsEmbedded";
 import SettingsEmbeddedHeader from "@/components/layout/SettingsEmbeddedHeader";
 import { useOrganisationLocationScope } from "@/hooks/useOrganisationLocationScope";
+import { NearbyPlacesLocationPanel } from "@/components/organization/NearbyPlacesLocationPanel";
 import { RoomStatusPanel } from "@/components/organization/RoomStatusPanel";
 import { RoomDefinitionsPanel } from "@/components/organization/RoomDefinitionsPanel";
 import { HospitalityPoliciesPanel } from "@/components/organization/HospitalityPoliciesPanel";
@@ -514,12 +515,7 @@ export function HospitalityProfilePanel({ organisationId }: HospitalityProfilePa
               )}
 
               {section.id === "nearby" && !contentLoading && (
-                <HospitalityNearbyPanel
-                  nearbyPlaces={nearbyPlaces}
-                  setNearbyPlaces={setNearbyPlaces}
-                  newItem={newNearbyPlace}
-                  onPersist={async (next) => persistContent("nearby", { nearby_places: next })}
-                />
+                <NearbyPlacesLocationPanel locationId={locationId} locationLabel={locationLabel} />
               )}
 
               {section.id === "guest-services" && !contentLoading && (
