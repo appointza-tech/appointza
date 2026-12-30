@@ -142,6 +142,52 @@ try {
         Write-Host "Created appsettings.json from example - edit secrets before production deploy." -ForegroundColor Yellow
     }
 
+    # Persist the key and URL settings outside the output folder BEFORE deleting it.
+    # If the laptop goes offline mid-build, the next build recovers them from here.
+    $preservedDir = Join-Path (Split-Path -Parent ([IO.Path]::GetFullPath($prodOut).TrimEnd('\', '/'))) ((Split-Path -Leaf ([IO.Path]::GetFullPath($prodOut).TrimEnd('\', '/'))) + "-preserved")
+    New-Item -ItemType Directory -Path $preservedDir -Force | Out-Null
+
+    $isProductionOut = [string]::Equals(
+        [IO.Path]::GetFullPath($prodOut).TrimEnd('\', '/'),
+        [IO.Path]::GetFullPath("D:\aravindan\build\appointza").TrimEnd('\', '/'),
+        [StringComparison]::OrdinalIgnoreCase)
+
+    if ($preservedFirebaseKeys.Count -eq 0) {
+        foreach ($dir in @($preservedDir, (Join-Path $preservedDir "firebase"))) {
+            if (-not (Test-Path $dir)) { continue }
+            foreach ($f in @(Get-ChildItem -Path $dir -Filter $firebaseKeyPattern -File -ErrorAction SilentlyContinue)) {
+                $rel = if ($dir -eq $preservedDir) { $f.Name } else { Join-Path "firebase" $f.Name }
+                $preservedFirebaseKeys[$rel] = [IO.File]::ReadAllBytes($f.FullName)
+            }
+        }
+    }
+
+    # Last resort for the production build: the copy of the Appointza key kept on this laptop.
+    $knownFirebaseKey = "D:\aravindan\build\campusza\appointza-a0d00-firebase-adminsdk-fbsvc-a47b9588ba.json"
+    if ($preservedFirebaseKeys.Count -eq 0 -and $isProductionOut -and (Test-Path $knownFirebaseKey)) {
+        $serverHasKey = $false
+        foreach ($dir in @($serverDir, (Join-Path $serverDir "firebase"))) {
+            if (@(Get-ChildItem -Path $dir -Filter $firebaseKeyPattern -File -ErrorAction SilentlyContinue).Count -gt 0) { $serverHasKey = $true }
+        }
+        if (-not $serverHasKey) {
+            $preservedFirebaseKeys[(Split-Path -Leaf $knownFirebaseKey)] = [IO.File]::ReadAllBytes($knownFirebaseKey)
+        }
+    }
+
+    foreach ($rel in @($preservedFirebaseKeys.Keys)) {
+        $dest = Join-Path $preservedDir $rel
+        $destDir = Split-Path -Parent $dest
+        if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+        [IO.File]::WriteAllBytes($dest, $preservedFirebaseKeys[$rel])
+    }
+
+    $preservedUrlsBackup = Join-Path $preservedDir "appointza-urls.json"
+    if ($preservedUrls) {
+        [IO.File]::WriteAllText($preservedUrlsBackup, [string]$preservedUrls)
+    } elseif (Test-Path $preservedUrlsBackup) {
+        $preservedUrls = [IO.File]::ReadAllText($preservedUrlsBackup)
+    }
+
     if (Test-Path $prodOut) {
         Remove-Item -Path $prodOut -Recurse -Force
     }
@@ -234,6 +280,26 @@ try {
         Write-UrlsJson -Path $urlsBuild -Listen $listen -ApiBase $apiBase
     }
 
+    # The production build always targets the live site. The repo's own appointza-urls.json is for local development.
+    if ($isProductionOut -or -not ($PSBoundParameters.ContainsKey("FrontendApiBaseUrl") -or $ApiUrl)) {
+        $existing = Get-Content -Raw -Path $urlsBuild | ConvertFrom-Json
+        $listen = [string]$existing.backendListen
+        if (-not $listen) { $listen = "http://0.0.0.0:5050" }
+        Write-UrlsJson -Path $urlsBuild -Listen $listen -ApiBase "https://appointza.com"
+    }
+    Copy-Item -Path $urlsBuild -Destination (Join-Path $preservedDir "appointza-urls.json") -Force
+
+    # Also keep a key that was taken from the server project folder.
+    foreach ($dir in @($prodOut, (Join-Path $prodOut "firebase"))) {
+        if (-not (Test-Path $dir)) { continue }
+        foreach ($f in @(Get-ChildItem -Path $dir -Filter $firebaseKeyPattern -File -ErrorAction SilentlyContinue)) {
+            $rel = if ($dir -eq $prodOut) { $f.Name } else { Join-Path "firebase" $f.Name }
+            $dest = Join-Path $preservedDir $rel
+            New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+            Copy-Item -Path $f.FullName -Destination $dest -Force
+        }
+    }
+
     $finalUrls = Get-Content -Raw -Path $urlsBuild | ConvertFrom-Json
 
     @"
@@ -258,6 +324,24 @@ catch {
     Write-Host ""
     Write-Host "BUILD FAILED:" -ForegroundColor Red
     Write-Host $_.Exception.Message -ForegroundColor Red
+    # Put the Firebase key and URL settings back if the output folder was already cleared.
+    try {
+        if ($preservedFirebaseKeys -and $preservedFirebaseKeys.Count -gt 0) {
+            foreach ($rel in @($preservedFirebaseKeys.Keys)) {
+                $dest = Join-Path $prodOut $rel
+                if (-not (Test-Path $dest)) {
+                    New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+                    [IO.File]::WriteAllBytes($dest, $preservedFirebaseKeys[$rel])
+                }
+            }
+        }
+        if ($preservedUrls -and -not (Test-Path $urlsBuild)) {
+            New-Item -ItemType Directory -Path $prodOut -Force | Out-Null
+            [IO.File]::WriteAllText($urlsBuild, [string]$preservedUrls)
+        }
+    } catch {
+        Write-Host "Could not restore build settings: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
     exit 1
 }
 finally {
