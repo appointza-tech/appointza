@@ -22,6 +22,8 @@ import {
 } from "@/models/hospitality.model";
 import { OrganisationRoomStatusUpdateReq } from "@/models/hospitality.model";
 import { hospitalityService } from "@/services/hospitality.service";
+import { RoomPhotos } from "@/components/public/RoomPhotos";
+import { roomPhotoName } from "@/utils/roomPhotos.util";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
 
@@ -223,6 +225,7 @@ export function RoomStatusPanel({
                   selectedRoom?.id === room.id && "border-[#2a5af5] ring-1 ring-[#2a5af5]/30",
                 )}
               >
+                <RoomPhotos mainPhoto={room.main_photo} gallery={room.gallery_photos} name={roomPhotoName(room)} className="mb-3" />
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-[14px] font-semibold text-[#1a1a1a]">{room.room_number}</p>
                   <Badge
@@ -268,6 +271,8 @@ export function RoomStatusPanel({
               ) : null}
             </div>
           </div>
+
+          <RoomPhotos key={selectedRoom.id} mainPhoto={selectedRoom.main_photo} gallery={selectedRoom.gallery_photos} name={roomPhotoName(selectedRoom)} size="detail" swipe className="mb-4 max-w-md" />
 
           <div className="flex flex-wrap items-end gap-2.5">
             <div className="space-y-1">

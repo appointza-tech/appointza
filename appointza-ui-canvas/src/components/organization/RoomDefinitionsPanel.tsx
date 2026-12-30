@@ -14,6 +14,8 @@ import {
   useOrganisationRoomsInfinite,
 } from "@/hooks/useOrganisationRoomsInfinite";
 import { RoomEditorForm } from "@/components/organization/RoomEditorForm";
+import { RoomPhotos } from "@/components/public/RoomPhotos";
+import { roomPhotoName } from "@/utils/roomPhotos.util";
 import { ResponsiveEditSheet } from "@/components/organization/ResponsiveEditSheet";
 import { cloneRoom, defaultRoomCode, formatRoomTypeLabel } from "@/utils/roomAmenities.util";
 import {
@@ -396,6 +398,7 @@ export function RoomDefinitionsPanel({
                   if (e.key === "Enter" || e.key === " ") openEdit(room);
                 }}
               >
+                <RoomPhotos mainPhoto={room.main_photo} gallery={room.gallery_photos} name={roomPhotoName(room)} swipe className="mb-3" />
                 <p className="text-[14px] font-semibold text-[#1a1a1a]">Room {room.room_number}</p>
                 <p className="mt-0.5 text-[12px] capitalize text-[#667085]">
                   {room.room_name || formatRoomTypeLabel(room.room_type)} · Floor {room.floor_number}

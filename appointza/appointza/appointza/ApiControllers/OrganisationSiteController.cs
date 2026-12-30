@@ -1363,10 +1363,11 @@ nav.az-header-scrolled span {
                 var available = !string.Equals(room.status, "maintenance", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(room.status, "blocked", StringComparison.OrdinalIgnoreCase);
                 var name = !string.IsNullOrWhiteSpace(room.room_name) ? room.room_name.Trim() : $"Room {room.room_number}";
-                var mainPhoto = ResolveHospitalityMediaUrl(room.main_photo, apiBaseUrl, "");
+                var photos = RoomPhotoTemplate.Collect(room);
+                var mainPhoto = photos.Count > 0 ? RoomPhotoTemplate.Url(photos[0], apiBaseUrl) : "";
                 var bookUrl = $"{frontendBaseUrl}/book?roomId={Uri.EscapeDataString(code)}&organisationId={organisationId}&locationId={locationId}";
 
-                var roomHtml = loop
+                var roomHtml = RoomPhotoTemplate.PrepareLoop(loop, room, apiBaseUrl, mainPhoto)
                     .Replace("{{room.id}}", code)
                     .Replace("{{room.room_number}}", room.room_number ?? "")
                     .Replace("{{room.room_name}}", room.room_name ?? "")

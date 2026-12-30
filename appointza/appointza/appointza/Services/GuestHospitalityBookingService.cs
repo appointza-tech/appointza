@@ -989,8 +989,11 @@ namespace appointza.Services
             capacity = room.capacity ?? new RoomCapacityData(),
             pricing = room.pricing ?? new RoomPricingData(),
             amenities = room.amenities ?? [],
-            main_photo = room.main_photo ?? "",
+            main_photo = appointza.Utils.RoomPhotoTemplate.Collect(room).FirstOrDefault() ?? "",
             gallery_photos = room.gallery_photos ?? [],
+            image_url = appointza.Utils.RoomPhotoTemplate.Collect(room) is { Count: > 0 } photos
+                ? appointza.Utils.RoomPhotoTemplate.Url(photos[0], "")
+                : "",
         };
 
         static string ResolveRoomCode(OrganisationRoom room)

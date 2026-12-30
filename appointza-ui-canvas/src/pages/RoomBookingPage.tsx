@@ -20,6 +20,9 @@ import { formatRoomTypeLabel } from "@/utils/roomAmenities.util";
 import { formatRoomPricingRateSummary } from "@/utils/roomBooking.util";
 import { useAuth } from "@/contexts/AuthContext";
 import { NearbyPlacesSection } from "@/components/public/NearbyPlacesSection";
+import { RoomPhotos } from "@/components/public/RoomPhotos";
+import { cn } from "@/lib/utils";
+import { collectRoomPhotos, roomPhotoName } from "@/utils/roomPhotos.util";
 import {
   getCurrentAppPath,
   redirectToLogin,
@@ -67,6 +70,7 @@ type PublicRoom = {
   capacity?: { total_guests?: number; extra_beds_allowed?: number };
   pricing?: { price_per_night?: number; weekend_price?: number; price_per_hour?: number };
   main_photo?: string;
+  gallery_photos?: string[];
   available_for_dates?: boolean;
 };
 
@@ -323,6 +327,7 @@ export default function RoomBookingPage() {
             price_per_hour: pickNum(pricing, "price_per_hour", "pricePerHour"),
           },
           main_photo: pickStr(r, "main_photo", "mainPhoto"),
+          gallery_photos: collectRoomPhotos("", r.gallery_photos ?? r.galleryPhotos),
           available_for_dates: availableRaw === false ? false : true,
         } satisfies PublicRoom;
       })
@@ -832,9 +837,40 @@ export default function RoomBookingPage() {
                           })}
                         </select>
 
+                        <div className="grid grid-cols-2 gap-3" role="group" aria-label="Available rooms">
+                          {availableRooms.map((room) => (
+                            <button
+                              key={room.id}
+                              type="button"
+                              aria-pressed={roomId === room.id}
+                              onClick={() => form.setValue("roomId", room.id)}
+                              className={cn(
+                                "min-w-0 overflow-hidden rounded-lg border bg-white p-2 text-left text-sm transition-colors hover:border-orange-300",
+                                roomId === room.id && "border-orange-500 ring-1 ring-orange-500",
+                              )}
+                            >
+                              <RoomPhotos mainPhoto={room.main_photo} gallery={room.gallery_photos} name={roomPhotoName(room)} />
+                              <p className="mt-2 truncate font-medium text-stone-900">{formatRoomLabel(room)}</p>
+                              <p className="truncate text-xs text-stone-500">
+                                {formatRoomTypeLabel(room.room_type)}
+                                {formatRoomPricingRateSummary(room.pricing) ? " · " + formatRoomPricingRateSummary(room.pricing) : ""}
+                              </p>
+                            </button>
+                          ))}
+                        </div>
+
                         {selectedRoom ? (
                           <>
                           <div className="rounded-lg border bg-stone-50 p-3 text-sm">
+                            <RoomPhotos
+                              key={selectedRoom.id}
+                              mainPhoto={selectedRoom.main_photo}
+                              gallery={selectedRoom.gallery_photos}
+                              name={roomPhotoName(selectedRoom)}
+                              size="detail"
+                              swipe
+                              className="mb-3"
+                            />
                             <p className="font-medium">{formatRoomLabel(selectedRoom)}</p>
                             <p className="text-stone-500">
                               Up to {selectedRoom.capacity?.total_guests ?? 2} guests
