@@ -14,7 +14,10 @@ import {
   filterVisibleOfferings,
 } from "@/components/onboarding/BusinessOfferingsCards";
 import { businessOnboardingRouteForStep } from "@/utils/businessOnboarding.util";
-import { onboardingOfferingCreateRoute } from "@/utils/organizationOnboarding.util";
+import {
+  firstIncompleteSetupStep,
+  onboardingOfferingCreateRoute,
+} from "@/utils/organizationOnboarding.util";
 import {
   onboardingOfferingInCatalog,
   parseCatalogOfferings,
@@ -72,50 +75,39 @@ export function OnboardingChecklist({ className }: { className?: string }) {
   if (isLoading || (isComplete && pendingOfferings.length === 0)) return null;
 
   const derived = backendState?.derived;
+  const firstPendingOffering = pendingOfferings[0];
+  const firstPendingOfferingRoute = firstPendingOffering
+    ? onboardingOfferingCreateRoute(firstPendingOffering) ?? businessOnboardingRouteForStep("create_items")
+    : businessOnboardingRouteForStep("create_items");
   const rows = backendState
     ? [
-        { label: "Choose what you offer", done: backendState.selected_offerings.length > 0 },
-        { label: "Add your offerings", done: pendingOfferings.length === 0 && backendState.selected_offerings.length > 0 },
+        {
+          label: "Choose what you offer",
+          done: backendState.selected_offerings.length > 0,
+          route: businessOnboardingRouteForStep("offerings"),
+        },
+        {
+          label: "Add your offerings",
+          done: pendingOfferings.length === 0 && backendState.selected_offerings.length > 0,
+          route: firstPendingOfferingRoute,
+        },
         {
           label: "Website address",
           done: !!derived?.has_custom_domain,
+          route: "/organization/custom-domain",
         },
-        { label: "Website design", done: !!derived?.has_website },
-        { label: "Business hours", done: !!derived?.has_timing },
+        { label: "Website design", done: !!derived?.has_website, route: "/organization/templates" },
+        { label: "Business hours", done: !!derived?.has_timing, route: "/organization/timing" },
       ]
     : [
-        { label: "Add a service", done: hasServices },
-        { label: "Custom domain", done: hasCustomDomain },
-        { label: "Booking website", done: hasWebsite },
-        { label: "Business hours", done: hasTiming },
+        { label: "Add a service", done: hasServices, route: "/organization/services?kind=services" },
+        { label: "Custom domain", done: hasCustomDomain, route: "/organization/custom-domain" },
+        { label: "Booking website", done: hasWebsite, route: "/organization/templates" },
+        { label: "Business hours", done: hasTiming, route: "/organization/timing" },
       ];
   const doneCount = rows.filter((row) => row.done).length;
-
-  const resumeRoute = (() => {
-    if (!backendState) {
-      if (!hasServices) return "/organization/services?kind=services";
-      if (!hasCustomDomain) return "/organization/custom-domain";
-      if (!hasWebsite) return "/organization/templates";
-      if (!hasTiming) return "/organization/timing";
-      return businessOnboardingRouteForStep("offerings");
-    }
-    if (backendState.selected_offerings.length === 0) {
-      return businessOnboardingRouteForStep("offerings");
-    }
-    if (pendingOfferings.length > 0) {
-      return onboardingOfferingCreateRoute(pendingOfferings[0]) ?? businessOnboardingRouteForStep("create_items");
-    }
-    if (!derived?.has_custom_domain) {
-      return "/organization/custom-domain";
-    }
-    if (!derived?.has_website) {
-      return "/organization/templates";
-    }
-    if (!derived?.has_timing) {
-      return "/organization/timing";
-    }
-    return businessOnboardingRouteForStep(backendState.current_step || "offerings");
-  })();
+  const nextStep = firstIncompleteSetupStep(rows);
+  const resumeRoute = nextStep?.route ?? businessOnboardingRouteForStep("offerings");
 
   return (
     <div className={cn("rounded-lg border border-[#e6eaf0] bg-white p-4 sm:p-5", className)}>
@@ -141,19 +133,14 @@ export function OnboardingChecklist({ className }: { className?: string }) {
               </li>
             ))}
           </ul>
-          {pendingOfferings.length > 0 ? (
+          {nextStep ? (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-stone-600">
               <span>Still to set up:</span>
-              {pendingOfferings.map((offering) => {
-                const route = onboardingOfferingCreateRoute(offering);
-                return route ? (
-                  <Link key={offering} to={route} className="font-medium text-[#E85D4C] hover:underline">
-                    {BUSINESS_OFFERING_LABELS[offering]}
-                  </Link>
-                ) : (
-                  <span key={offering}>{BUSINESS_OFFERING_LABELS[offering]}</span>
-                );
-              })}
+              <Link to={nextStep.route} className="font-medium text-[#E85D4C] hover:underline">
+                {nextStep.label === "Add your offerings" && firstPendingOffering
+                  ? BUSINESS_OFFERING_LABELS[firstPendingOffering]
+                  : nextStep.label}
+              </Link>
             </div>
           ) : null}
         </div>

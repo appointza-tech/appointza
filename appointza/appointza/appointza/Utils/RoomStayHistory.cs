@@ -397,13 +397,46 @@ namespace appointza.Utils
             return day >= checkIn && day < checkOut;
         }
 
-        /// <summary>Open stays that still block inventory (not cancelled / checked out / no-show).</summary>
+        /// <summary>
+        /// Stays that still block inventory. Terminal statuses never occupy.
+        /// A closed flag with a still-occupying status (reserved/confirmed/checked_in)
+        /// continues to occupy so inconsistent rows cannot be double-booked.
+        /// </summary>
         public static bool IsOccupyingStay(RoomStayRecord stay)
         {
-            if (stay.closed)
-                return false;
             var status = (stay.status ?? "").Trim().ToLowerInvariant();
-            return status is not ("cancelled" or "no_show" or "checked_out");
+            if (status is "cancelled" or "no_show" or "checked_out" or "completed")
+                return false;
+            if (stay.closed)
+            {
+                return status is "reserved" or "confirmed" or "checked_in"
+                    or "modification_requested" or "booked" or "pending" or "occupied";
+            }
+            return true;
+        }
+
+        public static bool HasOverlappingOccupyingStays(IEnumerable<RoomStayRecord> stays)
+        {
+            var occupying = stays.Where(IsOccupyingStay).ToList();
+            for (var i = 0; i < occupying.Count; i++)
+            {
+                if (!TryParseDate(occupying[i].check_in, out var aIn) || !TryParseDate(occupying[i].check_out, out var aOut))
+                    continue;
+                for (var j = i + 1; j < occupying.Count; j++)
+                {
+                    if (!TryParseDate(occupying[j].check_in, out var bIn) || !TryParseDate(occupying[j].check_out, out var bOut))
+                        continue;
+                    if (RangesOverlap(aIn, aOut, bIn, bOut))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        public static void EnsureNoOverlappingOccupyingStays(IEnumerable<RoomStayRecord> stays)
+        {
+            if (HasOverlappingOccupyingStays(stays))
+                throw new InvalidOperationException("Room is already booked for overlapping dates.");
         }
 
         static bool HasHeaderStay(OrganisationRoom room) =>

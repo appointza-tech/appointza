@@ -624,10 +624,8 @@ namespace appointza.Services
                     .Select(p => new HospitalityNearbyPlace
                     {
                         name = p.name,
-                        distance = string.IsNullOrWhiteSpace(p.distance_text) && p.distance_km.HasValue
-                            ? p.distance_km.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " km"
-                            : p.distance_text,
-                        travel_time = p.travel_time_text,
+                        distance = appointza.Utils.PublicSiteDisplay.FormatDistance(p.distance_text, p.distance_km),
+                        travel_time = appointza.Utils.PublicSiteDisplay.FormatTravelTime(p.travel_time_text),
                         icon = OrganisationNearbyPlaceService.CategoryIcon(p.category),
                         image_url = p.image_url,
                         category = p.category,

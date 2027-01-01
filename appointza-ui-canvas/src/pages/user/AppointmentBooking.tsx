@@ -1395,7 +1395,7 @@ const AppointmentBooking = () => {
             <div className="flex items-center gap-3">
               <AlertCircle className="h-5 w-5 shrink-0 text-orange-600" />
               <p className="text-sm text-orange-800">
-                You need to be logged in to book an appointment.{" "}
+                Please log in to confirm your booking.{" "}
                 <Button
                   variant="link"
                   className="h-auto p-0 text-orange-600 underline"

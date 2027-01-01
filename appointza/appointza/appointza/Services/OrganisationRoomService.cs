@@ -664,6 +664,7 @@ namespace appointza.Services
                     throw new ArgumentException("Unsupported booking action.");
             }
 
+            RoomStayHistory.EnsureNoOverlappingOccupyingStays(stays);
             RoomStayHistory.ApplyToRoom(room, stays, ResolveOrgToday());
             await UpdateTransactionWithoutStatusLog(db, room);
 
@@ -877,6 +878,8 @@ namespace appointza.Services
                 || !HospitalityBookingCalculator.TryParseDate(req.check_out, out var outDate)
                 || outDate <= inDate)
                 throw new ArgumentException("Check-out date must be after check-in date.");
+            if (inDate < ResolveOrgToday())
+                throw new ArgumentException("Check-in date cannot be in the past.");
 
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
@@ -966,6 +969,7 @@ namespace appointza.Services
                 var previousRoomStatus = (room.status ?? "available").Trim().ToLowerInvariant();
                 var stays = RoomStayHistory.Collect(room);
                 stays.Add(stay);
+                RoomStayHistory.EnsureNoOverlappingOccupyingStays(stays);
                 RoomStayHistory.ApplyToRoom(room, stays, ResolveOrgToday());
                 if (previousRoomStatus is "available" or "")
                     room.status = "reserved";

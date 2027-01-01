@@ -13,6 +13,8 @@ function reportApiErrorIfNeeded(url: string, error: unknown) {
 
 function notifySessionExpiredIfNeeded(error: unknown) {
   if (!isUnauthorizedApiError(error)) return;
+  // Anonymous visitors have no session to expire; a 401 on a public read must not bounce them to login.
+  if (!getAuthToken()) return;
   window.dispatchEvent(
     new CustomEvent<{ returnPath: string }>('appointza:session-expired', {
       detail: { returnPath: window.location.pathname + window.location.search },

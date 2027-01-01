@@ -125,6 +125,7 @@ export function parsePublicNearbyPlace(value: unknown): PublicNearbyPlace | null
     distance_km: distanceKm,
     travel_time_text: readOptionalString(value, "travel_time_text"),
     note: readOptionalString(value, "note"),
+    image_url: readOptionalString(value, "image_url"),
     sort_order: readNumber(value, "sort_order"),
   };
 }

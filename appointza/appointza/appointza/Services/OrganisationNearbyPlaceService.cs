@@ -529,6 +529,7 @@ namespace appointza.Services
             distance_km = p.distance_km,
             travel_time_text = p.travel_time_text,
             note = p.note,
+            image_url = p.image_url,
             sort_order = p.sort_order,
         };
     }

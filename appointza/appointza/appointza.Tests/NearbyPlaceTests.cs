@@ -140,6 +140,7 @@ public class NearbyPlaceTests
             distance_text = "25 km",
             distance_km = 25m,
             note = "Bay of Bengal",
+            image_url = "/api/Files/Get?id=128",
             sort_order = 3,
             is_visible = true,
         });
@@ -149,6 +150,7 @@ public class NearbyPlaceTests
         Assert.Equal("25 km", pub.distance_text);
         Assert.Equal(25m, pub.distance_km);
         Assert.Equal("Bay of Bengal", pub.note);
+        Assert.Equal("/api/Files/Get?id=128", pub.image_url);
         Assert.Equal(3, pub.sort_order);
     }
 

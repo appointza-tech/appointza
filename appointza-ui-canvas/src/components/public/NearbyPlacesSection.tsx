@@ -11,6 +11,14 @@ import {
 import { nearbyPlaceService } from "@/services/nearbyPlace.service";
 import { NEARBY_PLACE_CATEGORY_ICONS } from "@/components/organization/NearbyPlacesLocationPanel";
 
+function formatNearbyMeta(value: string | null | undefined, unit: "km" | "min"): string {
+  const text = (value || "").trim();
+  if (!text) return "";
+  if (/[a-zA-Z]/.test(text)) return text;
+  if (/^\d+(\.\d+)?$/.test(text)) return `${text} ${unit}`;
+  return text;
+}
+
 /**
  * Public "What's nearby" for a stay location. Hidden when the owner has not added
  * any visible places. Sends nearby_places_viewed once per location (no PII).
@@ -92,12 +100,23 @@ export function NearbyPlacesSection({
               </h3>
               <ul className="mt-2 grid gap-2 sm:grid-cols-2">
                 {group.items.map((place) => {
-                  const meta = [place.distance_text, place.travel_time_text].filter(Boolean).join(" · ");
+                  const distance = formatNearbyMeta(place.distance_text, "km");
+                  const travel = formatNearbyMeta(place.travel_time_text, "min");
+                  const meta = [distance, travel].filter(Boolean).join(" · ");
                   return (
-                    <li key={place.id || place.name} className="rounded-lg border bg-stone-50 px-3 py-2">
+                    <li key={place.id || place.name} className="flex gap-3 rounded-lg border bg-stone-50 px-3 py-2">
+                      {place.image_url ? (
+                        <img
+                          src={place.image_url}
+                          alt=""
+                          className="h-14 w-14 shrink-0 rounded-md object-cover"
+                        />
+                      ) : null}
+                      <div>
                       <p className="text-sm font-medium text-stone-900">{place.name}</p>
                       {meta ? <p className="text-xs text-stone-500">{meta}</p> : null}
                       {place.note ? <p className="mt-0.5 text-xs text-stone-600">{place.note}</p> : null}
+                      </div>
                     </li>
                   );
                 })}

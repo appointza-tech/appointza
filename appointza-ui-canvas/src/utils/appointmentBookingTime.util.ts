@@ -80,6 +80,24 @@ function getIstDateAndMinutes(date: Date): { dateKey: string; minutes: number } 
 }
 
 /** True when selectedDate is today in IST and the slot start time has already passed in IST. */
+export function countDaySlotStats(
+  slots: { remaining?: number; capacity?: number; fromtime?: unknown }[],
+  selectedDate: Date,
+  now: Date = new Date(),
+): { availableSeats: number; bookedSeats: number } {
+  let availableSeats = 0;
+  let bookedSeats = 0;
+  for (const slot of slots) {
+    const from = typeof slot.fromtime === "string" ? slot.fromtime : undefined;
+    if (isTimeSlotInPastForTodayIst(selectedDate, from, now)) continue;
+    const remaining = Math.max(0, slot.remaining ?? 0);
+    const capacity = Math.max(0, slot.capacity ?? 0);
+    availableSeats += remaining;
+    bookedSeats += Math.max(0, capacity - remaining);
+  }
+  return { availableSeats, bookedSeats };
+}
+
 export function isTimeSlotInPastForTodayIst(
   selectedDate: Date,
   fromtime: string | undefined | null,

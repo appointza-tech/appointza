@@ -166,14 +166,6 @@ export default function RoomBookingPage() {
   }, [checkIn, checkOut, checkInTime, checkOutTime]);
 
   useEffect(() => {
-    if (!authReady) return;
-    if (!isAuthenticated) {
-      track("booking_auth_required", { booking_type: "room", org_id: parsed.organisationId || undefined });
-      redirectToLogin(getCurrentAppPath());
-    }
-  }, [authReady, isAuthenticated]);
-
-  useEffect(() => {
     if (!user) return;
     const name =
       [user.firstname, user.lastname].filter(Boolean).join(" ").trim() ||
@@ -644,8 +636,13 @@ export default function RoomBookingPage() {
     );
   }
 
-  const orgName = pickStr(organisation, "name") || "Property";
   const locationName = pickStr(organisation, "location_name", "locationName");
+  const legalName = pickStr(organisation, "name");
+  const looksLegal = /\b(private\s+limited|pvt\.?\s*ltd\.?|opc|llp|limited|ltd\.?)\b/i;
+  const orgName =
+    locationName && looksLegal.test(legalName) && !looksLegal.test(locationName)
+      ? locationName
+      : legalName || locationName || "Property";
   const preferredUnavailable =
     datesReady &&
     !roomsLoading &&
@@ -680,7 +677,6 @@ export default function RoomBookingPage() {
             <h1 className="text-lg font-semibold text-stone-900">Book a room</h1>
             <p className="text-sm text-stone-500">
               {orgName}
-              {locationName ? ` · ${locationName}` : ""}
             </p>
           </div>
         </div>
@@ -691,7 +687,7 @@ export default function RoomBookingPage() {
           <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
             <AlertCircle className="h-5 w-5 shrink-0 text-orange-600" />
             <p className="text-sm text-orange-800">
-              You need to be logged in to book a room.{" "}
+              Please log in to confirm your booking.{" "}
               <Button
                 variant="link"
                 className="h-auto p-0 text-orange-600 underline"
@@ -1033,6 +1029,9 @@ export default function RoomBookingPage() {
                   ) : null}
                   {(quote.room_total ?? 0) > 0 ? (
                     <div className="space-y-1">
+                      {(quote.packages_total ?? 0) > 0 ? (
+                        <p className="text-stone-600">Extra nights at the room rate</p>
+                      ) : null}
                       {quote.booking_type !== "hourly" &&
                       (quote.weekday_nights ?? 0) > 0 &&
                       (quote.weekend_nights ?? 0) > 0 &&
