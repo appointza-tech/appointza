@@ -22,6 +22,7 @@ const Index = () => {
   const initialCustomDomain = extractOrganisationCustomSubdomain(window.location.host);
   const [isCustomDomain, setIsCustomDomain] = useState<boolean>(!!initialCustomDomain);
   const [isProcessingCustomDomain, setIsProcessingCustomDomain] = useState<boolean>(!!initialCustomDomain);
+  const [customDomainNotFound, setCustomDomainNotFound] = useState<boolean>(false);
   const navigate = useNavigate();
   const insets = useSafeArea();
   
@@ -117,8 +118,8 @@ const Index = () => {
           
         } catch (error) {
           console.error('❌ Error processing custom domain:', error);
-          // Continue to show the main page if custom domain processing fails
-          setIsCustomDomain(false);
+          setIsCustomDomain(true);
+          setCustomDomainNotFound(true);
         } finally {
           setIsProcessingCustomDomain(false);
         }
@@ -188,6 +189,25 @@ const Index = () => {
           <p className="text-gray-600">
             Please wait while we find your business location...
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isCustomDomain && customDomainNotFound) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f5f7f9] px-4">
+        <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+          <h1 className="mb-1.5 text-xl font-semibold text-slate-900">Business site not found</h1>
+          <p className="mb-5 text-sm text-slate-600">
+            This business website does not exist or is no longer active.
+          </p>
+          <a
+            href="https://appointza.com/"
+            className="inline-flex items-center justify-center rounded-lg bg-[#2a5af5] px-4 py-2 text-sm font-medium text-white hover:bg-[#1e49d6]"
+          >
+            Go to Appointza
+          </a>
         </div>
       </div>
     );

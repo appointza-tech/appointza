@@ -1,5 +1,5 @@
 import type { TemplateBuilderBlock, TemplateBuilderPage } from "@/types/templateBuilder.types";
-import { createDefaultHomePage, getDefaultBlockData } from "./defaults";
+import { getDefaultBlockData } from "./defaults";
 
 export type AiSiteChip =
   | "rooms"
@@ -9,14 +9,56 @@ export type AiSiteChip =
   | "packages"
   | "events";
 
+const COLOUR_PALETTES: Array<{ primary: string; accent: string }> = [
+  { primary: "#2563eb", accent: "#4f46e5" }, // Classic blue / indigo
+  { primary: "#e11d48", accent: "#fb7185" }, // Warm coral / rose
+  { primary: "#059669", accent: "#0d9488" }, // Nature emerald / teal
+  { primary: "#b45309", accent: "#d97706" }, // Earthy amber / resort gold
+  { primary: "#7c3aed", accent: "#a855f7" }, // Studio plum / violet
+];
+
 const CHIP_BLOCKS: Record<AiSiteChip, string[]> = {
   rooms: ["appointza-rooms", "appointza-hospitality-packages", "appointza-hospitality-policies"],
-  gallery: ["appointza-location-images", "gallery"],
+  gallery: ["appointza-location-images"],
   colours: [],
   maps: ["appointza-location"],
   packages: ["appointza-hospitality-packages"],
   events: ["appointza-events"],
 };
+
+/**
+ * Full live-data section order. Every `appointza-*` block wraps itself in `{{#has...}}`
+ * / `{{#coordinates}}` / `{{#googlemaps}}`, so sections with 0 data render nothing at runtime.
+ */
+const FULL_SECTION_ORDER: string[] = [
+  "hero",
+  "about",
+  "appointza-services",
+  "appointza-rooms",
+  "appointza-events",
+  "appointza-hospitality-packages",
+  "appointza-guest-services",
+  "appointza-food-menu",
+  "appointza-facilities",
+  "appointza-timings",
+  "appointza-hospitality-policies",
+  "appointza-nearby-places",
+  "appointza-location-images",
+  "appointza-location-videos",
+  "appointza-reviews",
+  "form",
+  "appointza-location",
+  "footer",
+];
+
+function resolvePalette(theme?: string, useAlt?: boolean) {
+  const lower = (theme || "").toLowerCase();
+  if (/coral|rose|warm|spa|salon|pink/.test(lower)) return COLOUR_PALETTES[1];
+  if (/green|nature|emerald|resort|eco|forest|teal/.test(lower)) return COLOUR_PALETTES[2];
+  if (/gold|amber|luxury|brown|earth/.test(lower)) return COLOUR_PALETTES[3];
+  if (/purple|violet|plum/.test(lower)) return COLOUR_PALETTES[4];
+  return useAlt ? COLOUR_PALETTES[2] : COLOUR_PALETTES[0];
+}
 
 function ensureBlock(blocks: TemplateBuilderBlock[], type: string, seed: number) {
   if (blocks.some((b) => b.type === type)) return;
@@ -28,32 +70,19 @@ function ensureBlock(blocks: TemplateBuilderBlock[], type: string, seed: number)
   });
 }
 
-/** Build a live-data block page from a free-text description + optional starter chips. */
+/** Build a live-data block page including ALL sections (empty sections auto-hide via Mustache). */
 export function generateSitePageFromDescription(
   description: string,
   chips: AiSiteChip[] = [],
   options?: { organisationName?: string; theme?: string },
 ): TemplateBuilderPage {
-  const page = createDefaultHomePage();
-  const blocks = [...page.blocks];
-  const text = `${description} ${chips.join(" ")} ${options?.theme || ""}`.toLowerCase();
   const seed = Date.now();
-
-  if (/room|resort|hotel|stay|hospitality|lodge/.test(text) || chips.includes("rooms")) {
-    for (const type of CHIP_BLOCKS.rooms) ensureBlock(blocks, type, seed + type.length);
-  }
-  if (/galler|photo|portfolio|image/.test(text) || chips.includes("gallery")) {
-    for (const type of CHIP_BLOCKS.gallery) ensureBlock(blocks, type, seed + type.length + 11);
-  }
-  if (/map|location|direction|google/.test(text) || chips.includes("maps")) {
-    for (const type of CHIP_BLOCKS.maps) ensureBlock(blocks, type, seed + type.length + 21);
-  }
-  if (/package|offer|combo/.test(text) || chips.includes("packages")) {
-    for (const type of CHIP_BLOCKS.packages) ensureBlock(blocks, type, seed + type.length + 31);
-  }
-  if (/event|tournament|workshop|class/.test(text) || chips.includes("events")) {
-    for (const type of CHIP_BLOCKS.events) ensureBlock(blocks, type, seed + type.length + 41);
-  }
+  const blocks: TemplateBuilderBlock[] = FULL_SECTION_ORDER.map((type, idx) => ({
+    id: `${type}-${seed + idx}`,
+    type,
+    data: { ...getDefaultBlockData(type) },
+    visible: true,
+  }));
 
   const about = blocks.find((b) => b.type === "about");
   if (about && description.trim()) {
@@ -72,21 +101,25 @@ export function generateSitePageFromDescription(
     };
   }
 
-  // Prefer live Appointza blocks — drop duplicate static gallery if live images exist.
-  const hasLiveGallery = blocks.some((b) => b.type === "appointza-location-images");
-  const filtered = hasLiveGallery ? blocks.filter((b) => b.type !== "gallery") : blocks;
+  const themeColors = resolvePalette(options?.theme, chips.includes("colours"));
 
   return {
-    ...page,
-    name: options?.organisationName ? `${options.organisationName} site` : page.name,
-    blocks: filtered,
+    id: "home",
+    name: options?.organisationName ? `${options.organisationName} site` : "Booking page",
+    blocks,
+    themeColors,
   };
 }
 
 export function applyChipToPage(page: TemplateBuilderPage, chip: AiSiteChip): TemplateBuilderPage {
   if (chip === "colours") {
+    const currentIndex = COLOUR_PALETTES.findIndex(
+      (p) => p.primary === page.themeColors?.primary,
+    );
+    const nextPalette = COLOUR_PALETTES[(currentIndex + 1) % COLOUR_PALETTES.length];
     return {
       ...page,
+      themeColors: nextPalette,
       blocks: page.blocks.map((block) =>
         block.type.startsWith("hero")
           ? {

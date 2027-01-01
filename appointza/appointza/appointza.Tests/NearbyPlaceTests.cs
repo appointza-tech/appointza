@@ -91,9 +91,11 @@ public class NearbyPlaceTests
             organisationlocationid = 37,
             name = new string('a', 250),
             note = new string('b', 700),
+            image_url = "  /api/Files/Get?id=108  ",
         });
         Assert.Equal(200, result.name.Length);
         Assert.Equal(500, result.note?.Length);
+        Assert.Equal("/api/Files/Get?id=108", result.image_url);
     }
 
     [Fact]

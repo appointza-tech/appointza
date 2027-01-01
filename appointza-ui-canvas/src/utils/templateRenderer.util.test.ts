@@ -4,6 +4,15 @@ import {
   applyLoopSection,
   renderSiteTemplateHtml,
 } from "@/utils/templateRenderer.util";
+import {
+  applyChipToPage,
+  generateSitePageFromDescription,
+} from "@/utils/templateBuilder/aiSiteGenerator";
+import { generateTemplateHtml } from "@/utils/templateBuilder/html";
+import {
+  buildAiBlockTemplatePrompt,
+  buildAiTemplatePrompt,
+} from "@/utils/templateVariablesGuide.util";
 
 describe("template sections", () => {
   it("keeps or removes every occurrence of a conditional block", () => {
@@ -75,5 +84,115 @@ describe("renderSiteTemplateHtml", () => {
     expect(out).toContain("/api/Files/Get?id=104");
     expect(out).toContain("/api/Files/Get?id=83");
     expect(out).not.toContain("/api/Files/get?id=83");
+  });
+
+  it("includes all sections in Describe your website prompt & generated HTML and hides 0-data sections", () => {
+    const htmlPrompt = buildAiTemplatePrompt({
+      organisationId: 35,
+      organisationName: "Napz",
+      organisationLogoId: 104,
+      locationId: 37,
+      locationName: "Main",
+      chips: ["rooms", "gallery", "colours", "maps", "packages", "events"],
+    });
+    expect(htmlPrompt).toContain("Add rooms section");
+    expect(htmlPrompt).toContain("Add gallery");
+    expect(htmlPrompt).toContain("Change colours");
+    expect(htmlPrompt).toContain("Add Google Maps");
+    expect(htmlPrompt).toContain("Add packages");
+    expect(htmlPrompt).toContain("Add events");
+    expect(htmlPrompt).toContain("ALWAYS include ALL Appointza live-data sections");
+
+    const blocksPrompt = buildAiBlockTemplatePrompt({
+      organisationId: 35,
+      organisationName: "Napz",
+      organisationLogoId: 104,
+      locationId: 37,
+      locationName: "Main",
+      chips: ["rooms", "maps"],
+    });
+    expect(blocksPrompt).toContain("Include ALL of these blocks");
+
+    const generated = generateSitePageFromDescription("Luxury hill stay", ["colours"], {
+      organisationName: "Napz",
+    });
+    const recolored = applyChipToPage(generated, "colours");
+    expect(recolored.themeColors?.primary).not.toBe(generated.themeColors?.primary);
+
+    const templateHtml = generateTemplateHtml(recolored, "Napz");
+    expect(templateHtml).toContain("{{#hasrooms}}");
+    expect(templateHtml).toContain("{{#haslocationimages}}");
+    expect(templateHtml).toContain("{{#haspackages}}");
+    expect(templateHtml).toContain("{{#hasevents}}");
+    expect(templateHtml).toContain("{{#coordinates}}");
+    expect(templateHtml).toContain(recolored.themeColors!.primary);
+
+    // With 0 data for rooms, packages, events, gallery, and coordinates -> none render.
+    const emptySite = {
+      organisationdetail: { id: 35, name: "Napz" },
+      locationdetail: { id: 37, organisationid: 35, name: "Main", latitude: 0, longitude: 0 },
+      orgnaisatinservice: [],
+      hospitality_rooms: [],
+    } as never;
+    const bound = renderSiteTemplateHtml(templateHtml, emptySite);
+    expect(bound).not.toContain("id=\"rooms\"");
+    expect(bound).not.toContain("id=\"packages\"");
+    expect(bound).not.toContain("id=\"events\"");
+    expect(bound).not.toContain("id=\"gallery\"");
+    expect(bound).not.toContain("output=embed");
+  });
+
+  it("binds asset images for nearby places and guest services and includes guest image + CSS in HTML & prompts", () => {
+    const htmlPrompt = buildAiTemplatePrompt({
+      organisationId: 35,
+      organisationName: "Napz",
+      organisationLogoId: 104,
+      locationId: 37,
+      locationName: "Main",
+    });
+    expect(htmlPrompt).toContain("{{guest.image_url}}");
+    expect(htmlPrompt).toContain("{{#guest_image}}");
+    expect(htmlPrompt).toContain("{{#place_image}}");
+
+    const generated = generateSitePageFromDescription("Luxury stay", [], {
+      organisationName: "Napz",
+    });
+    const generatedHtml = generateTemplateHtml(generated, "Napz");
+    expect(generatedHtml).toContain(".appointza-guest-services-grid");
+    expect(generatedHtml).toContain(".appointza-guest-service-body");
+    expect(generatedHtml).toContain("{{#guest_image}}");
+
+    const site = {
+      organisationdetail: { id: 35, name: "Napz" },
+      locationdetail: { id: 37, organisationid: 35, name: "Main" },
+      hospitality_profile: {
+        nearby_places: [
+          { name: "Hilltop", distance: "2 km", image_url: "/api/Files/Get?id=201" },
+          { name: "Lake", distance: "4 km", image_url: "" },
+        ],
+        guest_services: [
+          {
+            id: "gs-1",
+            name: "Airport Pickup",
+            price: "500",
+            is_active: true,
+            image_url: "/api/Files/Get?id=202",
+          },
+          {
+            id: "gs-2",
+            name: "Early Check-in",
+            price: "",
+            is_active: true,
+            image_url: "",
+          },
+        ],
+      },
+    } as never;
+    const out = render(generatedHtml, site);
+    expect(out).toContain("/api/Files/Get?id=201");
+    expect(out).toContain("/api/Files/Get?id=202");
+    expect(out).toContain("₹500");
+    expect(out).toContain("Complimentary");
+    expect(out).not.toContain('src=""');
   });
 });

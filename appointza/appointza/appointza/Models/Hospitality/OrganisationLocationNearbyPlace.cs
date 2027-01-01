@@ -12,6 +12,7 @@ namespace appointza.Models.Hospitality
         public decimal? distance_km { get; set; }
         public string? travel_time_text { get; set; }
         public string? note { get; set; }
+        public string? image_url { get; set; }
         public int sort_order { get; set; }
         public bool is_visible { get; set; } = true;
         public bool isactive { get; set; } = true;
@@ -32,6 +33,7 @@ namespace appointza.Models.Hospitality
         public decimal? distance_km { get; set; }
         public string? travel_time_text { get; set; }
         public string? note { get; set; }
+        public string? image_url { get; set; }
         public bool is_visible { get; set; } = true;
     }
 
@@ -63,6 +65,7 @@ namespace appointza.Models.Hospitality
         public decimal? distance_km { get; set; }
         public string? travel_time_text { get; set; }
         public string? note { get; set; }
+        public string? image_url { get; set; }
         public int sort_order { get; set; }
     }
 }

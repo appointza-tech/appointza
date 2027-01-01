@@ -22,8 +22,10 @@ async function loadApiUrl() {
 }
 
 void (async () => {
-  await loadApiUrl();
-  const { default: App } = await import("./App.tsx");
+  const [, { default: App }] = await Promise.all([
+    loadApiUrl(),
+    import("./App.tsx"),
+  ]);
   createRoot(rootEl).render(
     <HelmetProvider>
       <App />

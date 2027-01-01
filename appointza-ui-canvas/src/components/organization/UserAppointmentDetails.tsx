@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Calendar, CalendarClock, Clock, User, DollarSign } from "lucide-react";
+import { Calendar, CalendarClock, Clock, User, IndianRupee } from "lucide-react";
 import { format } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
@@ -368,7 +368,7 @@ const UserAppointmentDetails = ({ appointment, isOpen, onClose }: UserAppointmen
 
                 <div className="space-y-2">
                   <div className="flex items-center space-x-2">
-                    <DollarSign className="h-4 w-4 text-muted-foreground" />
+                    <IndianRupee className="h-4 w-4 text-muted-foreground" />
                     <span className="font-medium">Total Amount</span>
                   </div>
                   <p className="text-sm font-semibold">₹{getTotalPrice()}</p>

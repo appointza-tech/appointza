@@ -21,11 +21,11 @@ export function DynamicReportFilters({ parameters, values, onChange, className }
     .filter((p) => p.is_visible)
     .slice()
     .sort((a, b) => {
-      if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
       const da = dateOrderWeight(a);
       const db = dateOrderWeight(b);
-      if (da !== db) return da - db;
-      return 0;
+      if (da !== 0 && db !== 0 && da !== db) return da - db;
+      if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+      return da - db;
     });
 
   if (visible.length === 0) return null;

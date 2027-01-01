@@ -78,7 +78,7 @@ export function OnboardingChecklist({ className }: { className?: string }) {
         { label: "Add your offerings", done: pendingOfferings.length === 0 && backendState.selected_offerings.length > 0 },
         {
           label: "Website address",
-          done: !!derived?.has_custom_domain || backendState.website_skipped,
+          done: !!derived?.has_custom_domain,
         },
         { label: "Website design", done: !!derived?.has_website },
         { label: "Business hours", done: !!derived?.has_timing },
@@ -90,6 +90,32 @@ export function OnboardingChecklist({ className }: { className?: string }) {
         { label: "Business hours", done: hasTiming },
       ];
   const doneCount = rows.filter((row) => row.done).length;
+
+  const resumeRoute = (() => {
+    if (!backendState) {
+      if (!hasServices) return "/organization/services?kind=services";
+      if (!hasCustomDomain) return "/organization/custom-domain";
+      if (!hasWebsite) return "/organization/templates";
+      if (!hasTiming) return "/organization/timing";
+      return businessOnboardingRouteForStep("offerings");
+    }
+    if (backendState.selected_offerings.length === 0) {
+      return businessOnboardingRouteForStep("offerings");
+    }
+    if (pendingOfferings.length > 0) {
+      return onboardingOfferingCreateRoute(pendingOfferings[0]) ?? businessOnboardingRouteForStep("create_items");
+    }
+    if (!derived?.has_custom_domain) {
+      return "/organization/custom-domain";
+    }
+    if (!derived?.has_website) {
+      return "/organization/templates";
+    }
+    if (!derived?.has_timing) {
+      return "/organization/timing";
+    }
+    return businessOnboardingRouteForStep(backendState.current_step || "offerings");
+  })();
 
   return (
     <div className={cn("rounded-lg border border-[#e6eaf0] bg-white p-4 sm:p-5", className)}>
@@ -132,11 +158,7 @@ export function OnboardingChecklist({ className }: { className?: string }) {
           ) : null}
         </div>
         <Button asChild className={cn(org.btnPrimary, "shrink-0")}>
-          <Link
-            to={businessOnboardingRouteForStep(
-              backendState?.current_step || "offerings",
-            )}
-          >
+          <Link to={resumeRoute}>
             Resume setup
             <ArrowRight className="h-4 w-4" />
           </Link>

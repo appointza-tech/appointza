@@ -160,6 +160,7 @@ function newGuestService(index: number): HospitalityGuestService {
     description: "",
     category: "other",
     icon: "",
+    image_url: "",
     is_active: true,
     sort_order: index,
   };

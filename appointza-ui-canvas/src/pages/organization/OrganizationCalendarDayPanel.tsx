@@ -70,6 +70,15 @@ function OrganizationCalendarDayPanel({
   const activeBookings = selectedDayBookings.filter(
     (b) => normalizeAppointmentStatusCode(b.statuscode) !== "CANCELLED",
   );
+  const cancelledBookingsCount = selectedDayBookings.length - activeBookings.length;
+  const bookingCountLabel =
+    activeBookings.length > 0
+      ? `${activeBookings.length} booking${activeBookings.length === 1 ? "" : "s"}${
+          cancelledBookingsCount > 0 ? ` · ${cancelledBookingsCount} cancelled` : ""
+        }`
+      : cancelledBookingsCount > 0
+        ? `${cancelledBookingsCount} cancelled`
+        : "0 bookings";
 
   const sortedBookings = [...selectedDayBookings].sort((a, b) => {
     const ta = parseDotNetTimeSpanToMilliseconds(a.fromtime) ?? 0;
@@ -97,8 +106,7 @@ function OrganizationCalendarDayPanel({
               variant="outline"
               className="rounded-md border-[#e6eaf0] font-medium text-[#667085]"
             >
-              {activeBookings.length} booking
-              {activeBookings.length === 1 ? "" : "s"}
+              {bookingCountLabel}
             </Badge>
           </div>
         </div>

@@ -5,6 +5,7 @@ const SUBDOMAIN_PREFIX = "appointza:public-site:subdomain:v2";
 
 export type PublicSiteCacheEntry = {
   locationId: number;
+  organisationId?: number;
   versionKey: string;
   renderedHtml: string;
   cachedAt: number;
@@ -77,6 +78,7 @@ export function writePublicSiteCache(locationId: number, entry: Omit<PublicSiteC
   if (locationId <= 0 || !entry.renderedHtml) return;
   writeJson(cacheKey(locationId), {
     locationId,
+    organisationId: entry.organisationId,
     versionKey: entry.versionKey,
     renderedHtml: entry.renderedHtml,
     cachedAt: Date.now(),

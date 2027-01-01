@@ -58,7 +58,7 @@ export function getDefaultBlockData(blockType: string): Record<string, unknown> 
       links: [
         { label: "About", href: "#about" },
         { label: "Services", href: "#services" },
-        { label: "Book", href: "#booking" },
+        { label: "Book", href: "{{BOOKNOWURL}}" },
         { label: "Contact", href: "#contact" },
       ],
       ctaText: "Book now",

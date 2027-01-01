@@ -72,10 +72,13 @@ builder.Services.AddCors(options =>
                   "Authorization",
                   "Content-Type",
                   "Idempotency-Key",
+                  "If-None-Match",
+                  "If-Modified-Since",
                   "X-Organization-Id",
                   "X-Requested-With",
                   "Accept",
                   "x-signalr-user-agent")
+              .WithExposedHeaders("ETag")
               .AllowCredentials()
               .SetPreflightMaxAge(TimeSpan.FromHours(1)));
 });
@@ -206,6 +209,13 @@ app.Use(async (ctx, next) =>
 // BUG-64: compress before static files so JS/CSS responses can be gzip'd.
 app.UseResponseCompression();
 
+// COMMON MIDDLEWARE — routing, CORS, and unknown/inactive subdomain 404s MUST run before
+// UseMarketingHtml/UseDefaultFiles/UseStaticFiles so unknown subdomains never fall through to
+// wwwroot/index.html (200 homepage) and browser preflights pass on static/API endpoints.
+app.UseRouting();
+app.UseCors("app");
+app.UseSubdomainOrganization();
+
 // Serve prerendered marketing shells before UseDefaultFiles/UseStaticFiles so /plans etc.
 // return 200 directly without a trailing-slash 301 redirect.
 app.UseMarketingHtml(wwwrootPath, wwwrootProvider);
@@ -289,13 +299,6 @@ foreach (var spaSegment in new[] { "appointza", "webzys" })
 }
 
 Console.WriteLine($"✅ wwwroot: {wwwrootPath}");
-
-// COMMON MIDDLEWARE
-app.UseRouting();
-app.UseCors("app");
-
-// ✅ SUBDOMAIN ORGANIZATION MIDDLEWARE - Must be early in the pipeline
-app.UseSubdomainOrganization();
 
 // ✅ MIDDLEWARE FOR /api/b2b
 app.UseMiddleware<ServerToServerAuthMiddleware>();

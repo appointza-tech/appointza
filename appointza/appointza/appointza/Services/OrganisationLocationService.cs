@@ -707,8 +707,9 @@ WITH appointment_counts AS (
       AND (@date_from::date IS NULL OR appoinmentdate >= @date_from::date)
       AND (@date_to::date IS NULL OR appoinmentdate < (@date_to::date + INTERVAL '1 day'))
 ),
--- Appointment collected revenue = paid appointments (`ispaid = true` or `COMPLETED` with payment recorded).
+-- Appointment collected revenue = paid appointments (`ispaid = true`).
 -- Appointment booked value = listed service prices on all non-cancelled/non-no-show appointments.
+-- Appointment due = unpaid prices on open appointments (excluding completed/cancelled/no-show).
 appointment_financials AS (
     SELECT
         COALESCE(SUM(CASE
@@ -716,7 +717,13 @@ appointment_financials AS (
             THEN item.service_price
             ELSE 0
         END), 0) AS collected_revenue,
-        COALESCE(SUM(item.service_price), 0) AS booked_value
+        COALESCE(SUM(item.service_price), 0) AS booked_value,
+        COALESCE(SUM(CASE
+            WHEN COALESCE(a.ispaid, FALSE) = FALSE
+             AND UPPER(COALESCE(a.statuscode, '')) NOT IN ('CANCELLED', 'NO_SHOW', 'COMPLETED')
+            THEN item.service_price
+            ELSE 0
+        END), 0) AS outstanding_due
     FROM appoinment a
     CROSS JOIN LATERAL (
         SELECT COALESCE(
@@ -741,7 +748,8 @@ appointment_financials AS (
       AND (@date_to::date IS NULL OR a.appoinmentdate < (@date_to::date + INTERVAL '1 day'))
 ),
 -- Room financials:
--- collected_revenue = actual paid amount only; booked_value = total stay amount; outstanding_due = unpaid balance.
+-- collected_revenue = actual paid amount only; booked_value = total stay amount;
+-- outstanding_due = unpaid balance on open stays only (checked-out/completed stays are settled/closed).
 room_financials AS (
     SELECT
         COALESCE(SUM(COALESCE(NULLIF(s.stay->'payment'->>'paid', '')::numeric, 0)), 0) AS collected_revenue,
@@ -752,7 +760,22 @@ room_financials AS (
                   + COALESCE(NULLIF(s.stay->'payment'->>'balance', '')::numeric, 0),
                 0
             )
-        ), 0) AS booked_value
+        ), 0) AS booked_value,
+        COALESCE(SUM(
+            CASE
+                WHEN LOWER(COALESCE(s.stay->>'status', '')) NOT IN ('checked_out', 'completed')
+                THEN GREATEST(
+                    0,
+                    COALESCE(
+                        NULLIF(s.stay->'payment'->>'total', '')::numeric,
+                        COALESCE(NULLIF(s.stay->'payment'->>'paid', '')::numeric, 0)
+                          + COALESCE(NULLIF(s.stay->'payment'->>'balance', '')::numeric, 0),
+                        0
+                    ) - COALESCE(NULLIF(s.stay->'payment'->>'paid', '')::numeric, 0)
+                )
+                ELSE 0
+            END
+        ), 0) AS outstanding_due
     FROM organisation_rooms r
     CROSS JOIN LATERAL (
         SELECT jsonb_array_elements(
@@ -775,8 +798,8 @@ room_financials AS (
     WHERE r.organisation_location_id = @orglocid
       AND r.isactive = TRUE
       AND LOWER(COALESCE(s.stay->>'status', '')) NOT IN ('cancelled', 'no_show')
-      AND (@date_from::date IS NULL OR COALESCE(NULLIF(s.stay->>'check_in', '')::date, CURRENT_DATE) >= @date_from::date)
-      AND (@date_to::date IS NULL OR COALESCE(NULLIF(s.stay->>'check_in', '')::date, CURRENT_DATE) <= @date_to::date)
+      AND (@date_from::date IS NULL OR COALESCE(NULLIF(s.stay->>'check_in', '')::date, (NOW() AT TIME ZONE 'Asia/Kolkata')::date) >= @date_from::date)
+      AND (@date_to::date IS NULL OR COALESCE(NULLIF(s.stay->>'check_in', '')::date, (NOW() AT TIME ZONE 'Asia/Kolkata')::date) <= @date_to::date)
 ),
 event_financials AS (
     SELECT
@@ -785,7 +808,12 @@ event_financials AS (
             THEN COALESCE(eb.total_amount, 0)
             ELSE 0
         END), 0) AS collected_revenue,
-        COALESCE(SUM(COALESCE(eb.total_amount, 0)), 0) AS booked_value
+        COALESCE(SUM(COALESCE(eb.total_amount, 0)), 0) AS booked_value,
+        COALESCE(SUM(CASE
+            WHEN LOWER(COALESCE(eb.payment_status, '')) <> 'paid'
+            THEN COALESCE(eb.total_amount, 0)
+            ELSE 0
+        END), 0) AS outstanding_due
     FROM event_bookings eb
     INNER JOIN events e ON e.id = eb.event_id
     WHERE e.organisation_location_id = @orglocid
@@ -802,7 +830,10 @@ revenue_total AS (
           + COALESCE((SELECT collected_revenue FROM event_financials), 0) AS total_revenue,
         COALESCE((SELECT booked_value FROM appointment_financials), 0)
           + COALESCE((SELECT booked_value FROM room_financials), 0)
-          + COALESCE((SELECT booked_value FROM event_financials), 0) AS booked_value
+          + COALESCE((SELECT booked_value FROM event_financials), 0) AS booked_value,
+        COALESCE((SELECT outstanding_due FROM appointment_financials), 0)
+          + COALESCE((SELECT outstanding_due FROM room_financials), 0)
+          + COALESCE((SELECT outstanding_due FROM event_financials), 0) AS outstanding_due
 ),
 trend AS (
     SELECT
@@ -810,8 +841,8 @@ trend AS (
         TRIM(TO_CHAR(d::date, 'Dy')) AS day_name,
         COALESCE(COUNT(a.id), 0) AS appointment_count
     FROM generate_series(
-            COALESCE(@date_from::date, CURRENT_DATE - INTERVAL '29 days'),
-            COALESCE(@date_to::date, CURRENT_DATE),
+            COALESCE(@date_from::date, ((NOW() AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '29 days')::date),
+            COALESCE(@date_to::date, (NOW() AT TIME ZONE 'Asia/Kolkata')::date),
             INTERVAL '1 day'
         ) AS d
     LEFT JOIN appoinment a
@@ -858,8 +889,8 @@ revenue_weeks AS (
                 AND a.appoinmentdate >= @date_from::date
                 AND a.appoinmentdate < (@date_to::date + INTERVAL '1 day'))
             OR (@date_from::date IS NULL AND @date_to::date IS NULL
-                AND a.appoinmentdate >= DATE_TRUNC('month', CURRENT_DATE)
-                AND a.appoinmentdate < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'))
+                AND a.appoinmentdate >= DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Kolkata')::date)
+                AND a.appoinmentdate < (DATE_TRUNC('month', (NOW() AT TIME ZONE 'Asia/Kolkata')::date) + INTERVAL '1 month'))
           )
     GROUP BY week_num
 )
@@ -871,7 +902,7 @@ SELECT
     ac.cancelled_count,
     rt.total_revenue,
     rt.booked_value,
-    GREATEST(0, rt.booked_value - rt.total_revenue) AS outstanding_due,
+    rt.outstanding_due,
     (
         SELECT COALESCE(json_agg(
             json_build_object(

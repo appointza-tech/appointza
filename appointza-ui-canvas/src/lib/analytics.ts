@@ -302,30 +302,12 @@ export function ensureGtag(): ((...args: unknown[]) => void) | null {
   return window.gtag;
 }
 
-function injectGtmIfNeeded(): void {
-  if (typeof window === "undefined" || typeof document === "undefined") return;
-  if (window.__APPOINTZA_GTM_LOADED__) return;
-  if (
-    document.querySelector(
-      `script[src*="googletagmanager.com/gtm.js?id=${GTM_CONTAINER_ID}"]`,
-    )
-  ) {
-    window.__APPOINTZA_GTM_LOADED__ = true;
-    return;
-  }
-  window.__APPOINTZA_GTM_LOADED__ = true;
-  window.dataLayer = window.dataLayer || [];
-  window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
-  const script = document.createElement("script");
-  script.async = true;
-  script.src = `https://www.googletagmanager.com/gtm.js?id=${GTM_CONTAINER_ID}`;
-  document.head.appendChild(script);
-}
+let gtagConfiguredForPublic = false;
 
 /**
- * Keep GA4 / GTM disabled on admin routes and enabled with page_area on public routes.
- * Does NOT fire a duplicate manual page_view because GTM's GA4 tag (G-5ZDVW9ZXN9)
- * has Enhanced Measurement history-change tracking enabled.
+ * Keep GA4 disabled on admin routes and enabled with page_area on public routes.
+ * Uses direct gtag.js (not GTM-WN5T5SND) so GTM's page_view -> ads_conversion_Sign_up_1
+ * rule cannot fire on non-signup pages; explicit sign_up conversions still fire via trackAdsSignUpConversion.
  */
 export function syncAnalyticsRoute(pathname: string, hostname?: string): void {
   if (typeof window === "undefined") return;
@@ -338,9 +320,15 @@ export function syncAnalyticsRoute(pathname: string, hostname?: string): void {
   }
 
   window[disableKey] = false;
-  injectGtmIfNeeded();
+  injectGtagJsIfNeeded();
   const gtag = ensureGtag();
   if (!gtag) return;
+
+  if (!gtagConfiguredForPublic && !window.__APPOINTZA_GTM_LOADED__) {
+    gtagConfiguredForPublic = true;
+    gtag("js", new Date());
+    gtag("config", GA4_MEASUREMENT_ID);
+  }
 
   const pageArea = getPageArea(pathname, hostname);
   if (pageArea !== "public_site" && pageArea !== "booking") {
@@ -643,6 +631,7 @@ export function __resetBusinessActivationForTest(): void {
 
 export function __resetAnalyticsForTest(): void {
   activeContext = {};
+  gtagConfiguredForPublic = false;
   apiErrorLastSent.clear();
   apiErrorWindowTimestamps = [];
 }

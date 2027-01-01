@@ -42,6 +42,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ResponsiveEditSheet } from "@/components/organization/ResponsiveEditSheet";
+import { OrgImageAssetField } from "@/components/organization/OrgImageAssetField";
+import { useOrgTemplateAssets } from "@/contexts/OrgTemplateAssetsContext";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import {
@@ -84,6 +86,7 @@ function emptyDraft(locationId: number): Draft {
     distance_km_text: "",
     travel_time_text: "",
     note: "",
+    image_url: "",
     is_visible: true,
   };
 }
@@ -99,8 +102,24 @@ function draftFromPlace(place: NearbyPlace): Draft {
     distance_km_text: place.distance_km == null ? "" : String(place.distance_km),
     travel_time_text: place.travel_time_text ?? "",
     note: place.note ?? "",
+    image_url: place.image_url ?? "",
     is_visible: place.is_visible,
   };
+}
+
+function parseAssetIdFromImageUrl(imageUrl: string | null | undefined): number[] {
+  const raw = (imageUrl || "").trim();
+  if (!raw) return [];
+  if (/^\d+$/.test(raw)) {
+    const id = Number(raw);
+    return id > 0 ? [id] : [];
+  }
+  const match = /[?&]id=(\d+)/i.exec(raw);
+  if (match) {
+    const id = Number(match[1]);
+    return id > 0 ? [id] : [];
+  }
+  return [];
 }
 
 function errorText(error: unknown, fallback: string): string {
@@ -116,6 +135,7 @@ export function NearbyPlacesLocationPanel({
   locationLabel?: string;
 }) {
   const { toast } = useToast();
+  const { getImageUrl } = useOrgTemplateAssets();
   const [places, setPlaces] = useState<NearbyPlace[]>([]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState(0);
@@ -209,6 +229,7 @@ export function NearbyPlacesLocationPanel({
           distance_km: distanceKm,
           travel_time_text: draft.travel_time_text.trim(),
           note: draft.note.trim(),
+          image_url: (draft.image_url || "").trim(),
           is_visible: draft.is_visible,
         }),
       );
@@ -280,6 +301,11 @@ export function NearbyPlacesLocationPanel({
                     const index = orderIndex.get(place.id) ?? 0;
                     const busy = busyId === place.id;
                     const meta = [place.distance_text, place.travel_time_text].filter(Boolean).join(" · ");
+                    const imageIds = parseAssetIdFromImageUrl(place.image_url);
+                    const thumbSrc =
+                      imageIds[0]
+                        ? getImageUrl(imageIds[0])
+                        : (place.image_url || "").trim();
                     return (
                       <li
                         key={place.id}
@@ -289,15 +315,24 @@ export function NearbyPlacesLocationPanel({
                         )}
                       >
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-[14px] font-semibold text-[#1a1a1a]">{place.name}</span>
-                              {!place.is_visible ? (
-                                <span className="rounded-full bg-[#f2f4f7] px-2 py-0.5 text-[11px] text-[#667085]">Hidden</span>
-                              ) : null}
+                          <div className="flex min-w-0 flex-1 items-start gap-3">
+                            {thumbSrc ? (
+                              <img
+                                src={thumbSrc}
+                                alt={place.name}
+                                className="h-12 w-12 shrink-0 rounded-lg border border-[#e6eaf0] object-cover"
+                              />
+                            ) : null}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[14px] font-semibold text-[#1a1a1a]">{place.name}</span>
+                                {!place.is_visible ? (
+                                  <span className="rounded-full bg-[#f2f4f7] px-2 py-0.5 text-[11px] text-[#667085]">Hidden</span>
+                                ) : null}
+                              </div>
+                              {meta ? <p className="mt-0.5 text-[12px] text-[#667085]">{meta}</p> : null}
+                              {place.note ? <p className="mt-0.5 text-[12px] text-[#475467]">{place.note}</p> : null}
                             </div>
-                            {meta ? <p className="mt-0.5 text-[12px] text-[#667085]">{meta}</p> : null}
-                            {place.note ? <p className="mt-0.5 text-[12px] text-[#475467]">{place.note}</p> : null}
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">
                             <label className="mr-1 flex items-center gap-1.5 text-[12px] text-[#667085]">
@@ -453,6 +488,18 @@ export function NearbyPlacesLocationPanel({
                 onChange={(e) => setDraft({ ...draft, note: e.target.value })}
               />
             </div>
+            <OrgImageAssetField
+              label="Image (optional)"
+              description="Choose or upload a photo from your Assets library."
+              multiple={false}
+              imageIds={parseAssetIdFromImageUrl(draft.image_url)}
+              onChange={(ids) =>
+                setDraft({
+                  ...draft,
+                  image_url: ids[0] ? `/api/Files/Get?id=${ids[0]}` : "",
+                })
+              }
+            />
             <label className="flex items-center gap-2 text-sm">
               <Switch
                 checked={draft.is_visible}

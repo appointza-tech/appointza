@@ -22,6 +22,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ResponsiveEditSheet } from "@/components/organization/ResponsiveEditSheet";
+import { OrgImageAssetField } from "@/components/organization/OrgImageAssetField";
+import { useOrgTemplateAssets } from "@/contexts/OrgTemplateAssetsContext";
 import {
   HospitalityFoodItem,
   HospitalityGuestService,
@@ -57,6 +59,21 @@ const hospFieldClass = cn(org.input, "h-9");
 const hospLabelClass = org.label;
 const hospSelectClass = cn(org.selectTrigger, "h-9");
 
+function parseAssetIdFromImageUrl(imageUrl: string | null | undefined): number[] {
+  const raw = (imageUrl || "").trim();
+  if (!raw) return [];
+  if (/^\d+$/.test(raw)) {
+    const id = Number(raw);
+    return id > 0 ? [id] : [];
+  }
+  const match = /[?&]id=(\d+)/i.exec(raw);
+  if (match) {
+    const id = Number(match[1]);
+    return id > 0 ? [id] : [];
+  }
+  return [];
+}
+
 function HospEmpty({ children }: { children: ReactNode }) {
   return <div className={hospEmptyClass}>{children}</div>;
 }
@@ -65,16 +82,25 @@ function HospCard({
   title,
   meta,
   body,
+  imageSrc,
   onEdit,
 }: {
   title: string;
   meta?: ReactNode;
   body?: ReactNode;
+  imageSrc?: string;
   onEdit: () => void;
 }) {
   return (
     <article className={hospCardClass} onClick={onEdit}>
       <div className="flex items-start justify-between gap-3">
+        {imageSrc ? (
+          <img
+            src={imageSrc}
+            alt={title}
+            className="h-12 w-12 shrink-0 rounded-lg border border-[#e6eaf0] object-cover"
+          />
+        ) : null}
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-[14px] font-semibold text-[#1a1a1a]">{title}</h3>
           {meta ? <div className="mt-0.5 text-[12px] text-[#667085]">{meta}</div> : null}
@@ -470,6 +496,18 @@ export function HospitalityFoodPanel({ foodMenu, setFoodMenu, onPersist, newItem
                 rows={4}
               />
             </div>
+            <OrgImageAssetField
+              label="Image (optional)"
+              description="Choose or upload a photo from your Assets library."
+              multiple={false}
+              imageIds={parseAssetIdFromImageUrl(editor.draft.image_url)}
+              onChange={(ids) =>
+                editor.setDraft({
+                  ...editor.draft!,
+                  image_url: ids[0] ? `/api/Files/Get?id=${ids[0]}` : "",
+                })
+              }
+            />
           </div>
         </ResponsiveEditSheet>
       : null}
@@ -499,6 +537,7 @@ export function HospitalityNearbyPanel({
   newItem,
 }: NearbyPanelProps) {
   const editor = useContentEditor(nearbyPlaces, setNearbyPlaces);
+  const { getImageUrl } = useOrgTemplateAssets();
   const title =
     editor.editorIndex != null ?
       `Edit — ${editor.draft?.name || "Nearby place"}`
@@ -510,14 +549,19 @@ export function HospitalityNearbyPanel({
         {nearbyPlaces.length === 0 ?
           <HospEmpty>No nearby places yet. Tap Add nearby place to create one.</HospEmpty>
         : <div className="grid gap-2 sm:grid-cols-2">
-            {nearbyPlaces.map((place, index) => (
-              <HospCard
-                key={index}
-                title={place.name || "Nearby place"}
-                meta={[place.distance, place.travel_time].filter(Boolean).join(" · ") || undefined}
-                onEdit={() => editor.openEdit(index, place)}
-              />
-            ))}
+            {nearbyPlaces.map((place, index) => {
+              const ids = parseAssetIdFromImageUrl(place.image_url);
+              const thumb = ids[0] ? getImageUrl(ids[0]) : place.image_url;
+              return (
+                <HospCard
+                  key={index}
+                  title={place.name || "Nearby place"}
+                  meta={[place.distance, place.travel_time].filter(Boolean).join(" · ") || undefined}
+                  imageSrc={thumb || undefined}
+                  onEdit={() => editor.openEdit(index, place)}
+                />
+              );
+            })}
           </div>
         }
         <Button type="button" variant="outline" className={hospAddBtnClass} onClick={() => editor.openCreate(newItem())}>
@@ -577,6 +621,18 @@ export function HospitalityNearbyPanel({
                 />
               </div>
             </div>
+            <OrgImageAssetField
+              label="Image (optional)"
+              description="Choose or upload a photo from your Assets library."
+              multiple={false}
+              imageIds={parseAssetIdFromImageUrl(editor.draft.image_url)}
+              onChange={(ids) =>
+                editor.setDraft({
+                  ...editor.draft!,
+                  image_url: ids[0] ? `/api/Files/Get?id=${ids[0]}` : "",
+                })
+              }
+            />
           </div>
         </ResponsiveEditSheet>
       : null}
@@ -606,6 +662,7 @@ export function HospitalityGuestServicesPanel({
   newItem,
 }: GuestServicesPanelProps) {
   const editor = useContentEditor(guestServices, setGuestServices);
+  const { getImageUrl } = useOrgTemplateAssets();
   const title =
     editor.editorIndex != null ?
       `Edit — ${editor.draft?.name || "Guest service"}`
@@ -617,15 +674,20 @@ export function HospitalityGuestServicesPanel({
         {guestServices.length === 0 ?
           <HospEmpty>No guest services yet. Tap Add guest service to create one.</HospEmpty>
         : <div className="grid gap-2 sm:grid-cols-2">
-            {guestServices.map((service, index) => (
-              <HospCard
-                key={service.id || index}
-                title={service.name || "Guest service"}
-                meta={formatHospPriceMeta(service.price)}
-                body={service.description ? <p className="line-clamp-2">{service.description}</p> : null}
-                onEdit={() => editor.openEdit(index, service)}
-              />
-            ))}
+            {guestServices.map((service, index) => {
+              const ids = parseAssetIdFromImageUrl(service.image_url);
+              const thumb = ids[0] ? getImageUrl(ids[0]) : service.image_url;
+              return (
+                <HospCard
+                  key={service.id || index}
+                  title={service.name || "Guest service"}
+                  meta={formatHospPriceMeta(service.price)}
+                  body={service.description ? <p className="line-clamp-2">{service.description}</p> : null}
+                  imageSrc={thumb || undefined}
+                  onEdit={() => editor.openEdit(index, service)}
+                />
+              );
+            })}
           </div>
         }
         <Button type="button" variant="outline" className={hospAddBtnClass} onClick={() => editor.openCreate(newItem())}>
@@ -675,6 +737,18 @@ export function HospitalityGuestServicesPanel({
                 rows={4}
               />
             </div>
+            <OrgImageAssetField
+              label="Image (optional)"
+              description="Choose or upload a photo from your Assets library."
+              multiple={false}
+              imageIds={parseAssetIdFromImageUrl(editor.draft.image_url)}
+              onChange={(ids) =>
+                editor.setDraft({
+                  ...editor.draft!,
+                  image_url: ids[0] ? `/api/Files/Get?id=${ids[0]}` : "",
+                })
+              }
+            />
           </div>
         </ResponsiveEditSheet>
       : null}

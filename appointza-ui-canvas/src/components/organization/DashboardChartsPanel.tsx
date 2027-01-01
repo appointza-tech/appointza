@@ -48,9 +48,14 @@ export default function DashboardChartsPanel({
         <p className="mb-4 text-base font-semibold text-appointza-navy">{trendSubtitle}</p>
         <div className="h-[200px] w-full md:h-[220px]">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={trendChartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+            <LineChart data={trendChartData} margin={{ top: 8, right: 12, left: -8, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#F5F0EB" />
-              <XAxis dataKey="name" tick={{ fill: "#78716c", fontSize: 12 }} />
+              <XAxis
+                dataKey="name"
+                tick={{ fill: "#78716c", fontSize: 12 }}
+                padding={{ left: 16, right: 16 }}
+                interval={trendChartData.length <= 10 ? 0 : "preserveStartEnd"}
+              />
               <YAxis allowDecimals={false} tick={{ fill: "#78716c", fontSize: 12 }} width={36} />
               <RechartsTooltip
                 contentStyle={{ borderRadius: "12px", borderColor: "#E7E5E4" }}

@@ -350,8 +350,17 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
 
                 var queryBuilder = querybuilderprovider.GetQueryBuilder(query);
                 queryBuilder.AddParameter("OrganisationServices.isactive", "=", "isactive", true, DbTypes.Types.Boolean);
+                queryBuilder.AddParameter("COALESCE(OrganisationServices.issuspended, FALSE)", "=", "svcnot_suspended", false, DbTypes.Types.Boolean);
                 queryBuilder.AddParameter("Organisation.isactive", "=", "orgisactive", true, DbTypes.Types.Boolean);
+                queryBuilder.AddParameter("COALESCE(Organisation.issuspended, FALSE)", "=", "orgnot_suspended", false, DbTypes.Types.Boolean);
                 queryBuilder.AddParameter("OrganisationLocation.isactive", "=", "locisactive", true, DbTypes.Types.Boolean);
+                queryBuilder.AddParameter("COALESCE(OrganisationLocation.isverified, FALSE)", "=", "locisverified", true, DbTypes.Types.Boolean);
+                queryBuilder.AddParameter("COALESCE(OrganisationLocation.issuspended, FALSE)", "=", "locnot_suspended", false, DbTypes.Types.Boolean);
+                queryBuilder.AddParameter(
+                    "(COALESCE(OrganisationServices.Servicename, '') !~* '^(test\\s*\\d*|qa[\\s\\-_]+)' AND COALESCE(Organisation.name, '') !~* 'qa\\s*test') = @qa_filter",
+                    "qa_filter",
+                    true,
+                    DbTypes.Types.Boolean);
 
                 if (req.organisationid > 0)
                 {

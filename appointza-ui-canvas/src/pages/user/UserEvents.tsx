@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { 
   Calendar, 
   MapPin, 
-  DollarSign, 
+  IndianRupee, 
   Users, 
   Loader2,
   Search,
@@ -348,7 +348,7 @@ const UserEvents: React.FC = () => {
                     
                     {event.entry_amount > 0 && (
                       <div className="flex items-center gap-2">
-                        <DollarSign className="h-4 w-4 text-muted-foreground" />
+                        <IndianRupee className="h-4 w-4 text-muted-foreground" />
                         <span className="text-muted-foreground">
                           ₹{event.entry_amount.toLocaleString()}
                         </span>
@@ -366,7 +366,7 @@ const UserEvents: React.FC = () => {
 
                     {event.payment_type && (
                       <div className="flex items-center gap-2">
-                        <DollarSign className="h-4 w-4 text-muted-foreground" />
+                        <IndianRupee className="h-4 w-4 text-muted-foreground" />
                         <span className="text-muted-foreground capitalize">
                           {event.payment_type}
                         </span>

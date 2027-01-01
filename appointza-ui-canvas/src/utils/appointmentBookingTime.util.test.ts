@@ -16,4 +16,11 @@ describe("isTimeSlotInPastForTodayIst", () => {
     const tomorrow = new Date(2026, 11, 30);
     expect(isTimeSlotInPastForTodayIst(tomorrow, "09:00:00", now)).toBe(false);
   });
+
+  it("marks all slots on past dates as past", () => {
+    const now = new Date("2026-12-29T16:12:00Z");
+    const yesterday = new Date(2026, 11, 28);
+    expect(isTimeSlotInPastForTodayIst(yesterday, "09:00:00", now)).toBe(true);
+    expect(isTimeSlotInPastForTodayIst(yesterday, "23:30:00", now)).toBe(true);
+  });
 });

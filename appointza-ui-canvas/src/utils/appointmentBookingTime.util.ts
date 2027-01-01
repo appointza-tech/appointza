@@ -88,7 +88,8 @@ export function isTimeSlotInPastForTodayIst(
   if (!fromtime) return false;
   const selectedKey = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}-${String(selectedDate.getDate()).padStart(2, "0")}`;
   const { dateKey: todayIstKey, minutes: nowIstMinutes } = getIstDateAndMinutes(now);
-  if (selectedKey !== todayIstKey) return false;
+  if (selectedKey < todayIstKey) return true;
+  if (selectedKey > todayIstKey) return false;
   const ms = parseDotNetTimeSpanToMilliseconds(fromtime);
   if (ms != null && Number.isFinite(ms)) {
     return ms / 60000 <= nowIstMinutes;

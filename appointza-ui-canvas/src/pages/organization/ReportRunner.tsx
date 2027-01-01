@@ -9,7 +9,22 @@ import type { ReportDefinitionDto, ReportExecutionResult } from "@/models/dynami
 import { orgReportsService } from "@/services/orgReports.service";
 import { format as formatDate } from "date-fns";
 
-function formatReportCellValue(val: unknown, formatType?: string): string {
+const REPORT_STATUS_LABELS: Record<string, string> = {
+  checked_out: "Completed",
+  checked_in: "Checked in",
+  no_show: "No-show",
+  noshow: "No-show",
+  reserved: "Reserved",
+  confirmed: "Confirmed",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  canceled: "Cancelled",
+  pending: "Pending",
+  in_progress: "In progress",
+  paid: "Paid",
+};
+
+function formatReportCellValue(val: unknown, formatType?: string, columnKey?: string): string {
   if (val === null || val === undefined || val === "") return "—";
   if (typeof val === "boolean") return val ? "Yes" : "No";
   const str = String(val).trim();
@@ -20,6 +35,10 @@ function formatReportCellValue(val: unknown, formatType?: string): string {
   }
   if (fmt === "currency" && !Number.isNaN(Number(val))) {
     return `₹${Number(val).toLocaleString("en-IN")}`;
+  }
+  if (columnKey && /status/i.test(columnKey)) {
+    const mapped = REPORT_STATUS_LABELS[str.toLowerCase()];
+    if (mapped) return mapped;
   }
   // Format ISO timestamps like 2026-12-09T00:00:00.0000000
   const isoMatch = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(str);
@@ -240,7 +259,7 @@ export default function OrganizationReportRunner() {
                         row[Object.keys(row).find((k) => k.toLowerCase() === c.column_key.toLowerCase()) ?? ""];
                       return (
                         <td key={c.column_key} className="px-3 py-2">
-                          {formatReportCellValue(val, c.format_type)}
+                          {formatReportCellValue(val, c.format_type, c.column_key)}
                         </td>
                       );
                     })}

@@ -145,7 +145,7 @@ const OrganizationBottomNav = () => {
       aria-label="Organization navigation"
     >
       <div className="flex w-full pb-[env(safe-area-inset-bottom,0px)]">
-      <div className="flex min-h-[3.75rem] min-w-0 flex-1 overflow-x-auto pt-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex min-h-[3.75rem] min-w-0 flex-1 items-stretch pt-1">
         {visibleNavItems.map((item) => {
           const Icon = item.icon;
           const pathOnly = item.to.split('?')[0];
@@ -163,7 +163,7 @@ const OrganizationBottomNav = () => {
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
               className={cn(
-                'flex w-[4.5rem] shrink-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 touch-manipulation transition-colors sm:w-[5.25rem]',
+                'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 touch-manipulation transition-colors',
                 isActive ? 'text-blue-600' : 'text-slate-400 active:text-slate-700'
               )}
             >

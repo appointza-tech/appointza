@@ -51,6 +51,7 @@ export type NearbyPlace = {
   distance_km: number | null;
   travel_time_text: string | null;
   note: string | null;
+  image_url?: string | null;
   sort_order: number;
   is_visible: boolean;
   isactive: boolean;
@@ -64,6 +65,7 @@ export type PublicNearbyPlace = {
   distance_km: number | null;
   travel_time_text: string | null;
   note: string | null;
+  image_url?: string | null;
   sort_order: number;
 };
 
@@ -76,6 +78,7 @@ export type NearbyPlaceSaveReq = {
   distance_km: number | null;
   travel_time_text: string;
   note: string;
+  image_url?: string;
   is_visible: boolean;
 };
 

@@ -10,7 +10,7 @@ import {
   X,
   Calendar,
   MapPin,
-  DollarSign,
+  IndianRupee,
   Users,
   CheckCircle2,
   ArrowLeft
@@ -700,7 +700,7 @@ const EventBookingPage: React.FC = () => {
               
               {event.entry_amount > 0 && (
                 <div className="flex items-start gap-2">
-                  <DollarSign className="h-5 w-5 text-muted-foreground mt-0.5" />
+                  <IndianRupee className="h-5 w-5 text-muted-foreground mt-0.5" />
                   <div>
                     <p className="text-sm font-medium">Entry Amount</p>
                     <p className="text-sm text-muted-foreground">
@@ -722,7 +722,7 @@ const EventBookingPage: React.FC = () => {
 
               {event.payment_type && (
                 <div data-clarity-mask="true" className="flex items-start gap-2">
-                  <DollarSign className="h-5 w-5 text-muted-foreground mt-0.5" />
+                  <IndianRupee className="h-5 w-5 text-muted-foreground mt-0.5" />
                   <div>
                     <p className="text-sm font-medium">Payment Type</p>
                     <p className="text-sm text-muted-foreground capitalize">

@@ -403,8 +403,9 @@ CREATE TABLE IF NOT EXISTS report_saved_filters (
                 });
             }
 
+            var indexed = paramsToSave.Select((p, idx) => (p, idx));
             int order = 0;
-            foreach (var p in paramsToSave.OrderBy(x => x.sort_order).ThenBy(x => x.parameter_name))
+            foreach (var (p, _) in indexed.OrderBy(x => x.p.sort_order > 0 ? x.p.sort_order : int.MaxValue).ThenBy(x => x.idx))
             {
                 string sql = @"
                     INSERT INTO report_parameters (

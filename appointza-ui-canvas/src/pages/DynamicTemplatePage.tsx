@@ -54,14 +54,14 @@ const DynamicTemplatePage = () => {
     isOrgLocTempId(token) && !shouldForcePublicSiteRefresh()
       ? readPublicSiteGuidMap(token)
       : null;
-  const cachedHtml =
+  const cachedEntry =
     mapped?.locationId && !isPublicSiteCacheStale(mapped.locationId)
-      ? readPublicSiteCache(mapped.locationId)?.renderedHtml
-      : "";
+      ? readPublicSiteCache(mapped.locationId)
+      : null;
 
-  const [html, setHtml] = useState(cachedHtml || "");
-  const [organisationId, setOrganisationId] = useState(0);
-  const [loading, setLoading] = useState(!cachedHtml);
+  const [html, setHtml] = useState(cachedEntry?.renderedHtml || "");
+  const [organisationId, setOrganisationId] = useState(cachedEntry?.organisationId || 0);
+  const [loading, setLoading] = useState(!cachedEntry?.renderedHtml);
   const [error, setError] = useState("");
   const [retryToken, setRetryToken] = useState(0);
 
@@ -140,11 +140,16 @@ const DynamicTemplatePage = () => {
         setBusinessTitle(result?.organisationname);
 
         if (result.notModified && staleCache?.renderedHtml) {
+          const resolvedOrgId = result?.organisationid || staleCache.organisationId || 0;
+          if (resolvedOrgId > 0) {
+            setOrganisationId(resolvedOrgId);
+          }
           setClarityIds({
-            org_id: result?.organisationid || undefined,
+            org_id: resolvedOrgId || undefined,
             location_id: result?.organisationlocationid || existingMap?.locationId || undefined,
           });
           writePublicSiteCache(existingMap!.locationId, {
+            organisationId: resolvedOrgId || staleCache.organisationId,
             versionKey: staleCache.versionKey,
             renderedHtml: staleCache.renderedHtml,
           });
@@ -183,10 +188,15 @@ const DynamicTemplatePage = () => {
         if (changed || !previous?.renderedHtml) {
           setHtml((prev) => nextHtmlIfChanged(prev, renderedHtml));
           if (locationId > 0) {
-            writePublicSiteCache(locationId, { versionKey, renderedHtml });
+            writePublicSiteCache(locationId, {
+              organisationId: orgId || undefined,
+              versionKey,
+              renderedHtml,
+            });
           }
         } else if (locationId > 0) {
           writePublicSiteCache(locationId, {
+            organisationId: orgId || previous.organisationId,
             versionKey,
             renderedHtml: previous.renderedHtml,
           });

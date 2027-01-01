@@ -108,6 +108,7 @@ public class HospitalitySchemaResilienceTests : IDisposable
         public bool DenyNearbyIndex { get; set; }
         public bool MissingTable { get; set; }
         public bool DenyNearbyRead { get; set; }
+        public bool DenyLegacyOwnership { get; set; }
         public string? FailLegacy { get; set; }
         public PostgresException? OtherReadError { get; set; }
         public List<string> Sql { get; } = [];
@@ -169,6 +170,11 @@ public class HospitalitySchemaResilienceTests : IDisposable
                 throw Fail(Pg("42501", "must be owner of table organisation_location_nearby_place"));
             if (FailLegacy != null && sql.Contains(FailLegacy))
                 throw Fail(Pg("XX000", "legacy failure"));
+            if (DenyLegacyOwnership && (sql.StartsWith("ALTER TABLE ", StringComparison.OrdinalIgnoreCase)
+                || sql.StartsWith("CREATE INDEX ", StringComparison.OrdinalIgnoreCase)
+                || sql.StartsWith("CREATE UNIQUE INDEX ", StringComparison.OrdinalIgnoreCase)
+                || sql.StartsWith("DROP INDEX ", StringComparison.OrdinalIgnoreCase)))
+                throw Fail(Pg("42501", "must be owner of table"));
             if (MissingTable && (sql.StartsWith("INSERT INTO organisation_location_nearby_place")
                 || sql.StartsWith("UPDATE organisation_location_nearby_place")))
                 throw Fail(Pg("42P01", Missing));
@@ -412,5 +418,15 @@ public class HospitalitySchemaResilienceTests : IDisposable
         var html = OrganisationSiteController.BindTemplate("<section>{{#rooms}}<article><h3>{{room.name}}</h3></article>{{/rooms}}</section>",
             site, org, "https://appointza.com", "https://appointza.com", [], []);
         Assert.Contains("No photo", html);
+    }
+
+    [Fact]
+    public async Task Legacy_alter_and_index_ownership_errors_do_not_break_get_profile()
+    {
+        var db = new Db { Transactional = true, DenyLegacyOwnership = true };
+        var profile = await new OrganisationHospitalityContentService(Provider(db)).GetProfileTransaction(db, 35);
+
+        Assert.Equal(35, profile.organisation_id);
+        Assert.False(db.Aborted);
     }
 }

@@ -368,7 +368,17 @@ SELECT
   a.appoinmentdate AS booking_date,
   a.fromtime AS start_time,
   a.totime AS end_time,
-  COALESCE(a.statuscode, '') AS status_code,
+  CASE UPPER(COALESCE(a.statuscode, ''))
+    WHEN 'CONFIRMED' THEN 'Confirmed'
+    WHEN 'COMPLETED' THEN 'Completed'
+    WHEN 'CANCELLED' THEN 'Cancelled'
+    WHEN 'CANCELED' THEN 'Cancelled'
+    WHEN 'NO_SHOW' THEN 'No-show'
+    WHEN 'NOSHOW' THEN 'No-show'
+    WHEN 'PENDING' THEN 'Pending'
+    WHEN 'IN_PROGRESS' THEN 'In progress'
+    ELSE INITCAP(REPLACE(COALESCE(a.statuscode, ''), '_', ' '))
+  END AS status_code,
   COALESCE(u.name, '') AS customer_name,
   COALESCE(u.mobile, '') AS phone,
   COALESCE(a.staffname, '') AS staff_name,
@@ -504,7 +514,17 @@ SELECT * FROM (
     a.appoinmentdate::timestamp AS activity_date,
     COALESCE(u.name, '') AS customer_name,
     COALESCE(u.mobile, '') AS phone,
-    COALESCE(a.statuscode, '') AS status_label,
+    CASE UPPER(COALESCE(a.statuscode, ''))
+      WHEN 'CONFIRMED' THEN 'Confirmed'
+      WHEN 'COMPLETED' THEN 'Completed'
+      WHEN 'CANCELLED' THEN 'Cancelled'
+      WHEN 'CANCELED' THEN 'Cancelled'
+      WHEN 'NO_SHOW' THEN 'No-show'
+      WHEN 'NOSHOW' THEN 'No-show'
+      WHEN 'PENDING' THEN 'Pending'
+      WHEN 'IN_PROGRESS' THEN 'In progress'
+      ELSE INITCAP(REPLACE(COALESCE(a.statuscode, ''), '_', ' '))
+    END AS status_label,
     'pending'::text AS payment_status,
     COALESCE((
       SELECT SUM(p.amount) FROM payment p
@@ -602,11 +622,21 @@ ORDER BY completed_bookings DESC, revenue DESC",
                     @"
 SELECT
   COALESCE(r.room_number, '') AS room_number,
-  COALESCE(r.room_name, '') AS room_name,
+  COALESCE(NULLIF(TRIM(r.room_name), ''), NULLIF(CONCAT('Room ', NULLIF(TRIM(r.room_number), '')), 'Room '), '') AS room_name,
   COALESCE(s.stay->>'booking_id', '') AS booking_id,
   COALESCE(NULLIF(s.stay->>'check_in', '')::date, NULL) AS check_in,
   COALESCE(NULLIF(s.stay->>'check_out', '')::date, NULL) AS check_out,
-  COALESCE(s.stay->>'status', '') AS stay_status,
+  CASE LOWER(COALESCE(s.stay->>'status', ''))
+    WHEN 'checked_out' THEN 'Completed'
+    WHEN 'completed' THEN 'Completed'
+    WHEN 'checked_in' THEN 'Checked in'
+    WHEN 'reserved' THEN 'Reserved'
+    WHEN 'confirmed' THEN 'Confirmed'
+    WHEN 'cancelled' THEN 'Cancelled'
+    WHEN 'canceled' THEN 'Cancelled'
+    WHEN 'no_show' THEN 'No-show'
+    ELSE INITCAP(REPLACE(COALESCE(s.stay->>'status', ''), '_', ' '))
+  END AS stay_status,
   COALESCE(NULLIF(s.stay->'payment'->>'total', '')::numeric, 0) AS total_amount,
   COALESCE(NULLIF(s.stay->'payment'->>'paid', '')::numeric, 0) AS paid_amount,
   COALESCE(NULLIF(s.stay->'payment'->>'balance', '')::numeric,
@@ -820,7 +850,11 @@ ORDER BY revenue DESC, bookings DESC",
             };
         }
 
-        private static List<ReportParameterDto> Params(params ReportParameterDto[] items) => items.ToList();
+        private static List<ReportParameterDto> Params(params ReportParameterDto[] items)
+        {
+            for (var i = 0; i < items.Length; i++) items[i].sort_order = i + 1;
+            return items.ToList();
+        }
 
         private static ReportParameterDto P(
             string name, string label, string dataType, string inputType, bool required,

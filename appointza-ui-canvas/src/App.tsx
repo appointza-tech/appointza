@@ -22,7 +22,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import SuperAdminRoute from "./components/superadmin/SuperAdminRoute";
 import SuperAdminLayout from "./components/superadmin/SuperAdminLayout";
 
-const Index = lazy(() => import("./pages/Index"));
+import Index from "./pages/Index";
 const FullAppChrome = lazy(() => import("@/components/layout/FullAppChrome"));
 const OrganizationLayout = lazy(() => import("@/components/layout/OrganizationLayout"));
 const UserLayout = lazy(() => import("@/components/layout/UserLayout"));
@@ -522,6 +522,36 @@ function NativeBootstrap({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+const FAST_PUBLIC_ROUTES = new Set([
+  "/",
+  "/features",
+  "/plans",
+  "/use-cases",
+  "/demo",
+  "/explore",
+  "/services",
+  "/events",
+  "/organisations",
+  "/help",
+  "/contact",
+  "/blog",
+  "/privacy",
+  "/terms",
+  "/turf",
+]);
+
+function canBypassAppChrome(pathname: string): boolean {
+  if (isPublicBookingPagePath(pathname)) return true;
+  if (FAST_PUBLIC_ROUTES.has(pathname) || pathname.startsWith("/book-appointment/")) {
+    try {
+      return !localStorage.getItem("auth_token");
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Auth stays mounted so template → booking navigation keeps the session. Heavy chrome is deferred. */
 function AppShell() {
   const location = useLocation();
@@ -531,7 +561,7 @@ function AppShell() {
   useEffect(() => {
     syncAnalyticsRoute(location.pathname);
   }, [location.pathname]);
-  const publicSurface = isPublicBookingPagePath(location.pathname);
+  const skipChrome = canBypassAppChrome(location.pathname);
   const routes = (
     <AppErrorBoundary resetKey={location.pathname}>
       <AppRoutes />
@@ -544,7 +574,7 @@ function AppShell() {
         {/* Root toasters so success toasts fire even before FullAppChrome mounts (BUG-21). */}
         <Toaster />
         <Sonner />
-        {publicSurface ? (
+        {skipChrome ? (
           routes
         ) : (
           <Suspense fallback={<RouteChunkFallback />}>

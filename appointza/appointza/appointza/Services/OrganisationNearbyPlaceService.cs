@@ -83,6 +83,7 @@ namespace appointza.Services
                 distance_km = req.distance_km,
                 travel_time_text = CleanOptional(req.travel_time_text, 80),
                 note = CleanOptional(req.note, 500),
+                image_url = CleanOptional(req.image_url, 500),
                 is_visible = req.is_visible,
             };
         }
@@ -151,7 +152,7 @@ namespace appointza.Services
 
         const string Columns = @"
             id, organisationid, organisationlocationid, name, category, distance_text, distance_km,
-            travel_time_text, note, sort_order, is_visible, isactive";
+            travel_time_text, note, image_url, sort_order, is_visible, isactive";
 
         static OrganisationLocationNearbyPlace Map(DbDataReader reader) => new()
         {
@@ -164,6 +165,7 @@ namespace appointza.Services
             distance_km = reader["distance_km"] == DBNull.Value ? null : Convert.ToDecimal(reader["distance_km"]),
             travel_time_text = reader["travel_time_text"] == DBNull.Value ? null : reader["travel_time_text"]?.ToString(),
             note = reader["note"] == DBNull.Value ? null : reader["note"]?.ToString(),
+            image_url = reader["image_url"] == DBNull.Value ? null : reader["image_url"]?.ToString(),
             sort_order = reader["sort_order"] == DBNull.Value ? 0 : Convert.ToInt32(reader["sort_order"]),
             is_visible = reader["is_visible"] == DBNull.Value || Convert.ToBoolean(reader["is_visible"]),
             isactive = reader["isactive"] == DBNull.Value || Convert.ToBoolean(reader["isactive"]),
@@ -352,6 +354,7 @@ namespace appointza.Services
                         distance_km = @distance_km,
                         travel_time_text = @travel_time_text,
                         note = @note,
+                        image_url = @image_url,
                         is_visible = @is_visible,
                         modifiedby = @actor,
                         modifiedon = (NOW() AT TIME ZONE 'UTC')
@@ -372,10 +375,10 @@ namespace appointza.Services
                 var insert = db.GetCommand(@"
                     INSERT INTO organisation_location_nearby_place
                         (organisationid, organisationlocationid, name, category, distance_text, distance_km,
-                         travel_time_text, note, sort_order, is_visible, isactive, createdby, modifiedby)
+                         travel_time_text, note, image_url, sort_order, is_visible, isactive, createdby, modifiedby)
                     VALUES
                         (@organisationid, @locationid, @name, @category, @distance_text, @distance_km,
-                         @travel_time_text, @note, @sort_order, @is_visible, TRUE, @actor, @actor)");
+                         @travel_time_text, @note, @image_url, @sort_order, @is_visible, TRUE, @actor, @actor)");
                 db.AddParameter(insert, "organisationid", DbTypes.Types.Long).Value = orgId;
                 db.AddParameter(insert, "locationid", DbTypes.Types.Long).Value = req.organisationlocationid;
                 AddPlaceParameters(db, insert, req);
@@ -399,6 +402,8 @@ namespace appointza.Services
                 req.travel_time_text == null ? DBNull.Value : req.travel_time_text;
             db.AddParameter(cmd, "note", DbTypes.Types.String).Value =
                 req.note == null ? DBNull.Value : req.note;
+            db.AddParameter(cmd, "image_url", DbTypes.Types.String).Value =
+                req.image_url == null ? DBNull.Value : req.image_url;
             db.AddParameter(cmd, "is_visible", DbTypes.Types.Boolean).Value = req.is_visible;
         }
 

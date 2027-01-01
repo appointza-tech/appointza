@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Calendar, Users, DollarSign, CheckCircle2, XCircle, Clock, Search, RefreshCw, ThumbsUp, ThumbsDown, Phone, LayoutGrid, List, Columns, X } from "lucide-react";
+import { Loader2, Calendar, Users, IndianRupee, CheckCircle2, XCircle, Clock, Search, RefreshCw, ThumbsUp, ThumbsDown, Phone, LayoutGrid, List, Columns, X } from "lucide-react";
 import { EventBookingService } from "@/services/eventbooking.service";
 import { EventBooking, EventBookingSelectReq } from "@/models/eventbooking.model";
 import { EventService } from "@/services/event.service";
@@ -865,7 +865,7 @@ const EventBookingsPanel = forwardRef<EventBookingsPanelHandle, EventBookingsPan
                         </div>
                         {booking.total_amount && booking.total_amount > 0 && (
                           <div className="flex items-center gap-2">
-                            <DollarSign className="h-4 w-4 text-muted-foreground" />
+                            <IndianRupee className="h-4 w-4 text-muted-foreground" />
                             <span className="text-muted-foreground text-xs sm:text-sm">
                               ₹{booking.total_amount.toLocaleString()}
                             </span>

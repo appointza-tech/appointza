@@ -33,6 +33,7 @@ import {
   formatAppointzaDayMonth,
   formatAppointzaTime,
   formatAppointzaWeekdayDay,
+  todayAppointzaIso,
 } from "@/utils/appointzaFormatters";
 import { Seo } from "@/components/Seo";
 
@@ -381,28 +382,28 @@ const OrganizationDashboard = () => {
       setStatsDateTo("");
       return;
     }
-    const now = new Date();
-    const toKey = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const todayKey = todayAppointzaIso();
     if (preset === "today") {
-      const k = toKey(now);
-      setStatsDateFrom(k);
-      setStatsDateTo(k);
+      setStatsDateFrom(todayKey);
+      setStatsDateTo(todayKey);
       return;
     }
+    const [y, m, d] = todayKey.split("-").map(Number);
+    const toKey = (dt: Date) => dt.toISOString().slice(0, 10);
     if (preset === "week") {
-      const day = now.getDay();
+      const anchor = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+      const day = anchor.getUTCDay();
       const diffToMonday = day === 0 ? 6 : day - 1;
-      const start = new Date(now);
-      start.setDate(now.getDate() - diffToMonday);
+      const start = new Date(anchor);
+      start.setUTCDate(anchor.getUTCDate() - diffToMonday);
       const end = new Date(start);
-      end.setDate(start.getDate() + 6);
+      end.setUTCDate(start.getUTCDate() + 6);
       setStatsDateFrom(toKey(start));
       setStatsDateTo(toKey(end));
       return;
     }
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const monthStart = new Date(Date.UTC(y, m - 1, 1, 12, 0, 0));
+    const monthEnd = new Date(Date.UTC(y, m, 0, 12, 0, 0));
     setStatsDateFrom(toKey(monthStart));
     setStatsDateTo(toKey(monthEnd));
   };
@@ -517,20 +518,20 @@ const OrganizationDashboard = () => {
   );
   const activeDatePreset = useMemo(() => {
     if (!statsDateFrom && !statsDateTo) return "all" as const;
-    const now = new Date();
-    const toKey = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    const todayKey = toKey(now);
+    const todayKey = todayAppointzaIso();
     if (statsDateFrom === todayKey && statsDateTo === todayKey) return "today" as const;
-    const day = now.getDay();
+    const [y, m, d] = todayKey.split("-").map(Number);
+    const toKey = (dt: Date) => dt.toISOString().slice(0, 10);
+    const anchor = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    const day = anchor.getUTCDay();
     const diffToMonday = day === 0 ? 6 : day - 1;
-    const weekStart = new Date(now);
-    weekStart.setDate(now.getDate() - diffToMonday);
+    const weekStart = new Date(anchor);
+    weekStart.setUTCDate(anchor.getUTCDate() - diffToMonday);
     const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekStart.getDate() + 6);
+    weekEnd.setUTCDate(weekStart.getUTCDate() + 6);
     if (statsDateFrom === toKey(weekStart) && statsDateTo === toKey(weekEnd)) return "week" as const;
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const monthStart = new Date(Date.UTC(y, m - 1, 1, 12, 0, 0));
+    const monthEnd = new Date(Date.UTC(y, m, 0, 12, 0, 0));
     if (statsDateFrom === toKey(monthStart) && statsDateTo === toKey(monthEnd)) return "month" as const;
     return "custom" as const;
   }, [statsDateFrom, statsDateTo]);

@@ -205,6 +205,7 @@ namespace appointza.Models.Hospitality
         public string description { get; set; } = "";
         public string category { get; set; } = "other";
         public string icon { get; set; } = "";
+        public string? image_url { get; set; }
         public bool is_active { get; set; } = true;
         public int sort_order { get; set; }
     }

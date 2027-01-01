@@ -67,7 +67,7 @@ public class PublicHtmlVersionKeyTests
 public class SiteTemplateDraftGeneratorTests
 {
     [Fact]
-    public void Generate_includes_live_service_hours_and_booking_blocks()
+    public void Generate_includes_all_live_sections_that_hide_when_empty()
     {
         var draft = SiteTemplateDraftGenerator.Generate(new SiteTemplateDraftRequest
         {
@@ -77,8 +77,12 @@ public class SiteTemplateDraftGeneratorTests
         });
 
         Assert.Contains("appointza-services", draft.live_blocks);
-        Assert.Contains("appointza-hours", draft.live_blocks);
-        Assert.Contains("appointza-booking-button", draft.live_blocks);
+        Assert.Contains("appointza-rooms", draft.live_blocks);
+        Assert.Contains("appointza-events", draft.live_blocks);
+        Assert.Contains("appointza-hospitality-packages", draft.live_blocks);
+        Assert.Contains("appointza-timings", draft.live_blocks);
+        Assert.Contains("appointza-location-images", draft.live_blocks);
+        Assert.Contains("appointza-location", draft.live_blocks);
         Assert.DoesNotContain("hardcoded-service", draft.page_json, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("QA Salon", draft.page_json);
     }

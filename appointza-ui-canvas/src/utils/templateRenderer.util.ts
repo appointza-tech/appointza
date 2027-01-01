@@ -639,8 +639,8 @@ export const renderSiteTemplateHtml = (
     filesApiBaseUrl,
   );
   const templateFoodMenu = buildTemplateFoodMenu(hospitalityProfile?.food_menu ?? []);
-  const templateNearby = buildTemplateNearbyPlaces(hospitalityProfile?.nearby_places ?? []);
-  const templateGuestServices = buildTemplateGuestServices(hospitalityProfile?.guest_services ?? []);
+  const templateNearby = buildTemplateNearbyPlaces(hospitalityProfile?.nearby_places ?? [], filesApiBaseUrl);
+  const templateGuestServices = buildTemplateGuestServices(hospitalityProfile?.guest_services ?? [], filesApiBaseUrl);
 
   html = replaceToken(html, "hospitality.cancellation_policy", policyTokens.cancellation_policy);
   html = replaceToken(html, "hospitality.payment_policy", policyTokens.payment_policy);
@@ -749,14 +749,24 @@ export const renderSiteTemplateHtml = (
     "{{#nearby_places}}",
     "{{/nearby_places}}",
     templateNearby,
-    (loopTemplate, place) =>
-      loopTemplate
+    (loopTemplate, place) => {
+      const resolvedImg =
+        place.image_url?.startsWith("/") ? `${filesApiBaseUrl}${place.image_url}` : place.image_url || "";
+      let placeHtml = applyConditionalSection(loopTemplate, "{{#place_image}}", "{{/place_image}}", Boolean(resolvedImg));
+      placeHtml = placeHtml
         .replaceAll("{{place.name}}", place.name)
         .replaceAll("{{place.distance}}", place.distance)
         .replaceAll("{{place.travel_time}}", place.travel_time)
         .replaceAll("{{place.icon}}", place.icon)
-        .replaceAll("{{place.image_url}}", place.image_url)
-        .replaceAll("{{place.map_url}}", place.map_url),
+        .replaceAll("{{place.image_url}}", resolvedImg)
+        .replaceAll("{{place.map_url}}", place.map_url);
+      if (!resolvedImg) {
+        placeHtml = placeHtml
+          .replace(/<div\s+class=["'][^"']*appointza-nearby-media[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, "")
+          .replace(/<img\b[^>]*src=["']\s*["'][^>]*>/gi, "");
+      }
+      return placeHtml;
+    },
   );
 
   html = applyLoopSectionTracked(
@@ -764,13 +774,60 @@ export const renderSiteTemplateHtml = (
     "{{#guest_services}}",
     "{{/guest_services}}",
     templateGuestServices,
-    (loopTemplate, guest) =>
-      loopTemplate
+    (loopTemplate, guest) => {
+      const resolvedImg =
+        guest.image_url?.startsWith("/") ? `${filesApiBaseUrl}${guest.image_url}` : guest.image_url || "";
+      const rawPrice = (guest.price || "").trim();
+      const strippedCurrency = rawPrice.replace(/^(?:₹|Rs\.?|INR)\s*/i, "").trim();
+      const numericPrice = strippedCurrency ? Number(strippedCurrency.replace(/,/g, "")) : NaN;
+      const isPositiveNumber = Number.isFinite(numericPrice) && numericPrice > 0;
+      const formattedPrice = isPositiveNumber
+        ? formatInrAmount(numericPrice)
+        : strippedCurrency && strippedCurrency !== "0"
+          ? strippedCurrency
+          : "Complimentary";
+
+      let guestHtml = applyConditionalSection(loopTemplate, "{{#guest_image}}", "{{/guest_image}}", Boolean(resolvedImg));
+      guestHtml = applyConditionalSection(guestHtml, "{{#guest.image_url}}", "{{/guest.image_url}}", Boolean(resolvedImg));
+
+      if (
+        resolvedImg &&
+        !/\{\{\s*(?:guest|guest_service)\.image_url\s*\}\}/i.test(loopTemplate)
+      ) {
+        const imgMarkup = `<div class="appointza-guest-service-media"><img src="${resolvedImg}" alt="${guest.name}" loading="lazy" style="width:100%;height:180px;object-fit:cover;display:block;border-radius:10px;margin-bottom:0.75rem;" onerror="var m=this.parentElement;if(m)m.style.display='none';else this.style.display='none';" /></div>`;
+        const injected = guestHtml.replace(/<(article|div)(\b[^>]*)>/i, `<$1$2>${imgMarkup}`);
+        guestHtml = injected !== guestHtml ? injected : `${imgMarkup}${guestHtml}`;
+      }
+
+      if (!isPositiveNumber) {
+        guestHtml = guestHtml
+          .replaceAll("₹{{guest.price}}", formattedPrice)
+          .replaceAll("₹ {{guest.price}}", formattedPrice)
+          .replaceAll("₹{{guest_service.price}}", formattedPrice)
+          .replaceAll("₹ {{guest_service.price}}", formattedPrice);
+      }
+
+      guestHtml = guestHtml
         .replaceAll("{{guest.name}}", guest.name)
-        .replaceAll("{{guest.price}}", formatInrAmount(guest.price))
+        .replaceAll("{{guest.price}}", formattedPrice)
         .replaceAll("{{guest.description}}", guest.description)
         .replaceAll("{{guest.category}}", guest.category)
-        .replaceAll("{{guest.icon}}", guest.icon),
+        .replaceAll("{{guest.icon}}", guest.icon)
+        .replaceAll("{{guest.image_url}}", resolvedImg)
+        .replaceAll("{{guest_service.name}}", guest.name)
+        .replaceAll("{{guest_service.price}}", formattedPrice)
+        .replaceAll("{{guest_service.description}}", guest.description)
+        .replaceAll("{{guest_service.category}}", guest.category)
+        .replaceAll("{{guest_service.icon}}", guest.icon)
+        .replaceAll("{{guest_service.image_url}}", resolvedImg);
+
+      if (!resolvedImg) {
+        guestHtml = guestHtml
+          .replace(/<div\s+class=["'][^"']*appointza-guest-service-media[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, "")
+          .replace(/<img\b[^>]*src=["']\s*["'][^>]*>/gi, "");
+      }
+      return guestHtml;
+    },
   );
 
   // Facilities (optional — may arrive as resolved display strings on site payload)

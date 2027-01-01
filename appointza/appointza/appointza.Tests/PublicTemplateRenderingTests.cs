@@ -208,4 +208,114 @@ public class PublicTemplateRenderingTests
     {
         Assert.True(PublicTemplateContentRequirements.RequiresHospitality("<section>{{#ROOMS}}{{ROOM.NAME}}{{/ROOMS}}</section>"));
     }
+
+    [Fact]
+    public void BindTemplate_replaces_dead_booking_anchor_and_injects_missing_room_and_event_buttons()
+    {
+        var site = new Sitedetails
+        {
+            organisationdetail = new Organisation { id = 35, name = "Napz" },
+            locationdetail = new OrganisationLocation { id = 37, name = "napz" },
+            hospitality_rooms =
+            [
+                new appointza.Models.Hospitality.OrganisationRoom
+                {
+                    id = 9,
+                    room_number = "101",
+                    room_name = "",
+                    status = "available",
+                    isactive = true,
+                    pricing = new appointza.Models.Hospitality.RoomPricingData { price_per_night = 1500 },
+                    booking_rules = new appointza.Models.Hospitality.RoomBookingRulesData { room_code = "room-101" },
+                }
+            ],
+        };
+        var orgDetail = new OrganisationDetail { organisationid = 35, organisationlocationid = 37, organisationname = "Napz" };
+        var events = new List<Event>
+        {
+            new()
+            {
+                id = 12,
+                event_name = "Weekend Retreat",
+                event_date = new DateTime(2026, 12, 31),
+                entry_amount = 500m,
+            }
+        };
+        var html = @"<html><body><footer><a href=""#booking"">Book</a></footer></body></html>";
+
+        var rendered = OrganisationSiteController.BindTemplate(
+            html, site, orgDetail, "https://appointza.com", "https://appointza.com", events, []);
+
+        Assert.DoesNotContain(@"href=""#booking""", rendered);
+        Assert.Contains("/book?roomId=room-101&amp;organisationId=35&amp;locationId=37", rendered);
+        Assert.Contains("/user/events/12/book", rendered);
+    }
+
+    [Fact]
+    public void PriorityReports_order_StartDate_before_EndDate_and_normalize_room_status()
+    {
+        var reports = appointza.Services.ReportCatalogSeedService.BuildPriorityReports();
+        var roomReport = reports.First(r => r.catalog_key == "fin_room_revenue");
+
+        Assert.True(roomReport.parameters[0].parameter_name == "StartDate");
+        Assert.True(roomReport.parameters[1].parameter_name == "EndDate");
+        Assert.True(roomReport.parameters[0].sort_order < roomReport.parameters[1].sort_order);
+        Assert.Contains("WHEN 'checked_out' THEN 'Completed'", roomReport.sql_query);
+        Assert.Contains("Room ", roomReport.sql_query);
+    }
+
+    [Fact]
+    public void BindTemplate_renders_guest_services_with_conditional_images_and_clean_prices()
+    {
+        var site = new Sitedetails
+        {
+            organisationdetail = new Organisation { id = 35, name = "Napz" },
+            locationdetail = new OrganisationLocation { id = 37, name = "napz" },
+            hospitality_profile = new()
+            {
+                guest_services =
+                [
+                    new()
+                    {
+                        id = "gs-1",
+                        name = "Airport Pickup",
+                        price = "500",
+                        is_active = true,
+                        image_url = "/api/Files/Get?id=202",
+                    },
+                    new()
+                    {
+                        id = "gs-2",
+                        name = "Early Check-in",
+                        price = "",
+                        is_active = true,
+                        image_url = "",
+                    },
+                ],
+            },
+        };
+        var orgDetail = new OrganisationDetail { organisationid = 35, organisationlocationid = 37, organisationname = "Napz" };
+        var template = @"
+{{#hasguestservices}}
+<section id=""guest-services"">
+  {{#guest_services}}
+  <article>
+    {{#guest_image}}<div class=""appointza-guest-service-media""><img src=""{{guest.image_url}}"" alt=""{{guest.name}}"" /></div>{{/guest_image}}
+    <h3>{{guest.name}}</h3>
+    <p>₹{{guest.price}}</p>
+  </article>
+  {{/guest_services}}
+</section>
+{{/hasguestservices}}";
+
+        var rendered = OrganisationSiteController.BindTemplate(
+            template, site, orgDetail, "https://api.appointza.com", "https://appointza.com", [], []);
+
+        Assert.Contains("https://api.appointza.com/api/Files/Get?id=202", rendered);
+        Assert.Contains("₹500", rendered);
+        Assert.Contains("Early Check-in", rendered);
+        Assert.Contains("Complimentary", rendered);
+        Assert.DoesNotContain(@"src=""""", rendered);
+        Assert.True(PublicTemplateContentRequirements.RequiresHospitality("<section>{{#hasguestservices}}{{guest.name}}{{/hasguestservices}}</section>"));
+    }
 }

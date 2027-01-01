@@ -11,6 +11,7 @@ namespace appointza.Utils
     {
         public const int ListWidth = 400;
         public const int DetailWidth = 960;
+        public const int AutoOptimizeThresholdBytes = 350_000;
 
         private const int MaxCacheEntries = 200;
         private const long MaxPixels = 40_000_000;

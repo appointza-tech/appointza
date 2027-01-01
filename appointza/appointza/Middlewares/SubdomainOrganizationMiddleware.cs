@@ -152,31 +152,7 @@ namespace appointza.Middlewares
                 }
                 else
                 {
-                    _logger.LogInformation("No custom URL subdomain detected");
                     context.Items["OrganizationId"] = 0;
-
-                    if (path == "/" || string.IsNullOrEmpty(path))
-                    {
-                        try
-                        {
-                            var webHostEnvironment = context.RequestServices.GetRequiredService<IWebHostEnvironment>();
-                            var indexPath = Path.Combine(webHostEnvironment.WebRootPath, "index.html");
-
-                            if (File.Exists(indexPath))
-                            {
-                                _logger.LogInformation("Serving index.html from: {IndexPath}", indexPath);
-                                context.Response.ContentType = "text/html";
-                                await context.Response.SendFileAsync(indexPath);
-                                return;
-                            }
-
-                            _logger.LogWarning("Index.html not found at: {IndexPath}", indexPath);
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.LogError(ex, "Error serving index.html");
-                        }
-                    }
                 }
             }
             catch (Exception ex)

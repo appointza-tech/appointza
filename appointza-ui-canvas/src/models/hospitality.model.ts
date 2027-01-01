@@ -88,6 +88,7 @@ export class HospitalityGuestService {
   description: string = "";
   category: string = "other";
   icon: string = "";
+  image_url?: string;
   is_active: boolean = true;
   sort_order: number = 0;
 }

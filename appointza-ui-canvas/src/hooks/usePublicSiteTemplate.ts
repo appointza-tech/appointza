@@ -66,7 +66,7 @@ export function usePublicSiteTemplate(locationId: number): UsePublicSiteTemplate
   const cacheValid = !!cachedEntry && !isPublicSiteCacheStale(locationId);
 
   const [renderedHtml, setRenderedHtml] = useState(() => cachedEntry?.renderedHtml ?? "");
-  const [organisationId, setOrganisationId] = useState(0);
+  const [organisationId, setOrganisationId] = useState(() => cachedEntry?.organisationId ?? 0);
   const [loading, setLoading] = useState(() => !cacheValid);
   const [fromCache, setFromCache] = useState(cacheValid);
 
@@ -109,7 +109,12 @@ export function usePublicSiteTemplate(locationId: number): UsePublicSiteTemplate
         if (cancelled) return;
 
         if (result.notModified && cached?.renderedHtml) {
+          const resolvedOrgId = cached.organisationId || 0;
+          if (resolvedOrgId > 0) {
+            setOrganisationId(resolvedOrgId);
+          }
           writePublicSiteCache(locationId, {
+            organisationId: resolvedOrgId || undefined,
             versionKey: cached.versionKey,
             renderedHtml: cached.renderedHtml,
           });
@@ -118,22 +123,25 @@ export function usePublicSiteTemplate(locationId: number): UsePublicSiteTemplate
 
         const previousVersion = cached?.versionKey;
         const changed = previousVersion !== result.versionKey || !cached?.renderedHtml;
+        const nextOrgId = result.organisationId || cached?.organisationId || 0;
 
-        if (result.organisationId > 0) {
-          setOrganisationId(result.organisationId);
+        if (nextOrgId > 0) {
+          setOrganisationId(nextOrgId);
         }
 
         if (changed || !cached?.renderedHtml) {
           setRenderedHtml((prev) => nextHtmlIfChanged(prev, result.renderedHtml));
           writePublicSiteCache(locationId, {
+            organisationId: nextOrgId || undefined,
             versionKey: result.versionKey,
             renderedHtml: result.renderedHtml,
           });
           setFromCache(false);
         } else {
           writePublicSiteCache(locationId, {
+            organisationId: nextOrgId || undefined,
             versionKey: result.versionKey,
-            renderedHtml: result.renderedHtml,
+            renderedHtml: cached.renderedHtml,
           });
         }
       } catch (error) {

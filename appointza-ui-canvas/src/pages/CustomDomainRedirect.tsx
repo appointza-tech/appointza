@@ -176,14 +176,21 @@ const CustomDomainRedirect = () => {
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <div className="mx-auto max-w-md p-6 text-center">
-          <AlertCircle className="mx-auto mb-4 h-12 w-12 text-red-500" />
-          <h2 className="mb-2 text-xl font-semibold text-gray-900">Couldn’t load booking page</h2>
-          <p className="mb-4 text-gray-600">{error}</p>
-          <Button type="button" onClick={() => setRetryToken((n) => n + 1)}>
-            Retry
-          </Button>
+      <div className="flex min-h-screen items-center justify-center bg-[#f5f7f9] px-4">
+        <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+          <AlertCircle className="mx-auto mb-3 h-10 w-10 text-slate-500" />
+          <h1 className="mb-1.5 text-xl font-semibold text-slate-900">Business site not found</h1>
+          <p className="mb-5 text-sm text-slate-600">
+            This business website does not exist or is no longer active.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Button type="button" variant="outline" onClick={() => setRetryToken((n) => n + 1)}>
+              Retry
+            </Button>
+            <Button asChild>
+              <a href="https://appointza.com/">Go to Appointza</a>
+            </Button>
+          </div>
         </div>
       </div>
     );

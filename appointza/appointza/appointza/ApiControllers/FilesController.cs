@@ -88,7 +88,7 @@ namespace appointza.Controllers
         }
         [AllowAnonymous]
         [HttpGet("Get")]
-        public async Task<IActionResult> Get(int id, int? w = null)
+        public async Task<IActionResult> Get(int id, int? w = null, bool raw = false)
         {
             Files file = await filesService.Get(id);
             var content = file.content ?? Array.Empty<byte>();
@@ -100,9 +100,11 @@ namespace appointza.Controllers
             var fileType = file.type;
             var resized = false;
             var variant = "";
-            if (w.HasValue && w.Value > 0 && FileThumbnail.IsResizable(file.type))
+            if (FileThumbnail.IsResizable(file.type)
+                && ((w.HasValue && w.Value > 0) || (!raw && content.Length > FileThumbnail.AutoOptimizeThresholdBytes)))
             {
-                var width = FileThumbnail.NormalizeWidth(w.Value);
+                var requested = w is > 0 ? w.Value : FileThumbnail.DetailWidth;
+                var width = FileThumbnail.NormalizeWidth(requested);
                 variant = $"-w{width}";
                 var thumbnail = await FileThumbnail.GetAsync(file.id, file.version, file.type, content, width);
                 if (thumbnail != null)

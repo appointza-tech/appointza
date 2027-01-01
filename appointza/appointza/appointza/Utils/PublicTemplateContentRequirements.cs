@@ -51,8 +51,10 @@ public static class PublicTemplateContentRequirements
             "{{organisation.payment_policy}}",
             "{{organisation.check_in_time}}",
             "{{organisation.check_out_time}}",
+            "{{#hasguestservices}}",
             "{{#guest_services}}",
             "{{guest_services",
+            "{{guest.",
             "/book?roomId=",
             "/book?packageId=");
     }

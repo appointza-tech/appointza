@@ -43,7 +43,7 @@ export function organizationTemplatesRoute(isSetupComplete: boolean): string {
     : "/organization/templates";
 }
 
-/** True when the location points at a template this organisation owns (saved in builder). */
+/** True when the location points at any non-default website template (org-owned or shared). */
 export function locationHasAssignedOrgTemplate(
   templateid: number | undefined | null,
   orgTemplateIds: ReadonlySet<number>,
@@ -53,7 +53,7 @@ export function locationHasAssignedOrgTemplate(
   if (id === SYSTEM_DEFAULT_LOCATION_TEMPLATE_ID && !orgTemplateIds.has(id)) {
     return false;
   }
-  return orgTemplateIds.has(id);
+  return orgTemplateIds.has(id) || id !== SYSTEM_DEFAULT_LOCATION_TEMPLATE_ID;
 }
 
 export function orgHasWebsiteFromLocations(

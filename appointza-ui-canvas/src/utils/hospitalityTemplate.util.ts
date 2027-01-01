@@ -65,6 +65,7 @@ export type TemplateGuestServiceItem = {
   description: string;
   category: string;
   icon: string;
+  image_url: string;
 };
 
 const PUBLIC_BLOCKED_STATUSES = new Set(["maintenance", "blocked"]);
@@ -168,7 +169,10 @@ export function buildTemplateFoodMenu(items: HospitalityFoodItem[]): TemplateFoo
     }));
 }
 
-export function buildTemplateNearbyPlaces(items: HospitalityNearbyPlace[]): TemplateNearbyItem[] {
+export function buildTemplateNearbyPlaces(
+  items: HospitalityNearbyPlace[],
+  filesApiBaseUrl = "",
+): TemplateNearbyItem[] {
   return (items || [])
     .filter((item) => item.name?.trim())
     .map((item) => ({
@@ -176,12 +180,15 @@ export function buildTemplateNearbyPlaces(items: HospitalityNearbyPlace[]): Temp
       distance: item.distance,
       travel_time: item.travel_time ?? "",
       icon: item.icon ?? "",
-      image_url: item.image_url ?? "",
+      image_url: resolveMediaUrl(item.image_url ?? "", filesApiBaseUrl, ""),
       map_url: item.map_url ?? "",
     }));
 }
 
-export function buildTemplateGuestServices(items: HospitalityGuestService[]): TemplateGuestServiceItem[] {
+export function buildTemplateGuestServices(
+  items: HospitalityGuestService[],
+  filesApiBaseUrl = "",
+): TemplateGuestServiceItem[] {
   return (items || [])
     .filter((item) => item.is_active !== false && item.name?.trim())
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
@@ -191,6 +198,7 @@ export function buildTemplateGuestServices(items: HospitalityGuestService[]): Te
       description: item.description ?? "",
       category: item.category ?? "other",
       icon: item.icon ?? "",
+      image_url: resolveMediaUrl(item.image_url ?? "", filesApiBaseUrl, ""),
     }));
 }
 

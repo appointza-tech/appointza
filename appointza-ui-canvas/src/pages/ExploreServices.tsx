@@ -240,8 +240,13 @@ const ExploreServices = () => {
       console.log('✅ Primary business types API response:', response);
       
       if (response) {
-        setPrimaryBusinessTypes(response);
-        console.log(`✅ Loaded ${response.length} primary business types`);
+        const visibleTypes = response.filter(
+          (item) =>
+            item.code?.toLowerCase() !== "lead_intelligence_field" &&
+            !/lead\s+intelligence/i.test(item.displaytext || ""),
+        );
+        setPrimaryBusinessTypes(visibleTypes);
+        console.log(`✅ Loaded ${visibleTypes.length} primary business types`);
       }
     } catch (error) {
       console.error('❌ Error loading primary business types:', error);

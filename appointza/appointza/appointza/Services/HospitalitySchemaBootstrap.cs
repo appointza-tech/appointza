@@ -25,6 +25,19 @@ namespace appointza.Services
         static bool IsOptional(string sql) =>
             sql.Contains("organisation_location_nearby_place", StringComparison.OrdinalIgnoreCase);
 
+        static bool IsNonFatalLegacyPrivilegeFailure(string sql, Exception ex)
+        {
+            if (FindPostgres(ex)?.SqlState != "42501")
+                return false;
+            var trimmed = sql.TrimStart();
+            return trimmed.StartsWith("ALTER TABLE ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("CREATE INDEX ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("CREATE UNIQUE INDEX ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("DROP INDEX ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("UPDATE ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("INSERT ", StringComparison.OrdinalIgnoreCase);
+        }
+
         internal static PostgresException? FindPostgres(Exception ex)
         {
             for (Exception? e = ex; e != null; e = e.InnerException)
@@ -510,6 +523,10 @@ namespace appointza.Services
                     ON organisation_location_nearby_place (organisationid, organisationlocationid, sort_order)
                     WHERE isactive = TRUE
                 """,
+                """
+                ALTER TABLE organisation_location_nearby_place
+                    ADD COLUMN IF NOT EXISTS image_url TEXT NULL
+                """,
             ];
 
                 var optionalFailed = false;
@@ -549,9 +566,15 @@ namespace appointza.Services
                             throw;
                         }
 
-                        // Keep existing failures for the original hospitality schema.
+                        // Keep existing failures for the original hospitality schema,
+                        // except 42501 ownership/privilege errors on idempotent ALTER/INDEX/backfill statements
+                        // (e.g. tables created by postgres in pgAdmin while the app runs as another role).
                         if (!optional)
+                        {
+                            if (IsNonFatalLegacyPrivilegeFailure(sql, ex))
+                                continue;
                             throw;
+                        }
 
                         optionalFailed = true;
                     }

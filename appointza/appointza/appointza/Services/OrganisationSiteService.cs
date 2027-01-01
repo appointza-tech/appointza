@@ -513,7 +513,8 @@ namespace appointza.Services
             ApplyDisplayPricesToServices(result);
 
             var templateHtml = result.FirstOrDefault()?.template_html ?? "";
-            var loadHospitality = PublicTemplateContentRequirements.RequiresHospitality(templateHtml);
+            var loadHospitality = PublicTemplateContentRequirements.RequiresHospitality(templateHtml)
+                || await HasActiveRoomsOrHospitalityTransaction(db, result);
             var loadFacilities = PublicTemplateContentRequirements.RequiresFacilities(templateHtml);
 
             if (loadHospitality)
@@ -628,6 +629,7 @@ namespace appointza.Services
                             : p.distance_text,
                         travel_time = p.travel_time_text,
                         icon = OrganisationNearbyPlaceService.CategoryIcon(p.category),
+                        image_url = p.image_url,
                         category = p.category,
                         note = p.note,
                     })
@@ -636,6 +638,30 @@ namespace appointza.Services
             catch
             {
                 // Keep the legacy nearby places if the new table cannot be read.
+            }
+        }
+
+        static async Task<bool> HasActiveRoomsOrHospitalityTransaction(IDb db, List<Sitedetails> sites)
+        {
+            var orgIds = sites
+                .Select(s => s.organisationdetail?.id ?? s.locationdetail?.organisationid ?? 0)
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+            if (orgIds.Count == 0) return false;
+            try
+            {
+                var sql = $@"
+                    SELECT 1 FROM organisation_rooms
+                    WHERE organisation_id IN ({string.Join(",", orgIds)}) AND COALESCE(isactive, TRUE) = TRUE
+                    LIMIT 1;";
+                DbCommand cmd = db.GetCommand(sql);
+                using DbDataReader reader = await db.Execute(cmd);
+                return await reader.ReadAsync();
+            }
+            catch
+            {
+                return false;
             }
         }
 
