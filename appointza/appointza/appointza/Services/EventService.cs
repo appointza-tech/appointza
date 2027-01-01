@@ -184,6 +184,12 @@ namespace appointza.Services
                     result.Add(temp);
                 }
             }
+            if (req.is_public)
+            {
+                result = result
+                    .Where(item => !PublicListingFilter.IsHiddenOrganisation(item.organisation_id, null))
+                    .ToList();
+            }
             return result;
         }
         

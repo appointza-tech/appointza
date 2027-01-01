@@ -86,21 +86,9 @@ builder.Services.AddCors(options =>
 var healthChecks = builder.Services.AddHealthChecks()
     .AddNpgSql(appSettings.postgresqlconnection, name: "postgresql", tags: new[] { "ready" });
 
-var redisCs = appSettings.redis?.connection_string;
-if (!string.IsNullOrWhiteSpace(redisCs))
-{
-    healthChecks.AddRedis(redisCs, name: "redis", tags: new[] { "optional" });
-}
-
 healthChecks.AddCheck<appointza.Services.WhatsAppCrmHealthCheck>(
     "whatsapp-crm",
     tags: new[] { "optional" });
-
-builder.Services.AddStackExchangeRedisCache(options =>
-{
-    options.Configuration = appSettings.redis?.connection_string ?? "localhost:6379";
-    options.InstanceName = appSettings.redis?.instance_name ?? "appointza";
-});
 
 builder.Services.AddResponseCompression(options =>
 {
@@ -328,7 +316,7 @@ static Task WriteSafeHealthJson(HttpContext ctx, HealthReport report)
 }
 
 // HEALTH — /health and /health/ready only require "ready" checks (postgresql).
-// Optional checks (redis, whatsapp) must not fail readiness.
+// Optional checks (whatsapp) must not fail readiness.
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
     Predicate = _ => false,

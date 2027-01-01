@@ -22,7 +22,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import SuperAdminRoute from "./components/superadmin/SuperAdminRoute";
 import SuperAdminLayout from "./components/superadmin/SuperAdminLayout";
 
-import Index from "./pages/Index";
+const Index = lazy(() => import("./pages/Index"));
 const FullAppChrome = lazy(() => import("@/components/layout/FullAppChrome"));
 const OrganizationLayout = lazy(() => import("@/components/layout/OrganizationLayout"));
 const UserLayout = lazy(() => import("@/components/layout/UserLayout"));

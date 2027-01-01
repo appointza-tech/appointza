@@ -201,7 +201,7 @@ Then set the Salespilot config keys and restart the API so the publish and token
 - Staff login now treats `isStaff` / location-without-org as an organisation workspace user. Backend request context resolves the staff organisation from `staff` / `organisationlocation`.
 - Heavy Select endpoints (`Enquiry`, `Files`, `Appoinment`, `EventBooking`) apply default/max page sizes. `Files/Select` returns metadata only.
 - ASP.NET Core rate limiting is on by default and disabled in the `Testing` environment. Auth/OTP is strict; public booking writes are moderate; dashboard reads are generous.
-- Public `<slug>.appointza.com` lookups use a 60s cache (Redis when available, otherwise memory) and invalidate on organisation updates.
+- Public `<slug>.appointza.com` lookups use a 60s in-process memory cache and invalidate on organisation or location updates. Redis is not used.
 - Media can go to S3-compatible storage (AWS S3 or Cloudflare R2). If keys are empty, uploads stay on the existing local/DB files path.
 
 ### S3 / R2 config

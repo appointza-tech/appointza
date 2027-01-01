@@ -971,15 +971,8 @@ nav.az-header-scrolled span {
             var defaultBookTarget = servicesCount > 0 || roomsCount == 0
                 ? bookNowUrl
                 : stayBookUrl;
-            // Replace dead #booking anchors when no section id="booking" exists in the template
-            if (!Regex.IsMatch(html, @"id\s*=\s*[""']booking[""']", RegexOptions.IgnoreCase))
-            {
-                html = Regex.Replace(
-                    html,
-                    @"href\s*=\s*([""'])#booking\1",
-                    m => $"href={m.Groups[1].Value}{defaultBookTarget}{m.Groups[1].Value}",
-                    RegexOptions.IgnoreCase);
-            }
+            // Replace dead booking hashes when the template has no matching section id.
+            html = PublicSiteDisplay.RewriteDeadBookAnchors(html, defaultBookTarget);
             html = html.Replace("{{BOOKNOWURL}}", bookNowUrl);
             html = html.Replace("{{STAY_BOOK_URL}}", stayBookUrl);
             html = html.Replace("{{currentyear}}", DateTime.Now.Year.ToString());
@@ -1293,6 +1286,9 @@ nav.az-header-scrolled span {
                 (siteDetail.locationdetail?.email ?? "").Trim(),
                 address1,
                 address2);
+
+            html = PublicSiteDisplay.InjectOfferingNavLinks(html, roomsCount > 0, eventsCount > 0);
+            html = PublicSiteDisplay.RewriteDeadBookAnchors(html, defaultBookTarget);
 
             return html;
         }
@@ -1697,7 +1693,7 @@ nav.az-header-scrolled span {
                     extra.Append("<div>");
                     extra.Append($"<div style=\"font-weight:600;font-size:1rem;\">{System.Net.WebUtility.HtmlEncode(roomName)}</div>");
                     if (price > 0)
-                        extra.Append($"<div style=\"color:#475569;font-size:0.9rem;margin-top:0.25rem;\">₹{price:N0} / night</div>");
+                        extra.Append($"<div style=\"color:#475569;font-size:0.9rem;margin-top:0.25rem;\">{InrFormatter.Format(price)} / night</div>");
                     extra.Append("</div>");
                     extra.Append($"<a href=\"{System.Net.WebUtility.HtmlEncode(bookUrl)}\" style=\"display:inline-block;text-align:center;background:#2a5af5;color:#fff;padding:0.5rem 0.9rem;border-radius:8px;text-decoration:none;font-weight:600;font-size:0.85rem;\">Book Room</a>");
                     extra.Append("</article>");
@@ -1715,7 +1711,7 @@ nav.az-header-scrolled span {
                 {
                     var bookUrl = $"{frontendBaseUrl}/user/events/{evt.id}/book";
                     var dateLabel = FormatEventDateLabel(evt);
-                    var amountLabel = evt.entry_amount <= 0 ? "Free" : $"₹{evt.entry_amount:0.##}";
+                    var amountLabel = evt.entry_amount <= 0 ? "Free" : InrFormatter.Format(evt.entry_amount);
                     extra.Append("<article style=\"background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:1rem;display:flex;flex-direction:column;justify-content:space-between;gap:0.75rem;\">");
                     extra.Append("<div>");
                     extra.Append($"<div style=\"font-weight:600;font-size:1rem;\">{System.Net.WebUtility.HtmlEncode(evt.event_name ?? "Event")}</div>");

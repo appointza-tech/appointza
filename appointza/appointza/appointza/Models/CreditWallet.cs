@@ -21,7 +21,7 @@ namespace appointza.Models
         public int credits { get; set; }
         public bool highlighted { get; set; }
 
-        public string price_label => $"₹{price_inr:N0}";
+        public string price_label => appointza.Utils.InrFormatter.Format(price_inr);
         public string credits_label => $"{credits} booking credits";
     }
 

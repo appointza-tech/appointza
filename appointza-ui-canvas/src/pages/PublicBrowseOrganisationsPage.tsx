@@ -27,6 +27,7 @@ import { PublicBrowseShell } from "@/components/layout/PublicBrowseShell";
 import { organisationPublicUrls } from "@/utils/publicBrowse.util";
 
 import { OrgBrowseCardAvatar } from "@/components/public/OrgBrowseCardAvatar";
+import { isHiddenPublicCategory, isHiddenPublicOrganisation } from "@/utils/publicListingFilter.util";
 
 import { useToast } from "@/hooks/use-toast";
 
@@ -76,7 +77,11 @@ const PublicBrowseOrganisationsPage: React.FC = () => {
 
       const response = await referenceValueService.select(req);
 
-      if (response) setPrimaryBusinessTypes(response);
+      if (response) {
+        setPrimaryBusinessTypes(
+          response.filter((item) => !isHiddenPublicCategory(item.displaytext) && !isHiddenPublicCategory(item.identifier)),
+        );
+      }
 
     } catch {
 
@@ -194,7 +199,15 @@ const PublicBrowseOrganisationsPage: React.FC = () => {
 
         if (cancelled) return;
 
-        const list = Array.isArray(response) ? response.filter((o) => o.organisationlocationid > 0) : [];
+        const list = Array.isArray(response)
+          ? response.filter(
+              (o) =>
+                o.organisationlocationid > 0 &&
+                !isHiddenPublicOrganisation(o.organisationname, o.organisationid) &&
+                !isHiddenPublicCategory(o.organisationprimarytypecode) &&
+                !isHiddenPublicCategory(o.organisationsecondarytypecode),
+            )
+          : [];
 
         setOrgs(list);
 

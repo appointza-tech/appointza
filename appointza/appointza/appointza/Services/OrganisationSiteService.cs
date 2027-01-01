@@ -407,7 +407,10 @@ namespace appointza.Services
                         bool isServiceActive = reader["service_isactive"] != DBNull.Value && Convert.ToBoolean(reader["service_isactive"]);
                         
                         // Only add active services
-                        if (isServiceActive && !sitedetail.orgnaisatinservice.Any(s => s.id == serviceId))
+                        var serviceName = reader["Servicename"] == DBNull.Value ? "" : reader["Servicename"].ToString();
+                        if (isServiceActive
+                            && !sitedetail.orgnaisatinservice.Any(s => s.id == serviceId)
+                            && !PublicListingFilter.IsHiddenService(serviceName))
                         {
                             // Get price fields
                             long weekdayPrice = reader["weekday_price"] == DBNull.Value ? 0 : Convert.ToInt64(reader["weekday_price"]);

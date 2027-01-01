@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Search, MapPin, Clock, Calendar, Users, RefreshCw, Loader2, AlertCircle, Building2, ArrowRight, Package } from "lucide-react";
 import { getServiceStartingPrice } from "@/utils/servicePricing.util";
+import { isHiddenPublicCategory, isHiddenPublicOrganisation, isHiddenPublicService } from "@/utils/publicListingFilter.util";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { track } from "@/lib/analytics";
@@ -30,6 +31,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 
 import { organisationPublicUrls } from "@/utils/publicBrowse.util";
 import { OrgBrowseCardAvatar } from "@/components/public/OrgBrowseCardAvatar";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   formatEventDateOnly,
   isDateOnlyInRange,
@@ -176,8 +178,10 @@ const ExploreServices = () => {
         // Filter to only show verified organization locations
         // The server should already filter for isverified=true, but we add client-side validation
         const verifiedOrganisations = response.filter(org => 
-          org.organisationlocationid > 0 // Ensure it has a location
-          // Note: Server-side filtering for isverified=true should already be applied
+          org.organisationlocationid > 0 &&
+          !isHiddenPublicOrganisation(org.organisationname, org.organisationid) &&
+          !isHiddenPublicCategory(org.organisationprimarytypecode) &&
+          !isHiddenPublicCategory(org.organisationsecondarytypecode)
         );
         
         setOrganisations(verifiedOrganisations);
@@ -389,7 +393,9 @@ const ExploreServices = () => {
       req.take = 300;
       req.skip = 0;
       const catalogue = await organisationServicesService.selectPublicCatalogue(req);
-      const servicesWithOrg = (catalogue || []).map((service) => ({
+      const servicesWithOrg = (catalogue || [])
+        .filter((service) => !isHiddenPublicService(service.Servicename, service.organisationName))
+        .map((service) => ({
         ...service,
         organisationName: service.organisationName || "Unknown Organisation",
         organisationLocationId: service.organisationlocationid || 0,
@@ -988,7 +994,7 @@ const ExploreServices = () => {
                     service.show_price === false
                       ? durationLabel || null
                       : starting > 0
-                        ? `₹${starting.toLocaleString("en-IN")}${durationLabel ? ` · ${durationLabel}` : ""}`
+                        ? `${formatAppointzaInr(starting)}${durationLabel ? ` · ${durationLabel}` : ""}`
                         : durationLabel;
                   return (
                     <article
@@ -1321,7 +1327,7 @@ const ExploreServices = () => {
                           </h3>
                           {event.entry_amount > 0 ? (
                             <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-800">
-                              ₹{event.entry_amount.toLocaleString("en-IN")}
+                              {formatAppointzaInr(event.entry_amount)}
                             </span>
                           ) : null}
                         </div>

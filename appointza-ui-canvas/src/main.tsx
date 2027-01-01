@@ -10,7 +10,7 @@ if (!rootEl) {
 /** Load appointza-urls.json before the app boots (Krios-style). */
 async function loadApiUrl() {
   try {
-    const res = await fetch("/appointza-urls.json", { cache: "no-store" });
+    const res = await fetch("/appointza-urls.json", { cache: "force-cache" });
     if (!res.ok) return;
     const urls = (await res.json()) as {
       frontendApiBaseUrl?: string;

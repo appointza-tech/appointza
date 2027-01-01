@@ -424,6 +424,9 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
                     }
                 }
             }
+            result = result
+                .Where(item => !PublicListingFilter.IsHiddenService(item.Servicename, item.organisationName, item.organisationid))
+                .ToList();
             return result;
         }
 

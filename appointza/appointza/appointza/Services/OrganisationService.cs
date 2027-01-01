@@ -507,6 +507,15 @@ db.AddParameter(command, "organisation_type", DbTypes.Types.String).Value = Norm
                 }
             }
 
+            if (req.id <= 0)
+            {
+                result = result
+                    .Where(item => !PublicListingFilter.IsHiddenOrganisation(item.organisationid, item.organisationname)
+                        && !PublicListingFilter.IsHiddenCategory(item.organisationprimarytypecode)
+                        && !PublicListingFilter.IsHiddenCategory(item.organisationsecondarytypecode))
+                    .ToList();
+            }
+
             return result;
         }
 

@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { BookedAppoinmentRes } from "@/models/appoinment.model";
 import { cn } from "@/lib/utils";
 import { getAppointmentStatusPresentation } from "@/utils/appointmentStatus.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 interface ClientServiceHistoryProps {
   appointments: BookedAppoinmentRes[];
@@ -91,7 +92,7 @@ const ClientServiceHistory = ({ appointments }: ClientServiceHistoryProps) => {
                   total <= 0 && "text-[#5b6572]",
                 )}
               >
-                {total > 0 ? `₹${total.toLocaleString()}` : "—"}
+                {total > 0 ? formatAppointzaInr(total) : "—"}
               </p>
             </li>
           );

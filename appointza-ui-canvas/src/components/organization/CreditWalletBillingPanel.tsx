@@ -18,6 +18,7 @@ import { useWalletRecharge } from "@/hooks/useWalletRecharge";
 import { Loader2, Star, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 type CreditWalletBillingPanelProps = {
   organisationId?: number;
@@ -91,7 +92,7 @@ export function CreditWalletBillingPanel({ organisationId: organisationIdProp }:
 
   const packMeta = (pack: CreditWalletPack) => {
     const bookingCount = bookingsFromCredits(pack.credits);
-    const price = pack.price_label || `₹${pack.price_inr.toLocaleString("en-IN")}`;
+    const price = pack.price_label || `${formatAppointzaInr(pack.price_inr)}`;
     const busy = payingPackId !== null;
     const thisPackPaying = payingPackId === pack.id;
     return { bookingCount, price, busy, thisPackPaying };

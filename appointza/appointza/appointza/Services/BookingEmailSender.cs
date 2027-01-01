@@ -126,7 +126,7 @@ namespace appointza.Services
             var guest = string.IsNullOrWhiteSpace(payload.GuestName) ? "Guest" : payload.GuestName.Trim();
             var reference = string.IsNullOrWhiteSpace(payload.Reference) ? "—" : payload.Reference.Trim();
             var dates = string.IsNullOrWhiteSpace(payload.DatesSummary) ? "—" : payload.DatesSummary.Trim();
-            var amountText = payload.Amount > 0 ? $"₹{payload.Amount:0.##}" : "—";
+            var amountText = InrFormatter.FormatOrDash(payload.Amount);
             var kindLabel = kind == "stay" ? "stay" : "appointment";
             var subject = isCancel
                 ? $"{orgName}: {kindLabel} cancelled · {reference}"

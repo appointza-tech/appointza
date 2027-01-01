@@ -277,10 +277,11 @@ function scheduleLoad(): void {
     requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number;
   };
   const later = () => {
+    const home = normalize(window.location.pathname || "/") === "/";
     if (typeof w.requestIdleCallback === "function") {
-      w.requestIdleCallback(loadClarity, { timeout: 3000 });
+      w.requestIdleCallback(loadClarity, { timeout: home ? 8000 : 3000 });
     } else {
-      w.setTimeout(loadClarity, 1);
+      w.setTimeout(loadClarity, home ? 4000 : 1);
     }
   };
   if (document.readyState === "complete") {

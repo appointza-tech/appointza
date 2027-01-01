@@ -41,6 +41,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import {
   formatAppointzaDate,
   formatAppointzaDateTime,
+  formatAppointzaInr,
   formatAppointzaTime,
   formatRoomStayStatus,
   parseAppointzaDateTime,
@@ -66,7 +67,7 @@ type RoomBookingDetailsDialogProps = {
 };
 
 function formatInr(amount: number) {
-  return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  return `${formatAppointzaInr(amount)}`;
 }
 
 function formatEventTime(value?: string) {

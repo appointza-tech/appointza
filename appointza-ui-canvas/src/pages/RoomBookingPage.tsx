@@ -18,6 +18,7 @@ import {
 import { parseRoomBookingSearchParams } from "@/utils/roomBookingLinks.util";
 import { formatRoomTypeLabel } from "@/utils/roomAmenities.util";
 import { formatRoomPricingRateSummary } from "@/utils/roomBooking.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import { useAuth } from "@/contexts/AuthContext";
 import { NearbyPlacesSection } from "@/components/public/NearbyPlacesSection";
 import { RoomPhotos } from "@/components/public/RoomPhotos";
@@ -95,7 +96,7 @@ function pickNum(obj: Record<string, unknown>, ...keys: string[]): number {
 }
 
 function formatInr(amount: number) {
-  return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  return formatAppointzaInr(amount);
 }
 
 function normalizeTime(value: string, fallback: string): string {

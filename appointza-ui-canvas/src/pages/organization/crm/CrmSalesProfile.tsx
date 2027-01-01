@@ -17,6 +17,7 @@ import type {
 import { OrganisationCrmService } from "@/services/organisationCrm.service";
 import { resolveOrganisationId } from "@/utils/organisationContext.util";
 import { cn } from "@/lib/utils";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import { org } from "@/lib/orgTheme";
 
 function apiMessage(err: unknown, fallback: string): string {
@@ -29,7 +30,7 @@ function apiMessage(err: unknown, fallback: string): string {
 }
 
 function rupees(value?: number): string {
-  return `₹${Number(value || 0).toLocaleString("en-IN")}`;
+  return formatAppointzaInr(value);
 }
 
 function livePrice(catalogue: OrganisationCrmCatalogueOverview | null, kind: string, id: number): string {

@@ -929,7 +929,7 @@ const ClientManagement = () => {
                       <div className="rounded-md border border-amber-200/80 bg-white px-2.5 py-2">
                         <p className="text-[11px] font-medium text-stone-500">Spend</p>
                         <p className="mt-0.5 text-[14px] font-semibold tabular-nums text-[#1a1a1a]">
-                          ₹{Number(loyaltyByUserId[selectedClient.id]?.total_spend ?? 0).toLocaleString()}
+                          {formatAppointzaInr(loyaltyByUserId[selectedClient.id]?.total_spend ?? 0)}
                         </p>
                       </div>
                     </div>
@@ -1591,7 +1591,7 @@ const ClientManagement = () => {
                 <div>
                   <p className="text-xs text-stone-500">Spend</p>
                   <p className="text-lg font-bold tabular-nums">
-                    ₹{Number(selectedLoyaltyWallet.total_spend ?? 0).toLocaleString()}
+                    {formatAppointzaInr(selectedLoyaltyWallet.total_spend ?? 0)}
                   </p>
                 </div>
               </div>

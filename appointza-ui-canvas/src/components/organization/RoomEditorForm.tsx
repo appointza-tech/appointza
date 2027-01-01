@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import { ArrowLeft, Loader2, Save } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -504,9 +505,8 @@ export function RoomEditorForm({
             </p>
             {stayPayment && stayPayment.total > 0 ?
               <p>
-                <span className="font-medium">Payment:</span> ₹
-                {stayPayment.paid.toLocaleString("en-IN")} paid · ₹
-                {stayPayment.balance.toLocaleString("en-IN")} balance
+                <span className="font-medium">Payment:</span>{" "}
+                {formatAppointzaInr(stayPayment.paid)} paid · {formatAppointzaInr(stayPayment.balance)} balance
               </p>
             : null}
             {draft.id > 0 && onOpenRoomStatus ?

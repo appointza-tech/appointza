@@ -154,6 +154,61 @@ namespace appointza.Utils
             return output;
         }
 
+        public static string RewriteDeadBookAnchors(string html, string bookUrl)
+        {
+            var output = html ?? "";
+            if (string.IsNullOrWhiteSpace(bookUrl))
+                return output;
+
+            foreach (var hash in new[] { "booking", "book" })
+            {
+                if (Regex.IsMatch(output, $@"\bid\s*=\s*[""']{hash}[""']", RegexOptions.IgnoreCase))
+                    continue;
+                output = Regex.Replace(
+                    output,
+                    $@"href\s*=\s*([""'])#{hash}\1",
+                    m => $"href={m.Groups[1].Value}{bookUrl}{m.Groups[1].Value}",
+                    RegexOptions.IgnoreCase);
+            }
+
+            output = Regex.Replace(
+                output,
+                @"<a\b([^>]*?)href\s*=\s*([""'])(?:#|javascript:void\(0\);?)?\2([^>]*)>(\s*Book(?:\s+now)?\s*)</a>",
+                m => $"<a{m.Groups[1].Value}href={m.Groups[2].Value}{bookUrl}{m.Groups[2].Value}{m.Groups[3].Value}>{m.Groups[4].Value}</a>",
+                RegexOptions.IgnoreCase);
+            return output;
+        }
+
+        public static string InjectOfferingNavLinks(string html, bool hasRooms, bool hasEvents)
+        {
+            var output = html ?? "";
+            if (hasRooms
+                && Regex.IsMatch(output, @"\bid\s*=\s*[""']rooms[""']", RegexOptions.IgnoreCase)
+                && !Regex.IsMatch(output, @"href\s*=\s*[""']#rooms[""']", RegexOptions.IgnoreCase))
+            {
+                output = InjectNavLink(output, "#rooms", "Rooms");
+            }
+            if (hasEvents
+                && Regex.IsMatch(output, @"\bid\s*=\s*[""']events[""']", RegexOptions.IgnoreCase)
+                && !Regex.IsMatch(output, @"href\s*=\s*[""']#events[""']", RegexOptions.IgnoreCase))
+            {
+                output = InjectNavLink(output, "#events", "Events");
+            }
+            return output;
+        }
+
+        static string InjectNavLink(string html, string href, string label)
+        {
+            var link = $"<a href=\"{href}\" class=\"az-nav-link\">{label}</a>";
+            var navClose = Regex.Match(html, @"</nav>", RegexOptions.IgnoreCase);
+            if (navClose.Success)
+                return html.Insert(navClose.Index, link);
+            var headerClose = Regex.Match(html, @"</header>", RegexOptions.IgnoreCase);
+            if (headerClose.Success)
+                return html.Insert(headerClose.Index, $"<nav>{link}</nav>");
+            return html;
+        }
+
         static string FirstExistingSectionId(string html, params string[] ids)
         {
             foreach (var id in ids)

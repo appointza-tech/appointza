@@ -483,7 +483,7 @@ namespace appointza.FirebaseNotification.Services
                 return await SendToUserAsync(
                     userId,
                     "Payment Successful 💳",
-                    $"{paymentDetails}\nAmount: ₹{amount}",
+                    $"{paymentDetails}\nAmount: {InrFormatter.Format(amount)}",
                     new Dictionary<string, string>
                     {
                         { "type", "payment_success" },

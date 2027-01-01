@@ -122,8 +122,8 @@ namespace appointza.Services
                 id = plan.plan_code,
                 name = plan.display_name,
                 description = credits > 0
-                    ? $"₹{price:N0} recharge → {credits} booking credits"
-                    : $"₹{price:N0} recharge pack",
+                    ? $"{InrFormatter.Format(price)} recharge → {credits} booking credits"
+                    : $"{InrFormatter.Format(price)} recharge pack",
                 price_inr = price,
                 credits = credits,
                 highlighted = highlighted,

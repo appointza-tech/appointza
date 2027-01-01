@@ -8,6 +8,7 @@ import { DynamicReportChart } from "@/components/reports/DynamicReportChart";
 import type { ReportDefinitionDto, ReportExecutionResult } from "@/models/dynamicReport.model";
 import { orgReportsService } from "@/services/orgReports.service";
 import { format as formatDate } from "date-fns";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 const REPORT_STATUS_LABELS: Record<string, string> = {
   checked_out: "Completed",
@@ -34,7 +35,7 @@ function formatReportCellValue(val: unknown, formatType?: string, columnKey?: st
     if (str.toLowerCase() === "false") return "No";
   }
   if (fmt === "currency" && !Number.isNaN(Number(val))) {
-    return `₹${Number(val).toLocaleString("en-IN")}`;
+    return formatAppointzaInr(Number(val));
   }
   if (columnKey && /status/i.test(columnKey)) {
     const mapped = REPORT_STATUS_LABELS[str.toLowerCase()];

@@ -274,6 +274,8 @@ const MarketingHomePage = () => {
               alt="Appointza — appointment booking software and online booking system"
               width={32}
               height={32}
+              fetchPriority="high"
+              decoding="async"
               className="w-8 h-8 object-contain"
             />
             <span className="text-lg font-bold text-[#1a1a1a]">Appointza</span>

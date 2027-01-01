@@ -329,7 +329,7 @@ namespace appointza.Services
             db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = organisationId;
             await db.ExecuteNonQuery(command);
 
-            var priceLabel = amountInr > 0 ? $"₹{amountInr:N0}" : pack.price_label;
+            var priceLabel = amountInr > 0 ? InrFormatter.Format(amountInr) : pack.price_label;
             await InsertTransactionTransaction(
                 db,
                 organisationId,

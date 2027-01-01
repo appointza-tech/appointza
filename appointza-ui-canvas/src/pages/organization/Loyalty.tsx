@@ -62,6 +62,7 @@ import {
 } from "@/models/loyalty.model";
 import { loyaltyService } from "@/services/loyalty.service";
 import { resolveOrganisationId } from "@/utils/organisationContext.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 function rewardLabel(type: string, value: number, maxDiscount = 0) {
   switch (type) {
@@ -855,7 +856,7 @@ export default function OrganizationLoyalty({ embedded = false }: { embedded?: b
                           <TableCell>{w.current_points.toLocaleString()}</TableCell>
                           <TableCell>{w.completed_services_count}</TableCell>
                           <TableCell>{w.current_tier_name || "—"}</TableCell>
-                          <TableCell>₹{Number(w.total_spend).toLocaleString()}</TableCell>
+                          <TableCell>{formatAppointzaInr(w.total_spend)}</TableCell>
                           <TableCell>
                             <Button size="sm" variant="outline" onClick={() => void openWalletDetails(w)}>
                               Details

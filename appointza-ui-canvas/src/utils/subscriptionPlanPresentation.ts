@@ -1,5 +1,6 @@
 import { SubscriptionPlan } from "@/models/subscription.model";
 import { resolveFreeBookings } from "@/utils/subscriptionPlanQuota";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 /**
  * Canonical plan list used as a frontend fallback when /Subscription/SelectPlans
@@ -144,7 +145,7 @@ const formatEffectiveCostPerBooking = (plan: SubscriptionPlan): string => {
   const cost = getEffectiveCostPerBooking(plan);
   if (cost == null) return "—";
   const rounded = Math.round(cost * 100) / 100;
-  return `₹${rounded.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  return `${formatAppointzaInr(rounded)}`;
 };
 
 export const getPlanPresentation = (plan: SubscriptionPlan): PlanPresentation => {
@@ -157,9 +158,9 @@ export const getPlanPresentation = (plan: SubscriptionPlan): PlanPresentation =>
       ? `${allowance.toLocaleString("en-IN")} included bookings`
       : "Unlimited";
 
-  const bookingFeeFormula = `₹${Number(plan.booking_fee_inr).toLocaleString("en-IN")} per booking or ${formatPercent(Number(plan.booking_fee_percent))}% of booking value — whichever is higher`;
+  const bookingFeeFormula = `${formatAppointzaInr(Number(plan.booking_fee_inr))} per booking or ${formatPercent(Number(plan.booking_fee_percent))}% of booking value — whichever is higher`;
 
-  const monthlyPriceLabel = `₹${Number(plan.monthly_price_inr).toLocaleString("en-IN")}`;
+  const monthlyPriceLabel = `${formatAppointzaInr(Number(plan.monthly_price_inr))}`;
 
   return {
     bestFor: meta?.bestFor ?? "Tailored for your organization",

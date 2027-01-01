@@ -12,7 +12,6 @@ namespace appointza.Utils
         public ApplicationEnvironmentRazorpayConfigData razorpay { get; set; } = new ApplicationEnvironmentRazorpayConfigData();
         public ApplicationEnvironmentFirebaseConfigData firebase { get; set; } = new ApplicationEnvironmentFirebaseConfigData();
         public ApplicationEnvironmentWhatsAppConfigData whatsapp { get; set; } = new ApplicationEnvironmentWhatsAppConfigData();
-        public ApplicationEnvironmentRedisConfigData redis { get; set; } = new ApplicationEnvironmentRedisConfigData();
         /// <summary>Public app/API origin; from appointza-urls.json when present.</summary>
         public string baseUrl { get; set; }
         /// <summary>Optional template host path; derived from appointza-urls / baseUrl.</summary>
@@ -146,10 +145,4 @@ namespace appointza.Utils
         public int max_sends_per_minute { get; set; } = 60;
     }
 
-    public class ApplicationEnvironmentRedisConfigData
-    {
-        public string connection_string { get; set; }
-        public string instance_name { get; set; }
-        public int default_database { get; set; }
-    }
 }

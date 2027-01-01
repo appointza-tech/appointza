@@ -684,7 +684,7 @@ namespace appointza.Services
                 booking_fee_inr = feeInr,
                 booking_fee_percent = feePct,
                 booking_fee_formula =
-                    $"₹{feeInr:0} per booking or {feePct:0.##}% of booking value — whichever is higher",
+                    $"{InrFormatter.Format(feeInr)} per booking or {feePct:0.##}% of booking value — whichever is higher",
                 launch_offer_availed = launchAvailed,
                 launch_offer_availed_at = entitlement?.availed_at,
                 launch_offer_available = launchAvailable,

@@ -976,6 +976,40 @@ export const renderSiteTemplateHtml = (
       `<a$1href=$2${stayHref}$2$3>$4</a>`,
     );
   }
+  const bookLocationId = siteData.locationdetail?.id || 0;
+  const defaultBookHref =
+    (siteData.orgnaisatinservice?.length || 0) > 0 || templateRooms.length === 0
+      ? `${frontendBaseUrl}${bookPath}`
+      : `${getUiBaseUrl()}${stayBookPath}`;
+  if (templateRooms.length > 0 && !/\/book\?roomId=/i.test(html) && !/data-appointza-rooms-fallback/i.test(html)) {
+    const cards = templateRooms.slice(0, 12).map((room) => {
+      const roomId = String(room.id || "");
+      const name = String(room.room_name || room.name || "Room");
+      const href = `${getUiBaseUrl()}/book?roomId=${encodeURIComponent(roomId)}&organisationId=${organisationId}&locationId=${bookLocationId}`;
+      return `<article style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:1rem;"><div style="font-weight:600;">${name}</div><a href="${href}">Book Room</a></article>`;
+    }).join("");
+    const roomsSection = `<section id="rooms" data-appointza-rooms-fallback="1"><h2>Rooms &amp; Stays</h2><div>${cards}</div></section>`;
+    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${roomsSection}</body>`) : html + roomsSection;
+  }
+  if (templateRooms.length > 0 && /\bid\s*=\s*["']rooms["']/i.test(html) && !/href\s*=\s*["']#rooms["']/i.test(html)) {
+    html = /<\/nav>/i.test(html)
+      ? html.replace(/<\/nav>/i, `<a href="#rooms" class="az-nav-link">Rooms</a></nav>`)
+      : html;
+  }
+  if (events.length > 0 && /\bid\s*=\s*["']events["']/i.test(html) && !/href\s*=\s*["']#events["']/i.test(html)) {
+    html = /<\/nav>/i.test(html)
+      ? html.replace(/<\/nav>/i, `<a href="#events" class="az-nav-link">Events</a></nav>`)
+      : html;
+  }
+  html = html.replace(/href\s*=\s*(["'])#book(?:ing)?\1/gi, (match, quote) => {
+    const hash = /#booking/i.test(match) ? "booking" : "book";
+    if (new RegExp(`\\bid\\s*=\\s*["']${hash}["']`, "i").test(html)) return match;
+    return `href=${quote}${defaultBookHref}${quote}`;
+  });
+  html = html.replace(
+    /<a\b([^>]*?)href\s*=\s*(["'])(?:#|javascript:void\(0\);?)?\2([^>]*)>(\s*Book(?:\s+now)?\s*)<\/a>/gi,
+    `<a$1href=$2${defaultBookHref}$2$3>$4</a>`,
+  );
   if (/href\s*=\s*["']#events["']/i.test(html) && !/\bid\s*=\s*["']events["']/i.test(html)) {
     const fallbackId = ["services", "rooms", "packages", "nearby", "guest-services", "contact"].find((id) =>
       new RegExp(`\\bid\\s*=\\s*["']${id}["']`, "i").test(html),

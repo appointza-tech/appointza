@@ -9,6 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { OrganisationRoom, emptyRoom, normalizeOrganisationRoom } from "@/models/hospitality.model";
 import { hospitalityService } from "@/services/hospitality.service";
 import { organisationRoomsQueryKey } from "@/hooks/useOrganisationRooms";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   ROOM_PAGE_SIZE,
   useOrganisationRoomsInfinite,
@@ -418,8 +419,8 @@ export function RoomDefinitionsPanel({
                 ) : null}
                 <p className="mt-2 text-[13px] text-[#344054]">
                   {room.pricing.weekend_price > 0
-                    ? `Weekday ₹${room.pricing.price_per_night.toLocaleString("en-IN")} · Weekend ₹${room.pricing.weekend_price.toLocaleString("en-IN")}/night`
-                    : `₹${room.pricing.price_per_night.toLocaleString("en-IN")}/night`}{" "}
+                    ? `Weekday ${formatAppointzaInr(room.pricing.price_per_night)} · Weekend ${formatAppointzaInr(room.pricing.weekend_price)}/night`
+                    : `${formatAppointzaInr(room.pricing.price_per_night)}/night`}{" "}
                   · up to {room.capacity.total_guests} guests
                 </p>
                 <span className={cn(org.btnOutline, "mt-3 pointer-events-none")}>Edit room</span>

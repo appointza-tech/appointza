@@ -43,6 +43,7 @@ describe("appointzaFormatters", () => {
 
   it("always prefixes rupees for numeric and string amounts", () => {
     expect(formatAppointzaInr(100)).toBe("₹100");
+    expect(formatAppointzaInr(1800)).toBe("₹1,800");
     expect(formatAppointzaInr("200")).toBe("₹200");
     expect(formatAppointzaInr(null)).toBe("₹0");
   });

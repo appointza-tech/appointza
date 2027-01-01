@@ -39,6 +39,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { environment } from "@/utils/environment";
 import { decodeEventBookingNotes, encodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   type EventBookingFormField,
   parseEventBookingFormFieldsFromNotes,
@@ -622,7 +623,7 @@ const EventBookingPage: React.FC = () => {
               </p>
               {event.entry_amount > 0 && (
                 <p className="text-green-700 mb-6">
-                  Total Amount: <strong>₹{(event.entry_amount * numberOfPeople).toLocaleString()}</strong>
+                  Total Amount: <strong>{formatAppointzaInr(event.entry_amount * numberOfPeople)}</strong>
                 </p>
               )}
               <div className="flex gap-3 justify-center">
@@ -704,7 +705,7 @@ const EventBookingPage: React.FC = () => {
                   <div>
                     <p className="text-sm font-medium">Entry Amount</p>
                     <p className="text-sm text-muted-foreground">
-                      ₹{event.entry_amount.toLocaleString()} per person
+                      {formatAppointzaInr(event.entry_amount)} per person
                     </p>
                   </div>
                 </div>
@@ -851,11 +852,11 @@ const EventBookingPage: React.FC = () => {
                 <div className="flex justify-between items-center">
                   <span className="text-sm font-medium">Total Amount:</span>
                   <span className="text-lg font-bold">
-                    ₹{(event.entry_amount * numberOfPeople).toLocaleString()}
+                    {formatAppointzaInr(event.entry_amount * numberOfPeople)}
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  ₹{event.entry_amount.toLocaleString()} × {numberOfPeople} person(s)
+                  {formatAppointzaInr(event.entry_amount)} × {numberOfPeople} person(s)
                 </p>
               </div>
             )}
@@ -897,7 +898,7 @@ const EventBookingPage: React.FC = () => {
                   <>
                     <BookOpen className="mr-2 h-4 w-4" />
                     {isPaymentRequired && hasPaymentCredentials && event.entry_amount > 0
-                      ? `Pay ₹${(event.entry_amount * numberOfPeople).toLocaleString()} & Book`
+                      ? `Pay ${formatAppointzaInr(event.entry_amount * numberOfPeople)} & Book`
                       : "Confirm Booking"}
                   </>
                 )}
