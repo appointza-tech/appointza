@@ -37,6 +37,7 @@ public class MarketingHtmlMiddleware
         ("/blog", "0.7", "weekly"),
         ("/privacy", "0.4", "yearly"),
         ("/terms", "0.4", "yearly"),
+        ("/delete-account", "0.4", "yearly"),
     ];
 
     public MarketingHtmlMiddleware(RequestDelegate next, string wwwroot, IFileProvider fileProvider)

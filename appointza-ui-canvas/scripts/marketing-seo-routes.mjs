@@ -349,6 +349,16 @@ export const marketingSeoRoutes = [
       "These Terms of Service govern access to and use of Appointza, operated by APPOINTZA TECHNOLOGY (OPC) PRIVATE LIMITED, Chennai, Tamil Nadu, India.",
   },
   {
+    path: "/delete-account",
+    title: "Delete Account — Appointza",
+    description:
+      "Request deletion of your Appointza account and personal data. Email developer@appointza.com for account deletion requests.",
+    canonical: `${SITE}/delete-account`,
+    h1: "Delete your Appointza account",
+    intro:
+      "Use this page to request deletion of your Appointza account and associated personal data. You can also email developer@appointza.com with the subject Appointza account deletion.",
+  },
+  {
     path: "/login",
     title: "Log in — Appointza",
     description: "Sign in to your Appointza business or customer account.",
