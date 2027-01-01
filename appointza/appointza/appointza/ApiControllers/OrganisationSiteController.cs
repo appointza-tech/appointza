@@ -914,13 +914,16 @@ nav.az-header-scrolled span {
             html = html.Replace("{{environment.baseurl}}", apiBaseUrl);
             html = html.Replace("{{environment.uiBaseUrl}}", frontendBaseUrl);
 
-            var organisationName = siteDetail.organisationdetail?.name ?? organisationDetail?.organisationname ?? "";
+            var organisationName = PublicSiteDisplay.PreferDisplayName(
+                siteDetail.organisationdetail?.name ?? organisationDetail?.organisationname,
+                siteDetail.locationdetail?.name);
             var organisationTagline = siteDetail.organisationdetail?.tagline ?? organisationDetail?.organisationtagline ?? "";
             var organisationLogo = siteDetail.organisationdetail?.organisationlogo ?? organisationDetail?.organisationlogo ?? 0;
             var organisationNotes = siteDetail.organisationdetail?.notes ?? organisationDetail?.organisationnotes ?? "";
 
-            var address1 = siteDetail.locationdetail?.addressline1 ?? organisationDetail?.organisationlocationaddressline1 ?? "";
-            var address2 = siteDetail.locationdetail?.addressline2 ?? organisationDetail?.organisationlocationaddressline2 ?? "";
+            var (address1, address2) = PublicSiteDisplay.DeduplicateAddress(
+                siteDetail.locationdetail?.addressline1 ?? organisationDetail?.organisationlocationaddressline1,
+                siteDetail.locationdetail?.addressline2 ?? organisationDetail?.organisationlocationaddressline2);
             var city = siteDetail.locationdetail?.city ?? organisationDetail?.organisationlocationcity ?? "";
             var state = siteDetail.locationdetail?.state ?? organisationDetail?.organisationlocationstate ?? "";
             var pincode = siteDetail.locationdetail?.pincode ?? organisationDetail?.organisationlocationpincode ?? "";
@@ -1280,6 +1283,17 @@ nav.az-header-scrolled span {
                 organisationDetail?.organisationlocationid ?? 0,
                 frontendBaseUrl);
 
+            html = PublicSiteDisplay.ApplyPublicHtmlFixes(
+                html,
+                stayBookUrl,
+                roomsCount > 0,
+                siteDetail.hospitality_profile?.cancellation_policy ?? "",
+                siteDetail.hospitality_profile?.payment_policy ?? "",
+                (siteDetail.locationdetail?.whatsapp_mobile ?? "").Trim(),
+                (siteDetail.locationdetail?.email ?? "").Trim(),
+                address1,
+                address2);
+
             return html;
         }
 
@@ -1304,8 +1318,7 @@ nav.az-header-scrolled span {
             foreach (var svc in services)
             {
                 var imgUrl = ResolveHospitalityMediaUrl(svc.image_url, apiBaseUrl, "");
-                var priceLabel = FormatGuestServicePrice(svc.price, out var isNumericPrice);
-                var formattedPrice = isNumericPrice ? $"₹{priceLabel}" : priceLabel;
+                var formattedPrice = FormatGuestServicePrice(svc.price, out _);
                 sb.Append("<article style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;\">");
                 if (!string.IsNullOrWhiteSpace(imgUrl))
                 {
@@ -1317,8 +1330,9 @@ nav.az-header-scrolled span {
                     sb.Append("<div style=\"font-size:0.8rem;font-weight:600;color:#2563eb;margin-bottom:0.25rem;\">");
                     if (!string.IsNullOrWhiteSpace(svc.icon))
                         sb.Append(System.Net.WebUtility.HtmlEncode(svc.icon)).Append(' ');
-                    if (!string.IsNullOrWhiteSpace(svc.category))
-                        sb.Append(System.Net.WebUtility.HtmlEncode(svc.category));
+                    var publicCategory = PublicSiteDisplay.PublicCategory(svc.category);
+                    if (!string.IsNullOrWhiteSpace(publicCategory))
+                        sb.Append(System.Net.WebUtility.HtmlEncode(publicCategory));
                     sb.Append("</div>");
                 }
                 sb.Append("<div style=\"font-weight:600;\">")
@@ -1354,7 +1368,7 @@ nav.az-header-scrolled span {
             if (decimal.TryParse(normalized, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var numeric) && numeric > 0)
             {
                 isNumericPrice = true;
-                return numeric.ToString("#,##0.##", System.Globalization.CultureInfo.GetCultureInfo("en-IN"));
+                return "₹" + numeric.ToString("#,##0.##", System.Globalization.CultureInfo.GetCultureInfo("en-IN"));
             }
             isNumericPrice = false;
             return !string.IsNullOrEmpty(stripped) && stripped != "0" ? stripped : "Complimentary";
@@ -1382,9 +1396,9 @@ nav.az-header-scrolled span {
             {
                 var meta = string.Join(" \u00B7 ", new[]
                 {
-                    OrganisationNearbyPlaceService.CategoryLabel(place.category),
-                    place.distance ?? "",
-                    place.travel_time ?? "",
+                    PublicSiteDisplay.PublicCategory(place.category),
+                    PublicSiteDisplay.FormatDistance(place.distance),
+                    PublicSiteDisplay.FormatTravelTime(place.travel_time),
                 }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => System.Net.WebUtility.HtmlEncode(x.Trim())));
                 var imgUrl = ResolveHospitalityMediaUrl(place.image_url, apiBaseUrl, "");
                 sb.Append("<article style=\"background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:0.9rem 1rem;\">");
@@ -1502,10 +1516,13 @@ nav.az-header-scrolled span {
             {
                 var packageId = !string.IsNullOrWhiteSpace(pkg.id) ? pkg.id.Trim() : $"name:{pkg.name.Trim().ToLowerInvariant()}";
                 var bookUrl = $"{frontendBaseUrl}/book?packageId={Uri.EscapeDataString(packageId)}&organisationId={organisationId}&locationId={locationId}";
+                var packagePrice = PublicSiteDisplay.FormatInrPrice(pkg.price);
                 return loop
+                    .Replace("₹{{package.price}}", packagePrice)
+                    .Replace("₹ {{package.price}}", packagePrice)
                     .Replace("{{package.id}}", packageId)
                     .Replace("{{package.name}}", pkg.name ?? "")
-                    .Replace("{{package.price}}", pkg.price ?? "")
+                    .Replace("{{package.price}}", packagePrice)
                     .Replace("{{package.description}}", pkg.description ?? "")
                     .Replace("{{package.badge}}", pkg.badge ?? "")
                     .Replace("{{package.image_url}}", ResolveHospitalityMediaUrl(pkg.image_url, apiBaseUrl, ""))
@@ -1517,28 +1534,57 @@ nav.az-header-scrolled span {
             });
 
             html = ApplyLoopSection(html, "{{#food_menu}}", "{{/food_menu}}", foodMenu, (loop, item) =>
-                loop
+            {
+                var foodImg = ResolveHospitalityMediaUrl(item.image_url, apiBaseUrl, "");
+                var foodHtml = ApplyConditionalSection(loop, "{{#food_image}}", "{{/food_image}}", !string.IsNullOrEmpty(foodImg))
                     .Replace("{{food.meal}}", item.meal ?? "")
                     .Replace("{{food.title}}", item.title ?? "")
                     .Replace("{{food.description}}", item.description ?? "")
-                    .Replace("{{food.cuisines}}", string.Join(", ", item.cuisines ?? [])));
+                    .Replace("{{food.cuisines}}", string.Join(", ", item.cuisines ?? []))
+                    .Replace("{{food.image_url}}", foodImg);
+                if (!string.IsNullOrEmpty(foodImg)
+                    && loop.IndexOf("food.image_url", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    var imgMarkup = $"<div class=\"appointza-food-media\"><img src=\"{System.Net.WebUtility.HtmlEncode(foodImg)}\" alt=\"{System.Net.WebUtility.HtmlEncode(item.title ?? item.meal ?? "")}\" loading=\"lazy\" style=\"width:100%;height:140px;object-fit:cover;display:block;border-radius:10px;margin-bottom:0.65rem;\" onerror=\"var m=this.parentElement;if(m)m.style.display='none';else this.style.display='none';\" /></div>";
+                    var injected = new Regex("<(article|div)(\\b[^>]*)>", RegexOptions.IgnoreCase).Replace(foodHtml, m => m.Value + imgMarkup, 1);
+                    foodHtml = injected != foodHtml ? injected : imgMarkup + foodHtml;
+                }
+                return foodHtml;
+            });
 
             html = ApplyLoopSection(html, "{{#nearby_places}}", "{{/nearby_places}}", nearbyPlaces, (loop, place) =>
             {
                 var placeImgUrl = ResolveHospitalityMediaUrl(place.image_url, apiBaseUrl, "");
+                var mapUrl = (place.map_url ?? "").Trim();
                 var placeHtml = ApplyConditionalSection(loop, "{{#place_image}}", "{{/place_image}}", !string.IsNullOrEmpty(placeImgUrl))
                     .Replace("{{place.name}}", place.name ?? "")
-                    .Replace("{{place.distance}}", place.distance ?? "")
-                    .Replace("{{place.travel_time}}", place.travel_time ?? "")
+                    .Replace("{{place.distance}}", PublicSiteDisplay.FormatDistance(place.distance))
+                    .Replace("{{place.travel_time}}", PublicSiteDisplay.FormatTravelTime(place.travel_time))
                     .Replace("{{place.icon}}", place.icon ?? "")
                     .Replace("{{place.image_url}}", placeImgUrl)
-                    .Replace("{{place.map_url}}", place.map_url ?? "")
+                    .Replace("{{place.map_url}}", mapUrl)
                     .Replace("{{place.note}}", System.Net.WebUtility.HtmlEncode(place.note ?? ""))
-                    .Replace("{{place.category}}", System.Net.WebUtility.HtmlEncode(place.category ?? ""));
+                    .Replace("{{place.category}}", System.Net.WebUtility.HtmlEncode(PublicSiteDisplay.PublicCategory(place.category)));
                 if (string.IsNullOrEmpty(placeImgUrl))
                 {
                     placeHtml = Regex.Replace(placeHtml, @"<div\s+class=[""'][^""']*appointza-nearby-media[^""']*[""'][^>]*>[\s\S]*?</div>", "", RegexOptions.IgnoreCase);
                     placeHtml = Regex.Replace(placeHtml, @"<img\b[^>]*src=[""']\s*[""'][^>]*>", "", RegexOptions.IgnoreCase);
+                }
+                else if (loop.IndexOf("place.image_url", StringComparison.OrdinalIgnoreCase) < 0
+                    && loop.IndexOf("place_image", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    var nearbyMedia = $"<div class=\"appointza-nearby-media\"><img src=\"{System.Net.WebUtility.HtmlEncode(placeImgUrl)}\" alt=\"{System.Net.WebUtility.HtmlEncode(place.name ?? "")}\" loading=\"lazy\" style=\"width:100%;height:140px;object-fit:cover;display:block;border-radius:10px;margin-bottom:0.65rem;\" onerror=\"var m=this.parentElement;if(m)m.style.display='none';else this.style.display='none';\" /></div>";
+                    var napzCard = new Regex("^\\s*<article\\b[^>]*class\\s*=\\s*[\"'][^\"']*\\bnearby-card\\b[^\"']*[\"'][^>]*>\\s*(?:<span\\b[^>]*>[\\s\\S]*?</span>\\s*)?<div\\b[^>]*>", RegexOptions.IgnoreCase).Match(placeHtml);
+                    var firstCard = napzCard.Success
+                        ? napzCard
+                        : new Regex("<(article|div)(\\b[^>]*)>", RegexOptions.IgnoreCase).Match(placeHtml);
+                    placeHtml = firstCard.Success
+                        ? placeHtml.Insert(firstCard.Index + firstCard.Length, nearbyMedia)
+                        : nearbyMedia + placeHtml;
+                }
+                if (string.IsNullOrEmpty(mapUrl))
+                {
+                    placeHtml = Regex.Replace(placeHtml, @"<a\b[^>]*>\s*View map\s*</a>", "", RegexOptions.IgnoreCase);
                 }
                 return placeHtml;
             });
@@ -1557,30 +1603,27 @@ nav.az-header-scrolled span {
                     && loop.IndexOf("guest_service.image_url", StringComparison.OrdinalIgnoreCase) < 0)
                 {
                     var imgMarkup = $"<div class=\"appointza-guest-service-media\"><img src=\"{System.Net.WebUtility.HtmlEncode(svcImageUrl)}\" alt=\"{System.Net.WebUtility.HtmlEncode(svc.name ?? "")}\" loading=\"lazy\" style=\"width:100%;height:180px;object-fit:cover;display:block;border-radius:10px;margin-bottom:0.75rem;\" onerror=\"var m=this.parentElement;if(m)m.style.display='none';else this.style.display='none';\" /></div>";
-                    var injected = Regex.Replace(guestHtml, @"<(article|div)(\b[^>]*)>", $"<$1$2>{imgMarkup}", RegexOptions.IgnoreCase);
+                    var injected = new Regex("<(article|div)(\\b[^>]*)>", RegexOptions.IgnoreCase).Replace(guestHtml, m => m.Value + imgMarkup, 1);
                     guestHtml = injected != guestHtml ? injected : imgMarkup + guestHtml;
                 }
 
-                if (!isNumericPrice)
-                {
-                    guestHtml = guestHtml
-                        .Replace("₹{{guest.price}}", formattedPrice)
-                        .Replace("₹ {{guest.price}}", formattedPrice)
-                        .Replace("₹{{guest_service.price}}", formattedPrice)
-                        .Replace("₹ {{guest_service.price}}", formattedPrice);
-                }
+                guestHtml = guestHtml
+                    .Replace("₹{{guest.price}}", formattedPrice)
+                    .Replace("₹ {{guest.price}}", formattedPrice)
+                    .Replace("₹{{guest_service.price}}", formattedPrice)
+                    .Replace("₹ {{guest_service.price}}", formattedPrice);
 
                 guestHtml = guestHtml
                     .Replace("{{guest_service.name}}", svc.name ?? "")
                     .Replace("{{guest_service.description}}", svc.description ?? "")
                     .Replace("{{guest_service.price}}", formattedPrice)
-                    .Replace("{{guest_service.category}}", svc.category ?? "")
+                    .Replace("{{guest_service.category}}", PublicSiteDisplay.PublicCategory(svc.category))
                     .Replace("{{guest_service.icon}}", svc.icon ?? "")
                     .Replace("{{guest_service.image_url}}", svcImageUrl)
                     .Replace("{{guest.name}}", svc.name ?? "")
                     .Replace("{{guest.description}}", svc.description ?? "")
                     .Replace("{{guest.price}}", formattedPrice)
-                    .Replace("{{guest.category}}", svc.category ?? "")
+                    .Replace("{{guest.category}}", PublicSiteDisplay.PublicCategory(svc.category))
                     .Replace("{{guest.icon}}", svc.icon ?? "")
                     .Replace("{{guest.image_url}}", svcImageUrl);
 

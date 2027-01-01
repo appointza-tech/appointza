@@ -170,6 +170,10 @@ namespace appointza.Models.Hospitality
         public string valid_from { get; set; } = "";
         public string valid_to { get; set; } = "";
         public int minimum_nights { get; set; } = 1;
+        /// <summary>Nights covered by the package price. 0 = infer from the description, then minimum_nights.</summary>
+        public int included_nights { get; set; }
+        /// <summary>Optional stay cap. 0 = no package-specific maximum.</summary>
+        public int maximum_nights { get; set; }
         public int max_guests { get; set; } = 2;
         public int included_guests { get; set; }
         public decimal extra_guest_charge { get; set; }
@@ -182,6 +186,8 @@ namespace appointza.Models.Hospitality
         public string title { get; set; } = "";
         public string description { get; set; } = "";
         public List<string> cuisines { get; set; } = [];
+        /// <summary>Optional photo, e.g. /api/Files/Get?id=113. Stored in the food_menu JSONB.</summary>
+        public string? image_url { get; set; }
     }
 
     public class HospitalityNearbyPlace

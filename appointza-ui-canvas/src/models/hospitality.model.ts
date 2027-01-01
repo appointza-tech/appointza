@@ -59,6 +59,8 @@ export class HospitalityPackage {
   valid_from: string = "";
   valid_to: string = "";
   minimum_nights: number = 1;
+  included_nights?: number;
+  maximum_nights?: number;
   max_guests: number = 2;
   included_guests: number = 0;
   extra_guest_charge: number = 0;
@@ -70,6 +72,7 @@ export class HospitalityFoodItem {
   title: string = "";
   description: string = "";
   cuisines: string[] = [];
+  image_url?: string;
 }
 
 export class HospitalityNearbyPlace {

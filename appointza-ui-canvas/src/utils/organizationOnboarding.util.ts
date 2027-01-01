@@ -78,6 +78,13 @@ const ONBOARDING_STEP_ROUTES: Record<OnboardingStepId, string> = {
   timing: "/organization/timing",
 };
 
+export type SetupChecklistRow = { label: string; done: boolean; route: string };
+
+/** First unchecked setup step. Resume setup and "Still to set up" both use this. */
+export function firstIncompleteSetupStep(rows: SetupChecklistRow[]): SetupChecklistRow | null {
+  return rows.find((row) => !row.done) ?? null;
+}
+
 /** Route for an onboarding step; website opens the builder when locationId is known. */
 export function onboardingStepRoute(step: OnboardingStepId, locationId?: number): string {
   if (step === "website" && locationId && locationId > 0) {

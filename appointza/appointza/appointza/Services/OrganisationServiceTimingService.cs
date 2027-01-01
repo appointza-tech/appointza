@@ -386,7 +386,22 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
                 slot.fileid_json = "null";
                 slot.tasklist_json = "null";
             }
+            ApplyPastSlotAvailability(result, DateTime.UtcNow);
             return result;
+        }
+
+        /// <summary>Past IST dates and past times today are not Available.</summary>
+        public static void ApplyPastSlotAvailability(List<Appoinment> slots, DateTime utcNow)
+        {
+            foreach (var slot in slots)
+            {
+                if (!IndiaClock.IsPastSlot(slot.appoinmentdate, slot.fromtime, utcNow))
+                    continue;
+                slot.statuscode = "Past";
+                slot.remaining = 0;
+                slot.is_within_booking_window = false;
+                slot.notes = "Past slot";
+            }
         }
         public async Task<string> Bookappoinment(Appoinment appoinment)
         {

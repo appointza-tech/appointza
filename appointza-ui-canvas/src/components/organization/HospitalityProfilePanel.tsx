@@ -145,7 +145,7 @@ function newPackage(index: number): HospitalityPackage {
 }
 
 function newFoodItem(): HospitalityFoodItem {
-  return { meal: "", title: "", description: "", cuisines: [] };
+  return { meal: "", title: "", description: "", cuisines: [], image_url: "" };
 }
 
 function newNearbyPlace(): HospitalityNearbyPlace {

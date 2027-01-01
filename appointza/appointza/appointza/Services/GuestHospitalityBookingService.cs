@@ -56,8 +56,12 @@ namespace appointza.Services
             var orgInfo = await GetOrganisationInfoTransaction(db, req.organisation_id);
             var locationInfo = await GetLocationInfoTransaction(db, req.organisation_location_id);
 
-            var resolvedCheckIn = req.check_in ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1).ToString("yyyy-MM-dd");
-            var resolvedCheckOut = req.check_out ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2).ToString("yyyy-MM-dd");
+            var istToday = DateOnly.FromDateTime(IndiaClock.Today(DateTime.UtcNow));
+            var resolvedCheckIn = req.check_in ?? istToday.AddDays(1).ToString("yyyy-MM-dd");
+            var resolvedCheckOut = req.check_out ?? istToday.AddDays(2).ToString("yyyy-MM-dd");
+            if (HospitalityBookingCalculator.TryParseDate(resolvedCheckIn, out var indexIn)
+                && indexIn < istToday)
+                throw new ArgumentException("Check-in date cannot be in the past.");
 
             var rooms = await GetBookableRoomsTransaction(
                 db,
@@ -122,6 +126,7 @@ namespace appointza.Services
             var profile = await hospitalityContentService.GetProfileTransaction(db, req.organisation_id);
             var (checkIn, checkOut, checkInTime, checkOutTime, inDate, outDate) =
                 NormalizeWindow(profile, req.check_in, req.check_out, req.check_in_time, req.check_out_time);
+            EnsureStayStartsTodayOrLater(inDate);
 
             OrganisationRoom? room = null;
             if (!string.IsNullOrWhiteSpace(req.room_id))
@@ -182,6 +187,7 @@ namespace appointza.Services
                 var profile = await hospitalityContentService.GetProfileTransaction(db, req.organisation_id);
                 var (checkIn, checkOut, checkInTime, checkOutTime, inDate, outDate) =
                     NormalizeWindow(profile, req.check_in, req.check_out, req.check_in_time, req.check_out_time);
+                EnsureStayStartsTodayOrLater(inDate);
 
                 if (!HasValidWindow(checkIn, checkOut, checkInTime, checkOutTime, profile, out var windowStart, out var windowEnd))
                     throw new ArgumentException("Check-out must be after check-in.");
@@ -264,7 +270,8 @@ namespace appointza.Services
                     user_id = resolvedUserId,
                     status = "reserved",
                 });
-                if (RoomStayHistory.OverlapsAnyStay(room, inDate, outDate))
+                if (RoomStayHistory.OverlapsAnyStay(room, inDate, outDate)
+                    || RoomStayHistory.HasOverlappingOccupyingStays(stays))
                     throw new ArgumentException(
                         "Selected room is not available for these dates. Choose different dates or another room.");
 
@@ -980,6 +987,13 @@ namespace appointza.Services
                 resolvedCheckOutTime,
                 inDate,
                 outDate);
+        }
+
+        static void EnsureStayStartsTodayOrLater(DateOnly checkIn)
+        {
+            var today = DateOnly.FromDateTime(IndiaClock.Today(DateTime.UtcNow));
+            if (checkIn < today)
+                throw new ArgumentException("Check-in date cannot be in the past.");
         }
 
         static PublicBookableRoom ToPublicRoom(OrganisationRoom? room)

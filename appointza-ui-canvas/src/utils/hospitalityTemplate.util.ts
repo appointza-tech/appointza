@@ -48,6 +48,7 @@ export type TemplateFoodItem = {
   title: string;
   description: string;
   cuisines: string;
+  image_url: string;
 };
 
 export type TemplateNearbyItem = {
@@ -145,7 +146,7 @@ export function buildTemplatePackages(
       return {
         id,
         name: pkg.name,
-        price: pkg.price,
+        price: formatPublicInrPrice(pkg.price),
         description: pkg.description,
         badge: pkg.badge ?? "",
         image_url: resolveMediaUrl(pkg.image_url, filesApiBaseUrl, ""),
@@ -166,7 +167,45 @@ export function buildTemplateFoodMenu(items: HospitalityFoodItem[]): TemplateFoo
       title: item.title,
       description: item.description,
       cuisines: (item.cuisines ?? []).join(", "),
+      image_url: resolveMediaUrl(item.image_url ?? "", "", ""),
     }));
+}
+
+export function formatNearbyDistance(distance: string | null | undefined): string {
+  const text = (distance || "").trim();
+  if (!text) return "";
+  if (/[a-zA-Z]/.test(text)) return text;
+  if (/^\d+(\.\d+)?$/.test(text)) return `${text} km`;
+  return text;
+}
+
+export function formatNearbyTravelTime(travelTime: string | null | undefined): string {
+  const text = (travelTime || "").trim();
+  if (!text) return "";
+  if (/[a-zA-Z]/.test(text)) return text;
+  if (/^\d+(\.\d+)?$/.test(text)) return `${text} min`;
+  return text;
+}
+
+export function publicHospitalityCategory(category: string | null | undefined): string {
+  const text = (category || "").trim();
+  if (!text || text.toLowerCase() === "other") return "";
+  return text.replace(/_/g, " ");
+}
+
+export function formatPublicInrPrice(rawPrice: string | null | undefined): string {
+  const trimmed = (rawPrice || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.includes("₹") || /^rs\.?/i.test(trimmed) || /^inr\b/i.test(trimmed)) return trimmed;
+  const stripped = trimmed.replace(/^(?:₹|Rs\.?|INR)\s*/i, "").trim();
+  const slash = stripped.indexOf("/");
+  const numericPart = (slash >= 0 ? stripped.slice(0, slash) : stripped).replace(/,/g, "").trim();
+  const suffix = slash >= 0 ? stripped.slice(slash) : "";
+  const amount = Number(numericPart);
+  if (Number.isFinite(amount) && amount > 0) {
+    return `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}${suffix}`;
+  }
+  return trimmed;
 }
 
 export function buildTemplateNearbyPlaces(
@@ -177,8 +216,8 @@ export function buildTemplateNearbyPlaces(
     .filter((item) => item.name?.trim())
     .map((item) => ({
       name: item.name,
-      distance: item.distance,
-      travel_time: item.travel_time ?? "",
+      distance: formatNearbyDistance(item.distance),
+      travel_time: formatNearbyTravelTime(item.travel_time),
       icon: item.icon ?? "",
       image_url: resolveMediaUrl(item.image_url ?? "", filesApiBaseUrl, ""),
       map_url: item.map_url ?? "",
@@ -196,7 +235,7 @@ export function buildTemplateGuestServices(
       name: item.name,
       price: item.price ?? "",
       description: item.description ?? "",
-      category: item.category ?? "other",
+      category: publicHospitalityCategory(item.category),
       icon: item.icon ?? "",
       image_url: resolveMediaUrl(item.image_url ?? "", filesApiBaseUrl, ""),
     }));

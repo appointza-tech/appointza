@@ -856,6 +856,14 @@ namespace appointza.Services
 
             await this.UpdateTransaction(db, appoinment);
 
+            if (normalizedStatus == "CANCELLED"
+                && !string.Equals(oldStatusCode, "CANCELLED", StringComparison.OrdinalIgnoreCase)
+                && appoinment.organizationid > 0)
+            {
+                await creditWalletService.RefundForCancelledAppointmentTransaction(
+                    db, appoinment.organizationid, appoinment.id);
+            }
+
             await this.timelineService.InsertTransaction(db, new Timeline
             {
                 organisationid = req.organisationid,
@@ -1090,6 +1098,12 @@ namespace appointza.Services
             }
 
             await this.UpdateTransaction(db, appoinment);
+
+            if (appoinment.organizationid > 0)
+            {
+                await creditWalletService.RefundForCancelledAppointmentTransaction(
+                    db, appoinment.organizationid, appoinment.id);
+            }
 
             var orgIdForTimeline = req.organisationid > 0 ? req.organisationid : appoinment.organizationid;
             var locIdForTimeline = req.organisationlocationid > 0 ? req.organisationlocationid : appoinment.organisationlocationid;

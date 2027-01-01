@@ -17,11 +17,21 @@ import {
   buildTemplatePackages,
   buildTemplateRooms,
   extractHospitalityFromSite,
+  formatPublicInrPrice,
 } from "@/utils/hospitalityTemplate.util";
 import { formatAppointzaTime } from "@/utils/appointzaFormatters";
 import { normalizeGoogleMapsHref } from "@/utils/googleMapsHref.util";
 
 /** Number-only INR formatting — templates usually already include the ₹ prefix. */
+function preferPublicDisplayName(organisationName?: string | null, locationName?: string | null): string {
+  const organisation = (organisationName || "").trim();
+  const location = (locationName || "").trim();
+  if (!location) return organisation;
+  const legal = /\b(private\s+limited|pvt\.?\s*ltd\.?|opc|llp|limited|ltd\.?)\b/i;
+  if (legal.test(organisation) && !legal.test(location)) return location;
+  return organisation || location;
+}
+
 const formatInrAmount = (amount: unknown): string => {
   const n = typeof amount === "string" ? Number(amount.replace(/[^\d.-]/g, "")) : Number(amount);
   const safe = Number.isFinite(n) ? n : 0;
@@ -308,7 +318,11 @@ export const renderSiteTemplateHtml = (
 
   html = replaceToken(html, "environment.baseurl", filesApiBaseUrl);
 
-  html = replaceToken(html, "organisationdetail.name", siteData.organisationdetail?.name);
+  html = replaceToken(
+    html,
+    "organisationdetail.name",
+    preferPublicDisplayName(siteData.organisationdetail?.name, siteData.locationdetail?.name),
+  );
   html = replaceToken(html, "organisationdetail.id", organisationId);
   html = replaceToken(html, "organisationdetail.tagline", siteData.organisationdetail?.tagline);
   html = replaceToken(html, "organisationdetail.organisationlogo", siteData.organisationdetail?.organisationlogo);
@@ -340,8 +354,20 @@ export const renderSiteTemplateHtml = (
 
   html = replaceToken(html, "locationdetail.name", siteData.locationdetail?.name);
   html = replaceToken(html, "locationdetail.id", siteData.locationdetail?.id);
-  html = replaceToken(html, "locationdetail.addressline1", siteData.locationdetail?.addressline1);
-  html = replaceToken(html, "locationdetail.addressline2", siteData.locationdetail?.addressline2);
+  const rawAddress1 = (siteData.locationdetail?.addressline1 || "").trim();
+  const rawAddress2 = (siteData.locationdetail?.addressline2 || "").trim();
+  const address1 =
+    rawAddress1 && rawAddress2 && rawAddress2.toLowerCase().includes(rawAddress1.toLowerCase())
+      ? rawAddress2
+      : rawAddress1;
+  const address2 =
+    rawAddress1 && rawAddress2 && rawAddress1.toLowerCase().includes(rawAddress2.toLowerCase())
+      ? ""
+      : rawAddress1 && rawAddress2 && rawAddress2.toLowerCase().includes(rawAddress1.toLowerCase())
+        ? ""
+        : rawAddress2;
+  html = replaceToken(html, "locationdetail.addressline1", address1);
+  html = replaceToken(html, "locationdetail.addressline2", address2);
   html = replaceToken(html, "locationdetail.city", siteData.locationdetail?.city);
   html = replaceToken(html, "locationdetail.state", siteData.locationdetail?.state);
   html = replaceToken(html, "locationdetail.country", siteData.locationdetail?.country);
@@ -720,7 +746,9 @@ export const renderSiteTemplateHtml = (
       loopTemplate
         .replaceAll("{{package.id}}", pkg.id)
         .replaceAll("{{package.name}}", pkg.name)
-        .replaceAll("{{package.price}}", formatInrAmount(pkg.price))
+        .replaceAll("₹{{package.price}}", pkg.price)
+        .replaceAll("₹ {{package.price}}", pkg.price)
+        .replaceAll("{{package.price}}", pkg.price)
         .replaceAll("{{package.description}}", pkg.description)
         .replaceAll("{{package.badge}}", pkg.badge)
         .replaceAll("{{package.image_url}}", pkg.image_url)
@@ -736,12 +764,23 @@ export const renderSiteTemplateHtml = (
     "{{#food_menu}}",
     "{{/food_menu}}",
     templateFoodMenu,
-    (loopTemplate, item) =>
-      loopTemplate
+    (loopTemplate, item) => {
+      const resolvedImg =
+        item.image_url?.startsWith("/") ? `${filesApiBaseUrl}${item.image_url}` : item.image_url || "";
+      let foodHtml = applyConditionalSection(loopTemplate, "{{#food_image}}", "{{/food_image}}", Boolean(resolvedImg));
+      foodHtml = foodHtml
         .replaceAll("{{food.meal}}", item.meal)
         .replaceAll("{{food.title}}", item.title)
         .replaceAll("{{food.description}}", item.description)
-        .replaceAll("{{food.cuisines}}", item.cuisines),
+        .replaceAll("{{food.cuisines}}", item.cuisines)
+        .replaceAll("{{food.image_url}}", resolvedImg);
+      if (resolvedImg && !/\{\{\s*food\.image_url\s*\}\}/i.test(loopTemplate)) {
+        const imgMarkup = `<div class="appointza-food-media"><img src="${resolvedImg}" alt="${item.title || item.meal}" loading="lazy" style="width:100%;height:140px;object-fit:cover;display:block;border-radius:10px;margin-bottom:0.65rem;" /></div>`;
+        const injected = foodHtml.replace(/<(article|div)(\b[^>]*)>/i, `<$1$2>${imgMarkup}`);
+        foodHtml = injected !== foodHtml ? injected : `${imgMarkup}${foodHtml}`;
+      }
+      return foodHtml;
+    },
   );
 
   html = applyLoopSectionTracked(
@@ -764,6 +803,22 @@ export const renderSiteTemplateHtml = (
         placeHtml = placeHtml
           .replace(/<div\s+class=["'][^"']*appointza-nearby-media[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, "")
           .replace(/<img\b[^>]*src=["']\s*["'][^>]*>/gi, "");
+      } else if (
+        !/\{\{\s*place\.image_url\s*\}\}/i.test(loopTemplate) &&
+        !/\{\{\s*#?\s*place_image\s*\}\}/i.test(loopTemplate)
+      ) {
+        const nearbyMedia = `<div class="appointza-nearby-media"><img src="${resolvedImg}" alt="${place.name}" loading="lazy" style="width:100%;height:140px;object-fit:cover;display:block;border-radius:10px;margin-bottom:0.65rem;" /></div>`;
+        const napzCard = /^\s*<article\b[^>]*class\s*=\s*["'][^"']*\bnearby-card\b[^"']*["'][^>]*>\s*(?:<span\b[^>]*>[\s\S]*?<\/span>\s*)?<div\b[^>]*>/i.exec(placeHtml);
+        const firstCard = napzCard ?? /<(article|div)(\b[^>]*)>/i.exec(placeHtml);
+        if (firstCard) {
+          const insertAt = firstCard.index + firstCard[0].length;
+          placeHtml = placeHtml.slice(0, insertAt) + nearbyMedia + placeHtml.slice(insertAt);
+        } else {
+          placeHtml = nearbyMedia + placeHtml;
+        }
+      }
+      if (!(place.map_url || "").trim()) {
+        placeHtml = placeHtml.replace(/<a\b[^>]*>\s*View map\s*<\/a>/gi, "");
       }
       return placeHtml;
     },
@@ -782,7 +837,7 @@ export const renderSiteTemplateHtml = (
       const numericPrice = strippedCurrency ? Number(strippedCurrency.replace(/,/g, "")) : NaN;
       const isPositiveNumber = Number.isFinite(numericPrice) && numericPrice > 0;
       const formattedPrice = isPositiveNumber
-        ? formatInrAmount(numericPrice)
+        ? formatPublicInrPrice(String(numericPrice))
         : strippedCurrency && strippedCurrency !== "0"
           ? strippedCurrency
           : "Complimentary";
@@ -799,13 +854,11 @@ export const renderSiteTemplateHtml = (
         guestHtml = injected !== guestHtml ? injected : `${imgMarkup}${guestHtml}`;
       }
 
-      if (!isPositiveNumber) {
-        guestHtml = guestHtml
-          .replaceAll("₹{{guest.price}}", formattedPrice)
-          .replaceAll("₹ {{guest.price}}", formattedPrice)
-          .replaceAll("₹{{guest_service.price}}", formattedPrice)
-          .replaceAll("₹ {{guest_service.price}}", formattedPrice);
-      }
+      guestHtml = guestHtml
+        .replaceAll("₹{{guest.price}}", formattedPrice)
+        .replaceAll("₹ {{guest.price}}", formattedPrice)
+        .replaceAll("₹{{guest_service.price}}", formattedPrice)
+        .replaceAll("₹ {{guest_service.price}}", formattedPrice);
 
       guestHtml = guestHtml
         .replaceAll("{{guest.name}}", guest.name)
@@ -915,6 +968,37 @@ export const renderSiteTemplateHtml = (
   html = html.replace(/(["'])\/api\/Files\/Get\?id=(\d+)\1/gi, (_m, quote, id) => `${quote}${filesApiBaseUrl}/api/Files/Get?id=${id}${quote}`);
 
   html = html.replace(/<a\b[^>]*\bhref\s*=\s*["'](?:tel|mailto):\s*["'][^>]*>[\s\S]*?<\/a>/gi, "");
+  html = html.replace(/<a\b[^>]*\bhref\s*=\s*["']\s*["'][^>]*>[\s\S]*?<\/a>/gi, "");
+  if (templateRooms.length > 0) {
+    const stayHref = `${getUiBaseUrl()}${stayBookPath}`;
+    html = html.replace(
+      /<a\b([^>]*?)href\s*=\s*(["'])[^"']*\2([^>]*)>([^<]*Book a stay[^<]*)<\/a>/gi,
+      `<a$1href=$2${stayHref}$2$3>$4</a>`,
+    );
+  }
+  if (/href\s*=\s*["']#events["']/i.test(html) && !/\bid\s*=\s*["']events["']/i.test(html)) {
+    const fallbackId = ["services", "rooms", "packages", "nearby", "guest-services", "contact"].find((id) =>
+      new RegExp(`\\bid\\s*=\\s*["']${id}["']`, "i").test(html),
+    );
+    if (fallbackId) {
+      html = html.replace(
+        new RegExp(`(<([a-z0-9]+)\\b[^>]*\\bid\\s*=\\s*["']${fallbackId}["'])`, "i"),
+        `$1 id="events"`,
+      );
+    }
+  }
+  if (!(policyTokens.cancellation_policy || "").trim()) {
+    html = html.replace(/<(h[1-6]|p|div|strong|span)\b[^>]*>\s*Cancellation\s*:?\s*<\/\1>\s*(?:<(p|div)\b[^>]*>\s*<\/\2>)?/gi, "");
+  }
+  if (!(policyTokens.payment_policy || "").trim()) {
+    html = html.replace(/<(h[1-6]|p|div|strong|span)\b[^>]*>\s*Payment\s*:?\s*<\/\1>\s*(?:<(p|div)\b[^>]*>\s*<\/\2>)?/gi, "");
+  }
+  if (!locationPhone) {
+    html = html.replace(/<(p|div|span|li|dt|dd)\b[^>]*>\s*Phone\s*:?\s*<\/\1>/gi, "");
+  }
+  if (!locationEmail) {
+    html = html.replace(/<(p|div|span|li|dt|dd)\b[^>]*>\s*Email\s*:?\s*<\/\1>/gi, "");
+  }
   html = html.replace(/\s+at\s*\./g, ".");
   html = stripEmptyDataSections(html);
   html = injectScrolledHeaderContrastFix(html);

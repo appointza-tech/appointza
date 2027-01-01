@@ -405,6 +405,73 @@ namespace appointza.Services
                 "Insufficient booking credits. Recharge your wallet to continue taking bookings.");
         }
 
+        /// <summary>
+        /// Returns the booking credit consumed for an appointment. Idempotent: a second
+        /// cancel does not credit twice. No-op when the appointment never consumed a credit.
+        /// </summary>
+        public async Task RefundForCancelledAppointmentTransaction(IDb db, long organisationId, long appointmentId)
+        {
+            if (organisationId <= 0 || appointmentId <= 0)
+                return;
+
+            await EnsureSchemaTransaction(db);
+
+            const string alreadyRefunded = @"
+                SELECT 1
+                FROM credit_wallet_transactions
+                WHERE appointment_id = @appointment_id
+                  AND type = 'wallet_refund'
+                LIMIT 1";
+            DbCommand refundedCmd = db.GetCommand(alreadyRefunded);
+            db.AddParameter(refundedCmd, "appointment_id", DbTypes.Types.Long).Value = appointmentId;
+            using (DbDataReader refundedReader = await db.Execute(refundedCmd))
+            {
+                if (await refundedReader.ReadAsync())
+                    return;
+            }
+
+            const string deduction = @"
+                SELECT amount
+                FROM credit_wallet_transactions
+                WHERE appointment_id = @appointment_id
+                  AND type = 'wallet_deduction'
+                ORDER BY id DESC
+                LIMIT 1";
+            DbCommand deductionCmd = db.GetCommand(deduction);
+            db.AddParameter(deductionCmd, "appointment_id", DbTypes.Types.Long).Value = appointmentId;
+            int consumed = 0;
+            using (DbDataReader deductionReader = await db.Execute(deductionCmd))
+            {
+                if (!await deductionReader.ReadAsync())
+                    return;
+                consumed = Math.Abs(deductionReader["amount"] == DBNull.Value ? 0 : Convert.ToInt32(deductionReader["amount"]));
+            }
+            if (consumed <= 0)
+                return;
+
+            var wallet = await GetOrCreateTransaction(db, organisationId);
+            var now = DateTime.UtcNow;
+            const string credit = @"
+                UPDATE organisation_credit_wallet
+                SET wallet_credit_balance = wallet_credit_balance + @credits,
+                    updated_at = @updated_at
+                WHERE organisation_id = @organisation_id";
+            DbCommand creditCmd = db.GetCommand(credit);
+            db.AddParameter(creditCmd, "credits", DbTypes.Types.Integer).Value = consumed;
+            db.AddParameter(creditCmd, "updated_at", DbTypes.Types.DateTime).Value = now;
+            db.AddParameter(creditCmd, "organisation_id", DbTypes.Types.Long).Value = organisationId;
+            await db.ExecuteNonQuery(creditCmd);
+
+            await InsertTransactionTransaction(
+                db,
+                organisationId,
+                "wallet_refund",
+                consumed,
+                $"Booking credit refunded — appointment #{appointmentId} cancelled",
+                appointmentId,
+                null);
+        }
+
         async Task EnsureSignupGrantIfNeededTransaction(IDb db, OrganisationCreditWallet wallet)
         {
             if (await HasSignupGrantTransaction(db, wallet.organisation_id))

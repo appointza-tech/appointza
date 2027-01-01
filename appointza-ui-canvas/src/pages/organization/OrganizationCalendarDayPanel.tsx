@@ -22,7 +22,10 @@ import {
   normalizeAppointmentStatusCode,
 } from "@/utils/appointmentStatus.util";
 import { canRescheduleAppointmentStatus } from "@/utils/walkInBooking.util";
-import { isTimeSlotInPastForTodayIst } from "@/utils/appointmentBookingTime.util";
+import {
+  countDaySlotStats,
+  isTimeSlotInPastForTodayIst,
+} from "@/utils/appointmentBookingTime.util";
 
 export type TimingSlot = AppoinmentFinal & {
   statuscode?: string;
@@ -60,12 +63,7 @@ function OrganizationCalendarDayPanel({
 }: OrganizationCalendarDayPanelProps) {
   const isSlotPast = (s: TimingSlot) =>
     isTimeSlotInPastForTodayIst(selectedDate, typeof s.fromtime === "string" ? s.fromtime : undefined);
-  const availableSeats = timeSlots.reduce(
-    (sum, s) => sum + (isSlotPast(s) ? 0 : Math.max(0, s.remaining ?? 0)),
-    0,
-  );
-  const totalCapacity = timeSlots.reduce((sum, s) => sum + Math.max(0, s.capacity ?? 0), 0);
-  const bookedSeats = Math.max(0, totalCapacity - availableSeats);
+  const { availableSeats, bookedSeats } = countDaySlotStats(timeSlots, selectedDate);
 
   const activeBookings = selectedDayBookings.filter(
     (b) => normalizeAppointmentStatusCode(b.statuscode) !== "CANCELLED",
