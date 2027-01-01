@@ -10,6 +10,7 @@ import type { SiteDetailsItem } from "@/models/sitedetail.model";
 import { defaultRoomCode } from "@/utils/roomAmenities.util";
 import { buildTemplateRoomPhotoHtml, templateRoomPhotoUrls } from "@/utils/roomPhotoTemplate.util";
 import { buildRoomBookPath, buildPackageBookPath } from "@/utils/templateBookingNav.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 export type TemplateRoomItem = {
   id: string;
@@ -203,7 +204,7 @@ export function formatPublicInrPrice(rawPrice: string | null | undefined): strin
   const suffix = slash >= 0 ? stripped.slice(slash) : "";
   const amount = Number(numericPart);
   if (Number.isFinite(amount) && amount > 0) {
-    return `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}${suffix}`;
+    return `${formatAppointzaInr(amount)}${suffix}`;
   }
   return trimmed;
 }

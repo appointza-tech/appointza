@@ -1,5 +1,5 @@
 import type { OrganisationRoom, RoomStayRecord } from "@/models/hospitality.model";
-import { formatRoomStayStatus } from "@/utils/appointzaFormatters";
+import { formatAppointzaInr, formatRoomStayStatus } from "@/utils/appointzaFormatters";
 
 function collectStays(room: OrganisationRoom | null | undefined): RoomStayRecord[] {
   if (!room) return [];
@@ -142,8 +142,8 @@ export function roomPaymentSummary(room: OrganisationRoom): string {
   const paid = room.payment?.paid ?? 0;
   const balance = room.payment?.balance ?? Math.max(0, total - paid);
   if (total <= 0) return "—";
-  if (balance <= 0) return `Paid · ₹${paid.toLocaleString("en-IN")}`;
-  return `₹${paid.toLocaleString("en-IN")} paid · ₹${balance.toLocaleString("en-IN")} due`;
+  if (balance <= 0) return `Paid · ${formatAppointzaInr(paid)}`;
+  return `${formatAppointzaInr(paid)} paid · ${formatAppointzaInr(balance)} due`;
 }
 
 export function roomStatusDisplay(room: OrganisationRoom): string {
@@ -299,7 +299,7 @@ export function formatRoomPricingRateSummary(
 ): string {
   const weekday = Number(pricing?.price_per_night ?? 0);
   const weekend = Number(pricing?.weekend_price ?? 0);
-  const fmt = (v: number) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  const fmt = (v: number) => `${formatAppointzaInr(v)}`;
   if (weekday > 0 && weekend > 0 && weekend !== weekday) {
     return `${fmt(weekday)}/night · ${fmt(weekend)}/night (Fri–Sun)`;
   }

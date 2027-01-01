@@ -16,8 +16,9 @@ namespace appointza.Services
         OrganisationService organisationservice;
         QRCoderService qrcoderservice;
         GoogleGeocodingService geocodingService;
+        PublicOrgCache? publicOrgCache;
 
-        public OrganisationLocationService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, StaffService staffService, OrganisationService organisationservice, QRCoderService qrcoderservice, GoogleGeocodingService geocodingService)
+        public OrganisationLocationService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, StaffService staffService, OrganisationService organisationservice, QRCoderService qrcoderservice, GoogleGeocodingService geocodingService, PublicOrgCache? publicOrgCache = null)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -26,6 +27,7 @@ namespace appointza.Services
             this.organisationservice = organisationservice;
             this.qrcoderservice = qrcoderservice;
             this.geocodingService = geocodingService;
+            this.publicOrgCache = publicOrgCache;
         }
         public async Task<List<OrganisationLocation>> Select(OrganisationLocationSelectReq req)
         {
@@ -302,6 +304,8 @@ db.AddParameter(command, "whatsapp_mobile", DbTypes.Types.String).Value = String
                     await db.BeginTransaction();
                     await this.UpdateTransaction(db, organisationlocation);
                     await db.CommitTransaction();
+                    if (publicOrgCache != null)
+                        await publicOrgCache.InvalidateSlugAsync(PrepareCustomUrlSlug(organisationlocation.customurl));
                     
                     // Ensure facility_list is restored if it was lost
                     if (facilityListBackup.Count > 0 && (organisationlocation.facility_list == null || organisationlocation.facility_list.Count == 0))
@@ -708,7 +712,8 @@ WITH appointment_counts AS (
       AND (@date_to::date IS NULL OR appoinmentdate < (@date_to::date + INTERVAL '1 day'))
 ),
 -- Appointment collected revenue = paid appointments (`ispaid = true`).
--- Appointment booked value = listed service prices on all non-cancelled/non-no-show appointments.
+-- Appointment booked value = listed service prices on upcoming/active appointments
+-- (excludes completed, cancelled, and no-show).
 -- Appointment due = unpaid prices on open appointments (excluding completed/cancelled/no-show).
 appointment_financials AS (
     SELECT
@@ -717,7 +722,11 @@ appointment_financials AS (
             THEN item.service_price
             ELSE 0
         END), 0) AS collected_revenue,
-        COALESCE(SUM(item.service_price), 0) AS booked_value,
+        COALESCE(SUM(CASE
+            WHEN UPPER(COALESCE(a.statuscode, '')) NOT IN ('COMPLETED')
+            THEN item.service_price
+            ELSE 0
+        END), 0) AS booked_value,
         COALESCE(SUM(CASE
             WHEN COALESCE(a.ispaid, FALSE) = FALSE
              AND UPPER(COALESCE(a.statuscode, '')) NOT IN ('CANCELLED', 'NO_SHOW', 'COMPLETED')
@@ -748,18 +757,23 @@ appointment_financials AS (
       AND (@date_to::date IS NULL OR a.appoinmentdate < (@date_to::date + INTERVAL '1 day'))
 ),
 -- Room financials:
--- collected_revenue = actual paid amount only; booked_value = total stay amount;
+-- collected_revenue = actual paid amount only;
+-- booked_value = upcoming/active stays only (excludes checked-out, completed, cancelled, no-show);
 -- outstanding_due = unpaid balance on open stays only (checked-out/completed stays are settled/closed).
 room_financials AS (
     SELECT
         COALESCE(SUM(COALESCE(NULLIF(s.stay->'payment'->>'paid', '')::numeric, 0)), 0) AS collected_revenue,
         COALESCE(SUM(
-            COALESCE(
-                NULLIF(s.stay->'payment'->>'total', '')::numeric,
-                COALESCE(NULLIF(s.stay->'payment'->>'paid', '')::numeric, 0)
-                  + COALESCE(NULLIF(s.stay->'payment'->>'balance', '')::numeric, 0),
-                0
-            )
+            CASE
+                WHEN LOWER(COALESCE(s.stay->>'status', '')) NOT IN ('checked_out', 'completed', 'cancelled', 'no_show')
+                THEN COALESCE(
+                    NULLIF(s.stay->'payment'->>'total', '')::numeric,
+                    COALESCE(NULLIF(s.stay->'payment'->>'paid', '')::numeric, 0)
+                      + COALESCE(NULLIF(s.stay->'payment'->>'balance', '')::numeric, 0),
+                    0
+                )
+                ELSE 0
+            END
         ), 0) AS booked_value,
         COALESCE(SUM(
             CASE
@@ -808,7 +822,11 @@ event_financials AS (
             THEN COALESCE(eb.total_amount, 0)
             ELSE 0
         END), 0) AS collected_revenue,
-        COALESCE(SUM(COALESCE(eb.total_amount, 0)), 0) AS booked_value,
+        COALESCE(SUM(CASE
+            WHEN LOWER(COALESCE(eb.check_in_status, '')) NOT IN ('checked_in', 'completed', 'cancelled')
+            THEN COALESCE(eb.total_amount, 0)
+            ELSE 0
+        END), 0) AS booked_value,
         COALESCE(SUM(CASE
             WHEN LOWER(COALESCE(eb.payment_status, '')) <> 'paid'
             THEN COALESCE(eb.total_amount, 0)
@@ -1242,9 +1260,19 @@ CROSS JOIN revenue_total rt";
         /// </summary>
         public async Task<PublicSiteLocationResolve?> ResolvePublicSiteByCustomUrl(string customUrl)
         {
+            var slug = PrepareCustomUrlSlug(customUrl);
+            if (publicOrgCache != null && !string.IsNullOrEmpty(slug))
+            {
+                var cached = await publicOrgCache.GetAsync<PublicSiteLocationResolve>(PublicOrgCache.SiteKey(slug));
+                if (cached != null) return cached;
+            }
+
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
-            return await ResolvePublicSiteByCustomUrlTransaction(db, customUrl);
+            var resolved = await ResolvePublicSiteByCustomUrlTransaction(db, customUrl);
+            if (publicOrgCache != null && resolved != null && !string.IsNullOrEmpty(slug))
+                await publicOrgCache.SetAsync(PublicOrgCache.SiteKey(slug), resolved);
+            return resolved;
         }
 
         public async Task<PublicSiteLocationResolve?> ResolvePublicSiteByCustomUrlTransaction(IDb db, string customUrl)

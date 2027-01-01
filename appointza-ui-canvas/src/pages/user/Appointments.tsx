@@ -32,7 +32,7 @@ import {
   isUpcomingAppointmentStatus,
   normalizeAppointmentStatusCode,
 } from "@/utils/appointmentStatus.util";
-import { formatAppointzaDate } from "@/utils/appointzaFormatters";
+import { formatAppointzaDate, formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 /** Shared shell — soft elevation, warm hover, top accent (matches Appointza / Explore tone). */
 const appointmentCardClassName =
@@ -438,7 +438,7 @@ const UserAppointments = () => {
                                 <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-50/90 px-3.5 py-3 ring-1 ring-zinc-100/90">
                                   <span className="text-sm font-medium text-zinc-600">Total</span>
                                   <span className="text-lg font-semibold tabular-nums tracking-tight text-zinc-900">
-                                    ₹{total.toLocaleString("en-IN")}
+                                    {formatAppointzaInr(total)}
                                   </span>
                                 </div>
                               ) : null}
@@ -620,7 +620,7 @@ const UserAppointments = () => {
                             <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-50/90 px-3.5 py-3 ring-1 ring-zinc-100/90">
                               <span className="text-sm font-medium text-zinc-600">Total</span>
                               <span className="text-lg font-semibold tabular-nums tracking-tight text-zinc-900">
-                                ₹{total.toLocaleString("en-IN")}
+                                {formatAppointzaInr(total)}
                               </span>
                             </div>
                           </div>

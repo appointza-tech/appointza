@@ -28,6 +28,7 @@ import {
 } from "@/utils/orgPublicSiteUrl.util";
 import { normalizeCustomUrlSlug } from "@/utils/slug.util";
 import { getAppointmentStatusPresentation } from "@/utils/appointmentStatus.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   formatAppointzaDate,
   formatAppointzaDayMonth,
@@ -868,17 +869,17 @@ const OrganizationDashboard = () => {
                 variant="coral"
                 sparkValues={totalRevenue > 0 ? revenueSpark : []}
               >
-                ₹{totalRevenue.toLocaleString("en-IN")}
+                {formatAppointzaInr(totalRevenue)}
               </DashboardStatCard>
               <DashboardStatCard
-                label="Booked value"
+                label="Booked value (upcoming & active)"
                 variant="blue"
                 sparkValues={bookedValue > 0 ? revenueSpark : []}
               >
-                ₹{bookedValue.toLocaleString("en-IN")}
+                {formatAppointzaInr(bookedValue)}
                 {outstandingDue > 0 ? (
                   <p className="mt-1 text-xs font-normal text-amber-700">
-                    ₹{outstandingDue.toLocaleString("en-IN")} due
+                    {formatAppointzaInr(outstandingDue)} due
                   </p>
                 ) : null}
               </DashboardStatCard>

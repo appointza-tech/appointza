@@ -5,6 +5,7 @@ import {
   formatRoomTypeLabel,
 } from "@/utils/roomAmenities.util";
 import { getActiveStayOnDate, getNextUpcomingStay } from "@/utils/roomBooking.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 type RoomCardPreviewProps = {
   room: OrganisationRoom;
@@ -58,9 +59,9 @@ export function RoomCardPreview({ room }: RoomCardPreviewProps) {
 
         {weekdayPrice > 0 || weekendPrice > 0 ? (
           <p className="font-medium text-stone-900">
-            {weekdayPrice > 0 ? `₹${weekdayPrice.toLocaleString("en-IN")}/night weekday` : ""}
+            {weekdayPrice > 0 ? `${formatAppointzaInr(weekdayPrice)}/night weekday` : ""}
             {weekdayPrice > 0 && weekendPrice > 0 ? " · " : ""}
-            {weekendPrice > 0 ? `₹${weekendPrice.toLocaleString("en-IN")}/night weekend` : ""}
+            {weekendPrice > 0 ? `${formatAppointzaInr(weekendPrice)}/night weekend` : ""}
           </p>
         ) : null}
 

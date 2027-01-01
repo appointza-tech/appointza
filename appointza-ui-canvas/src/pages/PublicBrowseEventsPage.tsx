@@ -19,6 +19,7 @@ import { useToast } from "@/hooks/use-toast";
 import { PublicBrowseShell } from "@/components/layout/PublicBrowseShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatEventDateOnly, formatEventTimeRange } from "@/utils/eventDate.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 function formatEventLine(event: Event): string {
   const loc = event.location?.trim();
@@ -285,7 +286,7 @@ const PublicBrowseEventsPage: React.FC = () => {
                           </span>
                           {event.entry_amount > 0 && (
                             <span className="text-sm bg-emerald-50 text-emerald-800 px-3 py-1 rounded-full border border-emerald-200 shrink-0">
-                              ₹{event.entry_amount.toLocaleString("en-IN")}
+                              {formatAppointzaInr(event.entry_amount)}
                             </span>
                           )}
                         </div>

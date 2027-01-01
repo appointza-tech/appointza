@@ -2,6 +2,7 @@ import React from "react";
 import { cn } from "@/lib/utils";
 import type { SubscriptionPlan } from "@/models/subscription.model";
 import { getPlanPresentation } from "@/utils/subscriptionPlanPresentation";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 type PlanCardsProps = {
   plans: SubscriptionPlan[];
@@ -93,7 +94,7 @@ export const PlanCards: React.FC<PlanCardsProps> = ({
                 </p>
                 {Number(plan.monthly_price_inr) > 0 && bookings > 0 ? (
                   <p className={cn("text-xs font-semibold", isPopular ? "text-white/90" : "text-emerald-700")}>
-                    Effective ₹{(Number(plan.monthly_price_inr) / bookings).toLocaleString("en-IN", { maximumFractionDigits: 2 })} / included booking
+                    Effective {formatAppointzaInr((Number(plan.monthly_price_inr) / bookings))} / included booking
                   </p>
                 ) : null}
                 {after ? (

@@ -91,16 +91,22 @@ namespace appointza.Middlewares
                             context.Items["OrganizationId"] = publicSite.organisationid;
                             context.Items["OrganisationLocationId"] = publicSite.id;
 
-                            var organization = await organisationService.GetOrganisationByCustomUrl(customUrlSlug);
-                            if (organization != null)
+                            // Root redirects only need the location GUID. Skip the extra org join on "/".
+                            var isRootRedirect = HttpMethods.IsGet(context.Request.Method)
+                                && (path == "/" || string.IsNullOrEmpty(path));
+                            if (!isRootRedirect)
                             {
-                                context.Items["CurrentOrganization"] = organization;
-                                context.Items["OrganizationName"] = organization.organisationname;
-                                _logger.LogInformation(
-                                    "Found organization: {OrganizationName} (ID: {OrganizationId}) for custom URL: {CustomUrl}",
-                                    organization.organisationname,
-                                    organization.organisationid,
-                                    customUrlSlug);
+                                var organization = await organisationService.GetOrganisationByCustomUrl(customUrlSlug);
+                                if (organization != null)
+                                {
+                                    context.Items["CurrentOrganization"] = organization;
+                                    context.Items["OrganizationName"] = organization.organisationname;
+                                    _logger.LogInformation(
+                                        "Found organization: {OrganizationName} (ID: {OrganizationId}) for custom URL: {CustomUrl}",
+                                        organization.organisationname,
+                                        organization.organisationid,
+                                        customUrlSlug);
+                                }
                             }
                         }
                         else

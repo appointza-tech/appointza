@@ -150,7 +150,7 @@ namespace appointza.Tests
                 false);
 
             Assert.Equal(9, action.recommended_offer_id);
-            Assert.Contains("18002", action.next_action);
+            Assert.Contains("18,002", action.next_action);
             Assert.Contains("Confirm before you commit", action.next_action);
             Assert.Contains(action.offer_matches, match => match.offer_id == 3 && !match.available);
             Assert.DoesNotContain("18001", action.next_action);

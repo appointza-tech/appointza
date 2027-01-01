@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using appointza.Models;
+using appointza.Utils;
 
 namespace appointza.Services
 {
@@ -736,7 +737,7 @@ namespace appointza.Services
 
         static string Money(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
-        static string Inr(decimal value) => "₹" + value.ToString("0.##", CultureInfo.GetCultureInfo("en-IN"));
+        static string Inr(decimal value) => InrFormatter.Format(value);
 
         public static string FingerprintKey(string canonical)
         {

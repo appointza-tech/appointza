@@ -5,6 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
 import { getAppointmentStatusPresentation } from "@/utils/appointmentStatus.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 interface TodayAppointmentCardProps {
   appointment: {
@@ -83,7 +84,7 @@ const TodayAppointmentCard = ({ appointment }: TodayAppointmentCardProps) => {
         <div>
           <p className="text-[11px] font-medium text-[#5b6572]">Price</p>
           <p className="mt-0.5 text-[13px] font-semibold tabular-nums text-[#1a1a1a]">
-            {appointment.price > 0 ? `₹${appointment.price.toLocaleString()}` : "—"}
+            {appointment.price > 0 ? formatAppointzaInr(appointment.price) : "—"}
           </p>
         </div>
       </div>

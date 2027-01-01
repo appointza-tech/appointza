@@ -92,6 +92,7 @@ import {
 import { RegisterCreateSkipButton } from "@/components/onboarding/RegisterCreateSkipButton";
 import { useOrgTemplateAssets } from "@/contexts/OrgTemplateAssetsContext";
 import { compareDateOnly, isDateOnlyAfterToday, toDateOnlyString } from "@/utils/eventDate.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   eventWhenBadge,
   formatOrganizationEventMetaLine,
@@ -1178,10 +1179,10 @@ const OrganizationServices = () => {
                               serviceItem.show_price === false
                                 ? "Hidden"
                                 : s.offer > 0 && s.offer < Math.min(s.weekday || s.offer, s.weekend || s.offer)
-                                  ? `₹${s.offer.toLocaleString("en-IN")}`
+                                  ? `${formatAppointzaInr(s.offer)}`
                                   : s.different
-                                    ? `₹${s.weekday.toLocaleString("en-IN")} · ₹${s.weekend.toLocaleString("en-IN")}`
-                                    : `₹${s.weekday.toLocaleString("en-IN")}`;
+                                    ? `${formatAppointzaInr(s.weekday)} · ${formatAppointzaInr(s.weekend)}`
+                                    : `${formatAppointzaInr(s.weekday)}`;
                             return (
                               <TableRow
                                 key={serviceItem.id}
@@ -1267,7 +1268,7 @@ const OrganizationServices = () => {
                           serviceItem.show_price === false
                             ? durationLabel || "Price hidden"
                             : starting > 0
-                              ? `₹${starting.toLocaleString("en-IN")}${durationLabel ? ` · ${durationLabel}` : ""}`
+                              ? `${formatAppointzaInr(starting)}${durationLabel ? ` · ${durationLabel}` : ""}`
                               : durationLabel || "Set price";
 
                         return (
@@ -1498,7 +1499,7 @@ const OrganizationServices = () => {
                                 </TableCell>
                                 <TableCell className="px-4 py-3 text-[13px] tabular-nums text-[#1a1a1a]">
                                   {eventItem.entry_amount > 0
-                                    ? `₹${eventItem.entry_amount.toLocaleString("en-IN")}`
+                                    ? `${formatAppointzaInr(eventItem.entry_amount)}`
                                     : "—"}
                                 </TableCell>
                                 <TableCell className="px-4 py-3 text-[13px] text-[#344054]">
@@ -1592,7 +1593,7 @@ const OrganizationServices = () => {
                                 </span>
                                 {eventItem.entry_amount > 0 ? (
                                   <span className="text-sm font-semibold tabular-nums text-appointza-navy">
-                                    From ₹{eventItem.entry_amount.toLocaleString("en-IN")}
+                                    From {formatAppointzaInr(eventItem.entry_amount)}
                                   </span>
                                 ) : null}
                               </div>

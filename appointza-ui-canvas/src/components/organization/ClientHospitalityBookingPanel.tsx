@@ -13,6 +13,7 @@ import {
 import { formatRoomTypeLabel } from "@/utils/roomAmenities.util";
 import { useToast } from "@/hooks/use-toast";
 import type { HospitalityPackage } from "@/models/hospitality.model";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 function todayIsoLocal(): string {
   const d = new Date();
@@ -40,7 +41,7 @@ function pickNum(obj: Record<string, unknown>, ...keys: string[]): number {
 }
 
 function formatInr(amount: number) {
-  return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  return `${formatAppointzaInr(amount)}`;
 }
 
 function normalizeTime(value: string, fallback: string): string {

@@ -98,7 +98,7 @@ public class ProdScaleArchitectureTests
     [Fact]
     public async Task PublicOrgCache_MemoryFallbackRoundTripAndInvalidate()
     {
-        var cache = new PublicOrgCache(new MemoryCache(new MemoryCacheOptions()), NullLogger<PublicOrgCache>.Instance);
+        var cache = new PublicOrgCache(new MemoryCache(new MemoryCacheOptions()));
         var detail = new OrganisationDetail { organisationid = 26, organisationname = "Aura" };
         await cache.SetAsync(PublicOrgCache.SlugKey("aura"), detail);
         var hit = await cache.GetAsync<OrganisationDetail>(PublicOrgCache.SlugKey("aura"));

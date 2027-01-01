@@ -1,3 +1,4 @@
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   ResponsiveContainer,
   LineChart,
@@ -126,9 +127,9 @@ export default function DashboardChartsPanel({
             <BarChart data={revenueMonthBars} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#F5F0EB" vertical={false} />
               <XAxis dataKey="name" tick={{ fill: "#78716c", fontSize: 12 }} />
-              <YAxis tick={{ fill: "#78716c", fontSize: 12 }} tickFormatter={(v) => `₹${v}`} width={52} />
+              <YAxis tick={{ fill: "#78716c", fontSize: 12 }} tickFormatter={(v) => formatAppointzaInr(Number(v))} width={64} />
               <RechartsTooltip
-                formatter={(v: number) => [`₹${Number(v).toLocaleString("en-IN")}`, "Revenue"]}
+                formatter={(v: number) => [`${formatAppointzaInr(Number(v))}`, "Revenue"]}
                 contentStyle={{ borderRadius: "12px", borderColor: "#E7E5E4" }}
               />
               <Bar

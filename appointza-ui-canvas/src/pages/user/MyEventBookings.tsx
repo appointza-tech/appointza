@@ -32,7 +32,7 @@ import { useToast } from "@/hooks/use-toast";
 import { track } from "@/lib/analytics";
 import { decodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
 import { formatEventDateLong, compareDateOnly, todayDateOnlyString } from "@/utils/eventDate.util";
-import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
+import { formatAppointzaDate, formatAppointzaInr, formatRoomStayStatus } from "@/utils/appointzaFormatters";
 import { resolveNormalizedRoomStayState, todayIstIso } from "@/utils/customerDashboardStats.util";
 import { paymentLabel } from "@/utils/paymentLabel.util";
 import { cn } from "@/lib/utils";
@@ -816,7 +816,7 @@ const MyEventBookings: React.FC = () => {
                               {room.total > 0 ? (
                                 <div>
                                   <span className="font-semibold text-gray-900">Amount:</span>{" "}
-                                  ₹{room.total.toLocaleString()}
+                                  {formatAppointzaInr(room.total)}
   
                               </div>
                               ) : null}
@@ -946,7 +946,7 @@ const MyEventBookings: React.FC = () => {
                             {booking.total_amount != null && booking.total_amount > 0 ? (
                               <div>
                                 <span className="font-semibold text-gray-900">Amount:</span>{" "}
-                                ₹{booking.total_amount.toLocaleString()}
+                                {formatAppointzaInr(booking.total_amount)}
 
                               </div>
                             ) : null}
@@ -1202,9 +1202,9 @@ const MyEventBookings: React.FC = () => {
                     {roomDetails.pay_at_property
                       ? "Pay at property"
                       : roomDetails.total > 0
-                        ? `₹${roomDetails.total.toLocaleString("en-IN")}${
+                        ? `${formatAppointzaInr(roomDetails.total)}${
                             roomDetails.balance > 0
-                              ? ` · ₹${roomDetails.balance.toLocaleString("en-IN")} due`
+                              ? ` · ${formatAppointzaInr(roomDetails.balance)} due`
                               : " · Paid"
                           }`
                         : "—"}

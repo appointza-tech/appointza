@@ -24,6 +24,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 const UserEvents: React.FC = () => {
   const [events, setEvents] = useState<Event[]>([]);
@@ -350,7 +351,7 @@ const UserEvents: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <IndianRupee className="h-4 w-4 text-muted-foreground" />
                         <span className="text-muted-foreground">
-                          ₹{event.entry_amount.toLocaleString()}
+                          {formatAppointzaInr(event.entry_amount)}
                         </span>
                       </div>
                     )}

@@ -137,7 +137,10 @@ public static class MarketingSpaRouting
     {
         var normalized = NormalizeMarketingPath(path);
         if (normalized == "/")
-            return null;
+        {
+            var home = Path.Combine(wwwroot, "index.html");
+            return File.Exists(home) ? "index.html" : null;
+        }
 
         var relative = $"{normalized.TrimStart('/')}/index.html".Replace('\\', '/');
         var physical = Path.Combine(wwwroot, relative.Replace('/', Path.DirectorySeparatorChar));

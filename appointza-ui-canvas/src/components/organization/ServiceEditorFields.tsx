@@ -7,6 +7,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import { OrganisationServices } from "@/models/organisationservices.model";
 import { ServicePricingFields } from "@/components/organization/ServicePricingFields";
 import { OrgImageAssetField } from "@/components/organization/OrgImageAssetField";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   serviceFormInputClass,
   serviceFormLabelClass,
@@ -178,7 +179,7 @@ export function ComboEditorFields({
                     <span className="font-medium text-appointza-navy">{serviceItem.Servicename}</span>
                     {serviceItem.show_price !== false && (
                       <span className="text-sm text-stone-500">
-                        ₹{serviceItem.prize.toLocaleString("en-IN")}
+                        {formatAppointzaInr(serviceItem.prize)}
                       </span>
                     )}
                   </div>
@@ -189,8 +190,8 @@ export function ComboEditorFields({
         </div>
         {selectedComboServices.length > 0 ? (
           <p className="text-xs text-stone-500">
-            {selectedComboServices.length} selected · list price ₹
-            {selectedComboServices.reduce((sum, item) => sum + item.prize, 0).toLocaleString("en-IN")}
+            {selectedComboServices.length} selected · list price
+            {formatAppointzaInr(selectedComboServices.reduce((sum, item) => sum + item.prize, 0))}
           </p>
         ) : (
           <p className="text-xs text-stone-500">Choose at least 2 services.</p>
