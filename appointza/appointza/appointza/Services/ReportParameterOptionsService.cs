@@ -101,6 +101,7 @@ namespace appointza.Services
                     SELECT id::text AS value, COALESCE(event_name, 'Event ' || id::text) AS label
                     FROM events
                     WHERE organisation_id = @organisation_id
+                      AND COALESCE(isactive, TRUE) = TRUE
                       AND COALESCE(status, 'active') <> 'cancelled'
                     ORDER BY event_name;", organisationId),
                 "lead_status" or "booking_status" => new List<ReportOptionItem>

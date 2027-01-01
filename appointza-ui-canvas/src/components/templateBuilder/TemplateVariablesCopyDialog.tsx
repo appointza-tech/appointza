@@ -139,8 +139,9 @@ export default function TemplateVariablesCopyDialog({
       userEmail: user?.email,
       theme,
       siteFor: description,
+      chips: selectedChips,
     }),
-    [user, organisationName, organisationLogoId, locationId, locationName, theme, description],
+    [user, organisationName, organisationLogoId, locationId, locationName, theme, description, selectedChips],
   );
 
   const aiPromptText = useMemo(

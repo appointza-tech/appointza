@@ -1,3 +1,4 @@
+using appointza.Authentication.Utils;
 using Microsoft.AspNetCore.Mvc;
 using appointza.Models;
 using appointza.Services;
@@ -7,15 +8,18 @@ namespace appointza.ApiControllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authenticate]
     public class PaymentController : ControllerBase
     {
         private readonly PaymentService paymentService;
         private readonly ILogger<PaymentController> logger;
+        private readonly IConfiguration configuration;
 
-        public PaymentController(PaymentService paymentService, ILogger<PaymentController> logger)
+        public PaymentController(PaymentService paymentService, ILogger<PaymentController> logger, IConfiguration configuration)
         {
             this.paymentService = paymentService;
             this.logger = logger;
+            this.configuration = configuration;
         }
 
         [HttpPost("CreateOrder")]
@@ -104,6 +108,46 @@ namespace appointza.ApiControllers
                     isvalid = false, 
                     message = ApiErrorResponse.MessageOrSafe(ex, "Request failed.") 
                 });
+            }
+        }
+
+        /// <summary>
+        /// Razorpay server-to-server webhook for payment.captured / payment.failed reconciliation.
+        /// Configure Razorpay:WebhookSecret in appsettings/environment and point Razorpay Dashboard webhook to /api/Payment/Webhook.
+        /// </summary>
+        [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+        [HttpPost("Webhook")]
+        public async Task<IActionResult> Webhook()
+        {
+            var webhookSecret = configuration["Razorpay:WebhookSecret"]?.Trim();
+            if (string.IsNullOrEmpty(webhookSecret))
+            {
+                logger.LogWarning("Razorpay webhook received but Razorpay:WebhookSecret is not configured.");
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Webhook secret not configured." });
+            }
+
+            string rawBody;
+            using (var reader = new StreamReader(Request.Body, System.Text.Encoding.UTF8))
+            {
+                rawBody = await reader.ReadToEndAsync();
+            }
+
+            var signature = Request.Headers["X-Razorpay-Signature"].FirstOrDefault() ?? "";
+            if (!PaymentService.VerifyWebhookSignature(rawBody, signature, webhookSecret))
+            {
+                logger.LogWarning("Razorpay webhook rejected due to invalid signature.");
+                return Unauthorized(new { error = "Invalid webhook signature." });
+            }
+
+            try
+            {
+                var outcome = await paymentService.HandleWebhookEventAsync(rawBody);
+                return Ok(new { ok = true, outcome });
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Error processing Razorpay webhook");
+                return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Webhook processing failed." });
             }
         }
     }

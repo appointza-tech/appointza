@@ -1,15 +1,5 @@
 import type { OrganisationRoom, RoomStayRecord } from "@/models/hospitality.model";
-import { statusLabel } from "@/models/hospitality.model";
-import { formatRoomStayStatus } from "@/utils/appointzaFormatters";
-
-const INACTIVE_BOOKING_STATUSES = new Set(["available", "maintenance", "blocked"]);
-
-export function roomHasActiveBooking(room: OrganisationRoom): boolean {
-  if (room.has_active_booking) return true;
-  const hasGuest = Boolean(room.guest?.name?.trim() || room.guest?.phone?.trim());
-  const status = (room.status || "").toLowerCase();
-  return hasGuest || !INACTIVE_BOOKING_STATUSES.has(status);
-}
+import { formatAppointzaInr, formatRoomStayStatus } from "@/utils/appointzaFormatters";
 
 function collectStays(room: OrganisationRoom | null | undefined): RoomStayRecord[] {
   if (!room) return [];
@@ -152,8 +142,8 @@ export function roomPaymentSummary(room: OrganisationRoom): string {
   const paid = room.payment?.paid ?? 0;
   const balance = room.payment?.balance ?? Math.max(0, total - paid);
   if (total <= 0) return "—";
-  if (balance <= 0) return `Paid · ₹${paid.toLocaleString("en-IN")}`;
-  return `₹${paid.toLocaleString("en-IN")} paid · ₹${balance.toLocaleString("en-IN")} due`;
+  if (balance <= 0) return `Paid · ${formatAppointzaInr(paid)}`;
+  return `${formatAppointzaInr(paid)} paid · ${formatAppointzaInr(balance)} due`;
 }
 
 export function roomStatusDisplay(room: OrganisationRoom): string {
@@ -162,7 +152,7 @@ export function roomStatusDisplay(room: OrganisationRoom): string {
   return formatRoomStayStatus(raw, active?.closed);
 }
 
-export function isOccupyingStayRecord(stay: RoomStayRecord | null | undefined): boolean {
+function isOccupyingStayRecord(stay: RoomStayRecord | null | undefined): boolean {
   if (!stay || stay.closed) return false;
   const status = (stay.status || "").trim().toLowerCase();
   return status !== "cancelled" && status !== "no_show" && status !== "checked_out";
@@ -309,30 +299,11 @@ export function formatRoomPricingRateSummary(
 ): string {
   const weekday = Number(pricing?.price_per_night ?? 0);
   const weekend = Number(pricing?.weekend_price ?? 0);
-  const fmt = (v: number) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  const fmt = (v: number) => `${formatAppointzaInr(v)}`;
   if (weekday > 0 && weekend > 0 && weekend !== weekday) {
     return `${fmt(weekday)}/night · ${fmt(weekend)}/night (Fri–Sun)`;
   }
   if (weekday > 0) return `${fmt(weekday)}/night`;
   if (weekend > 0) return `${fmt(weekend)}/night (Fri–Sun)`;
   return "";
-}
-
-export function roomMatchesSearch(room: OrganisationRoom, searchTerm: string): boolean {
-  const q = searchTerm.trim().toLowerCase();
-  if (!q) return true;
-  const haystack = [
-    roomGuestName(room),
-    roomGuestPhone(room),
-    room.guest?.email,
-    room.room_number,
-    room.room_name,
-    room.booking?.booking_id,
-    room.status,
-    roomStatusDisplay(room),
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  return haystack.includes(q);
 }

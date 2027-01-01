@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Calendar, FileText, Clock, User, Image as ImageIcon, File, Eye, Plus, Loader2, Upload, X, Pencil, Settings2 } from "lucide-react";
+import { Calendar, FileText, Clock, User, File, Eye, Plus, Loader2, Upload, X, Pencil, Settings2 } from "lucide-react";
 import { format } from "date-fns";
 import { BookedAppoinmentRes, SearchAppointmentByMobileReq } from "@/models/appoinment.model";
 import { AppointmentRecord } from "@/models/appointmentrecord.model";
@@ -34,6 +34,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
 import { getAppointmentStatusLabel } from "@/utils/appointmentStatus.util";
+import { formatAppointmentTime, parseDotNetTimeSpanToMilliseconds } from "@/utils/appointmentTime.util";
 
 interface EnhancedTimelineProps {
   appointments: BookedAppoinmentRes[];
@@ -805,12 +806,24 @@ const EnhancedTimeline = ({
           
           const aptDate = parseDateFromApi(apt.appoinmentdate);
           if (!isNaN(aptDate.getTime())) {
+            const slotMs = parseDotNetTimeSpanToMilliseconds(apt.fromtime);
+            const displayTimestamp =
+              slotMs != null && Number.isFinite(slotMs)
+                ? new Date(
+                    aptDate.getFullYear(),
+                    aptDate.getMonth(),
+                    aptDate.getDate(),
+                    Math.floor(slotMs / 3600000),
+                    Math.floor((slotMs % 3600000) / 60000),
+                    0,
+                  )
+                : aptDate;
             timelineItems.push({
               id: `appointment-${apt.id}-${dateIndex}-${itemIndex}`,
               type: "appointment",
               title: `Appointment: ${serviceNames}`,
-              description: `Status: ${getAppointmentStatusLabel(apt.statuscode)} | Staff: ${apt.staffname || "—"} | Time: ${apt.fromtime || "—"}`,
-              timestamp: aptDate,
+              description: `Status: ${getAppointmentStatusLabel(apt.statuscode)} | Staff: ${apt.staffname || "—"}`,
+              timestamp: displayTimestamp,
               staff: apt.staffname || "",
               appointment: apt
             });
@@ -938,7 +951,9 @@ const EnhancedTimeline = ({
                         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#9aa3af]">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-3 w-3" aria-hidden />
-                            {format(item.timestamp, "h:mm a")}
+                            {item.appointment?.fromtime
+                              ? formatAppointmentTime(item.appointment.fromtime) || format(item.timestamp, "h:mm a")
+                              : format(item.timestamp, "h:mm a")}
                           </span>
                           {item.staff ? (
                             <span className="inline-flex items-center gap-1">

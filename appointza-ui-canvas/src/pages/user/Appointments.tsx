@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import { AppoinmentService } from "@/services/appoinment.service";
 import { BookedAppoinmentRes, UpdateStatusReq, UpdatePaymentReq } from "@/models/appoinment.model";
@@ -31,7 +32,7 @@ import {
   isUpcomingAppointmentStatus,
   normalizeAppointmentStatusCode,
 } from "@/utils/appointmentStatus.util";
-import { formatAppointzaDate } from "@/utils/appointzaFormatters";
+import { formatAppointzaDate, formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 /** Shared shell — soft elevation, warm hover, top accent (matches Appointza / Explore tone). */
 const appointmentCardClassName =
@@ -155,6 +156,9 @@ const UserAppointments = () => {
       const req = new UpdateStatusReq();
       req.appoinmentid = selectedAppointment.id;
       req.statuscode = 'CANCELLED';
+      req.organisationid = selectedAppointment.organizationid || 0;
+      req.organisationlocationid = selectedAppointment.organisationlocationid || 0;
+      req.cancellationreason = cancelReason.trim() || 'Cancelled by customer';
 
       await appointmentService.UpdateStatus(req);
 
@@ -167,7 +171,7 @@ const UserAppointments = () => {
 
       toast({
         title: "Success",
-        description: "Appointment cancelled successfully",
+        description: (track("booking_cancelled", { booking_type: "appointment", org_id: selectedAppointment?.organizationid || undefined }), "Appointment cancelled successfully"),
         variant: "default"
       });
     } catch (error) {
@@ -267,7 +271,7 @@ const UserAppointments = () => {
   };
 
   // Format time
-  const formatTime = (timeString: string) => {
+  const formatTime = (timeString: string | Date) => {
     const time = new Date(`1970-01-01T${timeString}`);
     return time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
@@ -434,7 +438,7 @@ const UserAppointments = () => {
                                 <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-50/90 px-3.5 py-3 ring-1 ring-zinc-100/90">
                                   <span className="text-sm font-medium text-zinc-600">Total</span>
                                   <span className="text-lg font-semibold tabular-nums tracking-tight text-zinc-900">
-                                    ₹{total.toLocaleString("en-IN")}
+                                    {formatAppointzaInr(total)}
                                   </span>
                                 </div>
                               ) : null}
@@ -452,7 +456,7 @@ const UserAppointments = () => {
                                           .join(",");
                                         const svcQuery = serviceIds ? `&serviceIds=${encodeURIComponent(serviceIds)}` : "";
                                         navigate(
-                                          `/book-appointment/${appointment.organizationid}/${appointment.organisationlocationid}?reschedule=${appointment.id}${svcQuery}`,
+                                          (track("booking_rescheduled", { booking_type: "appointment", org_id: appointment.organizationid || undefined }), `/book-appointment/${appointment.organizationid}/${appointment.organisationlocationid}?reschedule=${appointment.id}${svcQuery}`),
                                         );
                                       }}
                                     >
@@ -616,7 +620,7 @@ const UserAppointments = () => {
                             <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-50/90 px-3.5 py-3 ring-1 ring-zinc-100/90">
                               <span className="text-sm font-medium text-zinc-600">Total</span>
                               <span className="text-lg font-semibold tabular-nums tracking-tight text-zinc-900">
-                                ₹{total.toLocaleString("en-IN")}
+                                {formatAppointzaInr(total)}
                               </span>
                             </div>
                           </div>
@@ -786,7 +790,7 @@ const UserAppointments = () => {
 
         {/* Payment Dialog */}
         <Dialog open={showPaymentDialog} onOpenChange={setShowPaymentDialog}>
-          <DialogContent className="max-w-[95vw] sm:max-w-md rounded-3xl border-gray-200">
+          <DialogContent data-clarity-mask="true" className="max-w-[95vw] sm:max-w-md rounded-3xl border-gray-200">
             <DialogHeader>
               <DialogTitle className="text-lg sm:text-xl font-semibold">Payment</DialogTitle>
               <DialogDescription className="text-sm text-gray-500">

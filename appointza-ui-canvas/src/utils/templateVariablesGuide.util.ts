@@ -1,549 +1,5 @@
-import { buildBookAppointmentPath, buildRoomBookPath } from "@/utils/templateBookingNav.util";
-import { environment, getApiBaseUrl, getUiBaseUrl } from "@/utils/environment";
-
-export type TemplateVariableGroup = {
-  title: string;
-  items: { token: string; description: string; example?: string }[];
-};
-
-/** Page sections aligned with Live — Business / Hospitality builder blocks. */
-export const TEMPLATE_PAGE_SECTIONS = [
-  {
-    name: "Business home",
-    summary: "Name, tagline, logo, about text, Book button",
-    variables: [
-      "{{organisationdetail.id}}",
-      "{{organisationdetail.name}}",
-      "{{organisationdetail.tagline}}",
-      "{{organisationdetail.notes}}",
-      "{{organisation.notes}}",
-      "{{OrganisationNotes}}",
-      "{{organisationdetail.gstnumber}}",
-      "{{organisationemail}}",
-      "{{#organizationlogo}}",
-      "{{ORGANISATION_LOGO_URL}}",
-      "{{organisationdetail.organisationlogo}}",
-      "{{/organizationlogo}}",
-      "{{BOOKNOWURL}}",
-      "{{currentyear}}",
-    ],
-  },
-  {
-    name: "Location",
-    summary: "Address, map embed, phone, Google Maps link",
-    variables: [
-      "{{locationdetail.id}}",
-      "{{locationdetail.name}}",
-      "{{locationdetail.addressline1}}",
-      "{{#addressline2}}{{locationdetail.addressline2}}{{/addressline2}}",
-      "{{locationdetail.city}}",
-      "{{locationdetail.state}}",
-      "{{#country}}{{locationdetail.country}}{{/country}}",
-      "{{locationdetail.pincode}}",
-      "{{locationdetail.mobile}}",
-      "{{#googlemaps}}{{locationdetail.googlelocation}}{{/googlemaps}}",
-      "{{#coordinates}}{{locationdetail.latitude}},{{locationdetail.longitude}}{{/coordinates}}",
-    ],
-  },
-  {
-    name: "Services catalog",
-    summary: "Service catalog — section title OUTSIDE loop; ONE card per {{#orgnaisatinservice}} iteration",
-    variables: [
-      "{{#orgnaisatinservice}}",
-      "{{Servicename}}",
-      "{{prize}}",
-      "{{timetaken}}",
-      "{{notes}}",
-      "{{service_id}}",
-      "{{SERVICE_BOOK_URL}}",
-      "{{#service_image_id}}",
-      "{{SERVICE_IMAGE_URL}}",
-      "{{service_image_id}}",
-      "{{/service_image_id}}",
-      "{{/orgnaisatinservice}}",
-    ],
-  },
-  {
-    name: "Working hours",
-    summary: "Opening hours / timings",
-    variables: [
-      "{{#OrganisationServiceTiming}}",
-      "{{day_name}}",
-      "{{day_of_week}}",
-      "{{start_time}}",
-      "{{end_time}}",
-      "{{/OrganisationServiceTiming}}",
-    ],
-  },
-  {
-    name: "Events & workshops",
-    summary: "Public events list with register links",
-    variables: [
-      "{{#hasevents}}",
-      "{{#events}}",
-      "{{event_name}}",
-      "{{event_date}}",
-      "{{from_date}}",
-      "{{#to_date}}{{to_date}}{{/to_date}}",
-      "{{entry_amount}}",
-      "{{remainingslot}}",
-      "{{description}}",
-      "{{status}}",
-      "{{EVENTBOOKURL}}",
-      "{{#event_image_id}}",
-      "{{EVENT_IMAGE_URL}}",
-      "{{event_image_id}}",
-      "{{event_image_url}}",
-      "{{/event_image_id}}",
-      "{{/events}}",
-      "{{/hasevents}}",
-    ],
-  },
-  {
-    name: "Amenities / facilities",
-    summary: "Facility checklist — show section only if amenities exist",
-    variables: ["{{#facilities}}", "{{facility_displaytext}}", "{{/facilities}}"],
-  },
-  {
-    name: "Photo gallery",
-    summary: "Location photo grid — prefer LOCATION_IMAGE_URL",
-    variables: [
-      "{{#locationimages}}",
-      "{{LOCATION_IMAGE_URL}}",
-      "{{location_image_id}}",
-      "{{/locationimages}}",
-    ],
-  },
-  {
-    name: "Video gallery",
-    summary: "Location video gallery — show only when video URLs exist",
-    variables: [
-      "{{#locationvideos}}",
-      "{{LOCATION_VIDEO_EMBED_URL}}",
-      "{{LOCATION_VIDEO_URL}}",
-      "{{/locationvideos}}",
-    ],
-  },
-  {
-    name: "Customer reviews",
-    summary: "Customer reviews (shows when review data exists) — prefer static Testimonials for editable quotes",
-    variables: ["{{#reviews}}", "{{rating_stars}}", "{{comment}}", "{{/reviews}}"],
-  },
-  {
-    name: "Rooms (Hospitality)",
-    summary: "Bookable rooms — wrap with {{#hasrooms}}; one card per {{#rooms}}",
-    variables: [
-      "{{#hasrooms}}",
-      "{{#rooms}}",
-      "{{room.id}}",
-      "{{room.room_number}}",
-      "{{room.room_name}}",
-      "{{room.name}}",
-      "{{room.type}}",
-      "{{room.capacity}}",
-      "{{room.price}}",
-      "{{room.main_photo}}",
-      "{{room.video_url}}",
-      "{{room.status}}",
-      "{{room.status_label}}",
-      "{{#if_room_available}}",
-      "{{ROOM_BOOK_URL}}",
-      "{{/if_room_available}}",
-      "{{#if_room_unavailable}}",
-      "{{/if_room_unavailable}}",
-      "{{/rooms}}",
-      "{{/hasrooms}}",
-    ],
-  },
-  {
-    name: "Policies (Hospitality)",
-    summary: "Check-in/out, cancellation & payment policies",
-    variables: [
-      "{{hospitality.check_in_time}}",
-      "{{hospitality.check_out_time}}",
-      "{{hospitality.cancellation_policy}}",
-      "{{hospitality.payment_policy}}",
-      "{{organisation.check_in_time}}",
-      "{{organisation.check_out_time}}",
-      "{{organisation.cancellation_policy}}",
-      "{{organisation.payment_policy}}",
-    ],
-  },
-  {
-    name: "Packages (Hospitality)",
-    summary: "Stay packages — wrap with {{#haspackages}}",
-    variables: [
-      "{{#haspackages}}",
-      "{{#packages}}",
-      "{{package.id}}",
-      "{{package.name}}",
-      "{{package.price}}",
-      "{{package.description}}",
-      "{{package.badge}}",
-      "{{package.image_url}}",
-      "{{package.minimum_nights}}",
-      "{{package.max_guests}}",
-      "{{package.room_type}}",
-      "{{package.includes}}",
-      "{{PACKAGE_BOOK_URL}}",
-      "{{/packages}}",
-      "{{/haspackages}}",
-    ],
-  },
-  {
-    name: "Food menu (Hospitality)",
-    summary: "Meals & dining — wrap with {{#hasfoodmenu}}",
-    variables: [
-      "{{#hasfoodmenu}}",
-      "{{#food_menu}}",
-      "{{food.meal}}",
-      "{{food.title}}",
-      "{{food.description}}",
-      "{{food.cuisines}}",
-      "{{/food_menu}}",
-      "{{/hasfoodmenu}}",
-    ],
-  },
-  {
-    name: "Nearby places (Hospitality)",
-    summary: "Local attractions — wrap with {{#hasnearby}}",
-    variables: [
-      "{{#hasnearby}}",
-      "{{#nearby_places}}",
-      "{{place.name}}",
-      "{{place.distance}}",
-      "{{place.travel_time}}",
-      "{{place.icon}}",
-      "{{place.image_url}}",
-      "{{place.map_url}}",
-      "{{/nearby_places}}",
-      "{{/hasnearby}}",
-    ],
-  },
-  {
-    name: "Guest services (Hospitality)",
-    summary: "Guest add-ons — wrap with {{#hasguestservices}}",
-    variables: [
-      "{{#hasguestservices}}",
-      "{{#guest_services}}",
-      "{{guest.name}}",
-      "{{guest.price}}",
-      "{{guest.description}}",
-      "{{guest.category}}",
-      "{{guest.icon}}",
-      "{{/guest_services}}",
-      "{{/hasguestservices}}",
-    ],
-  },
-] as const;
-
-export const TEMPLATE_VARIABLE_GROUPS: TemplateVariableGroup[] = [
-  {
-    title: "Organisation",
-    items: [
-      { token: "{{organisationdetail.id}}", description: "Organisation ID" },
-      { token: "{{organisationdetail.name}}", description: "Business name" },
-      { token: "{{organisationdetail.tagline}}", description: "Tagline" },
-      { token: "{{organisationdetail.notes}}", description: "About / description" },
-      { token: "{{organisation.notes}}", description: "About alias (same as organisationdetail.notes)" },
-      { token: "{{OrganisationNotes}}", description: "About alias (same as organisationdetail.notes)" },
-      {
-        token: "{{organisationdetail.gstnumber}}",
-        description: "GST number — use this token (not organisationgstnumber)",
-      },
-      {
-        token: "{{#gstnumber}} ... {{/gstnumber}}",
-        description: "Show GST block only when gstnumber is set",
-      },
-      {
-        token: "{{organisationemail}}",
-        description: "Organisation email (may be empty — optional; spelling is organisationemail)",
-      },
-      {
-        token: "{{#organizationlogo}} ... {{/organizationlogo}}",
-        description: "Show logo only if uploaded — wrap the img tag inside this block",
-        example:
-          '{{#organizationlogo}}<img src="{{ORGANISATION_LOGO_URL}}" alt="{{organisationdetail.name}}" style="max-height:56px;width:auto;object-fit:contain" />{{/organizationlogo}}',
-      },
-      {
-        token: "{{ORGANISATION_LOGO_URL}}",
-        description: "Full logo image URL (prefer this inside {{#organizationlogo}})",
-      },
-      {
-        token: "{{organisationdetail.organisationlogo}}",
-        description: "Logo file ID (optional — prefer {{ORGANISATION_LOGO_URL}})",
-      },
-      { token: "{{currentyear}}", description: "Footer year (auto)" },
-      {
-        token: "{{organisation.check_in_time}} / {{organisation.cancellation_policy}} / …",
-        description: "Optional hospitality policy aliases (same values as hospitality.*)",
-      },
-    ],
-  },
-  {
-    title: "Location",
-    items: [
-      { token: "{{locationdetail.id}}", description: "Location ID" },
-      { token: "{{locationdetail.name}}", description: "Location name" },
-      { token: "{{locationdetail.addressline1}}", description: "Street address" },
-      { token: "{{locationdetail.addressline2}}", description: "Address line 2" },
-      { token: "{{locationdetail.city}}", description: "City" },
-      { token: "{{locationdetail.state}}", description: "State" },
-      { token: "{{locationdetail.country}}", description: "Country" },
-      { token: "{{locationdetail.pincode}}", description: "PIN / postal code" },
-      { token: "{{locationdetail.latitude}}", description: "Latitude" },
-      { token: "{{locationdetail.longitude}}", description: "Longitude" },
-      { token: "{{locationdetail.googlelocation}}", description: "Google Maps link URL (use in <a href>, never iframe src)" },
-      { token: "{{locationdetail.mobile}}", description: "Phone / WhatsApp" },
-      { token: "{{#googlemaps}} ... {{/googlemaps}}", description: "Maps link — only if set" },
-      { token: "{{#coordinates}} ... {{/coordinates}}", description: "Lat/lng map embed — only if set" },
-      { token: "{{#country}} ... {{/country}}", description: "Country — only if set" },
-      { token: "{{#addressline2}} ... {{/addressline2}}", description: "Line 2 — only if set" },
-    ],
-  },
-  {
-    title: "Booking URLs",
-    items: [
-      {
-        token: "{{BOOKNOWURL}}",
-        description: "General book-appointment link (org + location)",
-        example: '<a href="{{BOOKNOWURL}}" data-appointza-book>Book now</a>',
-      },
-      {
-        token: "{{SERVICE_BOOK_URL}}",
-        description: "Per-service book link — use INSIDE {{#orgnaisatinservice}}, not BOOKNOWURL",
-        example: '<a href="{{SERVICE_BOOK_URL}}" data-appointza-book>Book</a>',
-      },
-      { token: "{{EVENTBOOKURL}}", description: "Event registration link (inside {{#events}})" },
-      {
-        token: "{{ROOM_BOOK_URL}}",
-        description: "Book this room (inside {{#rooms}}, when available)",
-        example: '<a href="{{ROOM_BOOK_URL}}">Book this room</a>',
-      },
-      {
-        token: "{{PACKAGE_BOOK_URL}}",
-        description: "Book this package (inside {{#packages}})",
-        example: '<a href="{{PACKAGE_BOOK_URL}}">Book package</a>',
-      },
-    ],
-  },
-  {
-    title: "Services",
-    items: [
-      {
-        token: "{{#orgnaisatinservice}} ... {{/orgnaisatinservice}}",
-        description: "Repeat ONE service card only — never put section headers inside this loop",
-      },
-      { token: "{{Servicename}}", description: "Service name" },
-      { token: "{{prize}}", description: "Price" },
-      { token: "{{timetaken}}", description: "Duration (minutes)" },
-      { token: "{{notes}}", description: "Description" },
-      { token: "{{service_id}}", description: "Service ID (inside service loop)" },
-      {
-        token: "{{SERVICE_BOOK_URL}}",
-        description: "Book link for this service (org + location + service id)",
-      },
-      {
-        token: "{{SERVICE_IMAGE_URL}}",
-        description: "Full service image URL (inside service loop, when image exists)",
-        example:
-          '{{#service_image_id}}<img src="{{SERVICE_IMAGE_URL}}" alt="{{Servicename}}" style="max-height:200px;width:100%;object-fit:cover" />{{/service_image_id}}',
-      },
-      {
-        token: "{{#service_image_id}} ... {{/service_image_id}}",
-        description: "Show service image only when an image exists",
-      },
-      { token: "{{service_image_id}}", description: "Service image id/url (prefer {{SERVICE_IMAGE_URL}})" },
-    ],
-  },
-  {
-    title: "Working hours",
-    items: [
-      { token: "{{#OrganisationServiceTiming}} ... {{/OrganisationServiceTiming}}", description: "One row per day" },
-      { token: "{{day_name}}", description: "Day name" },
-      { token: "{{day_of_week}}", description: "Day number (1–7)" },
-      { token: "{{start_time}}", description: "Opens" },
-      { token: "{{end_time}}", description: "Closes" },
-    ],
-  },
-  {
-    title: "Events",
-    items: [
-      { token: "{{#hasevents}} ... {{/hasevents}}", description: "Wrap events section — hidden if no events" },
-      { token: "{{#events}} ... {{/events}}", description: "One card per event" },
-      { token: "{{event_name}}", description: "Event title" },
-      { token: "{{event_date}}", description: "Date" },
-      { token: "{{from_date}}", description: "Start date" },
-      { token: "{{to_date}}", description: "End date" },
-      { token: "{{#to_date}} ... {{/to_date}}", description: "Show end date only when set" },
-      { token: "{{entry_amount}}", description: "Ticket price" },
-      { token: "{{remainingslot}}", description: "Remaining slots" },
-      { token: "{{description}}", description: "Event description" },
-      { token: "{{status}}", description: "Event status" },
-      { token: "{{EVENTBOOKURL}}", description: "Register link" },
-      {
-        token: "{{EVENT_IMAGE_URL}}",
-        description: "Full event image URL (inside events loop)",
-        example:
-          '{{#event_image_id}}<img src="{{EVENT_IMAGE_URL}}" alt="{{event_name}}" style="max-height:200px;width:100%;object-fit:cover" />{{/event_image_id}}',
-      },
-      { token: "{{#event_image_id}} ... {{/event_image_id}}", description: "Show event image only when set" },
-      { token: "{{event_image_id}}", description: "Event image id/url (prefer {{EVENT_IMAGE_URL}})" },
-      { token: "{{event_image_url}}", description: "Event image URL alias" },
-    ],
-  },
-  {
-    title: "Facilities",
-    items: [
-      { token: "{{#facilities}} ... {{/facilities}}", description: "Hidden if no amenities" },
-      { token: "{{facility_displaytext}}", description: "Amenity label" },
-    ],
-  },
-  {
-    title: "Photo gallery",
-    items: [
-      { token: "{{#locationimages}} ... {{/locationimages}}", description: "Hidden if no photos" },
-      {
-        token: "{{LOCATION_IMAGE_URL}}",
-        description: "Full gallery image URL — prefer this",
-        example:
-          '{{#locationimages}}<img src="{{LOCATION_IMAGE_URL}}" alt="Gallery" style="max-height:220px;width:100%;object-fit:cover" />{{/locationimages}}',
-      },
-      {
-        token: "{{location_image_id}}",
-        description: "Gallery image id/url (legacy; prefer {{LOCATION_IMAGE_URL}})",
-      },
-    ],
-  },
-  {
-    title: "Video gallery",
-    items: [
-      {
-        token: "{{#locationvideos}} ... {{/locationvideos}}",
-        description: "One video per location; hidden when no video URLs",
-      },
-      {
-        token: "{{LOCATION_VIDEO_EMBED_URL}}",
-        description: "Embed-safe YouTube, Vimeo, or hosted-video URL (iframe src only)",
-        example:
-          '{{#locationvideos}}<iframe src="{{LOCATION_VIDEO_EMBED_URL}}" title="Business video" loading="lazy" allowfullscreen></iframe>{{/locationvideos}}',
-      },
-      {
-        token: "{{LOCATION_VIDEO_URL}}",
-        description: "Original video URL for a normal link (not iframe src)",
-      },
-    ],
-  },
-  {
-    title: "Customer reviews",
-    items: [
-      {
-        token: "{{#reviews}} ... {{/reviews}}",
-        description: "Shows when review data exists — for editable quotes use static Testimonials block",
-      },
-      { token: "{{rating_stars}}", description: "Star rating display" },
-      { token: "{{comment}}", description: "Review text" },
-    ],
-  },
-  {
-    title: "Rooms (Hospitality)",
-    items: [
-      { token: "{{#hasrooms}} ... {{/hasrooms}}", description: "Wrap rooms section — hidden if no rooms" },
-      { token: "{{#rooms}} ... {{/rooms}}", description: "One room card per iteration — never put section title inside loop" },
-      { token: "{{room.id}}", description: "Room booking code / id" },
-      { token: "{{room.room_number}}", description: "Room number" },
-      { token: "{{room.room_name}}", description: "Room name field" },
-      { token: "{{room.name}}", description: "Display name" },
-      { token: "{{room.type}}", description: "Room type (double, suite, etc.)" },
-      { token: "{{room.capacity}}", description: "Max guests" },
-      { token: "{{room.price}}", description: "Price per night" },
-      { token: "{{room.main_photo}}", description: "Room photo URL" },
-      { token: "{{room.video_url}}", description: "Room video URL" },
-      { token: "{{room.status}}", description: "Status code" },
-      { token: "{{room.status_label}}", description: "Human-readable status" },
-      { token: "{{#if_room_available}} ... {{/if_room_available}}", description: "Inside rooms loop — show Book when available" },
-      { token: "{{#if_room_unavailable}} ... {{/if_room_unavailable}}", description: "Inside rooms loop — show status when not bookable" },
-      { token: "{{ROOM_BOOK_URL}}", description: "Book this room (inside rooms loop)" },
-    ],
-  },
-  {
-    title: "Policies (Hospitality)",
-    items: [
-      { token: "{{hospitality.check_in_time}}", description: "Default check-in time" },
-      { token: "{{hospitality.check_out_time}}", description: "Default check-out time" },
-      { token: "{{hospitality.cancellation_policy}}", description: "Cancellation policy text" },
-      { token: "{{hospitality.payment_policy}}", description: "Payment policy text" },
-    ],
-  },
-  {
-    title: "Packages (Hospitality)",
-    items: [
-      { token: "{{#haspackages}} ... {{/haspackages}}", description: "Wrap packages section — hidden if none" },
-      { token: "{{#packages}} ... {{/packages}}", description: "One package card per iteration" },
-      { token: "{{package.id}}", description: "Package id" },
-      { token: "{{package.name}}", description: "Package name" },
-      { token: "{{package.price}}", description: "Price label" },
-      { token: "{{package.description}}", description: "Package description" },
-      { token: "{{package.badge}}", description: "Badge label" },
-      { token: "{{package.image_url}}", description: "Package image URL" },
-      { token: "{{package.minimum_nights}}", description: "Minimum nights" },
-      { token: "{{package.max_guests}}", description: "Max guests" },
-      { token: "{{package.room_type}}", description: "Room type included" },
-      { token: "{{package.includes}}", description: "Includes (joined text)" },
-      { token: "{{PACKAGE_BOOK_URL}}", description: "Book this package" },
-    ],
-  },
-  {
-    title: "Food menu (Hospitality)",
-    items: [
-      { token: "{{#hasfoodmenu}} ... {{/hasfoodmenu}}", description: "Wrap food section — hidden if empty" },
-      { token: "{{#food_menu}} ... {{/food_menu}}", description: "One menu item per iteration" },
-      { token: "{{food.meal}}", description: "Meal type (breakfast, lunch, etc.)" },
-      { token: "{{food.title}}", description: "Dish / menu title" },
-      { token: "{{food.description}}", description: "Description" },
-      { token: "{{food.cuisines}}", description: "Cuisines (comma-separated)" },
-    ],
-  },
-  {
-    title: "Nearby places (Hospitality)",
-    items: [
-      { token: "{{#hasnearby}} ... {{/hasnearby}}", description: "Wrap nearby section — hidden if empty" },
-      { token: "{{#nearby_places}} ... {{/nearby_places}}", description: "One place card per iteration" },
-      { token: "{{place.name}}", description: "Place name" },
-      { token: "{{place.distance}}", description: "Distance from property" },
-      { token: "{{place.travel_time}}", description: "Travel time" },
-      { token: "{{place.icon}}", description: "Emoji or icon" },
-      { token: "{{place.image_url}}", description: "Photo URL" },
-      { token: "{{place.map_url}}", description: "Map / directions URL" },
-    ],
-  },
-  {
-    title: "Guest services (Hospitality)",
-    items: [
-      { token: "{{#hasguestservices}} ... {{/hasguestservices}}", description: "Wrap guest services — hidden if empty" },
-      { token: "{{#guest_services}} ... {{/guest_services}}", description: "One guest service card per iteration" },
-      { token: "{{guest.name}}", description: "Service name" },
-      { token: "{{guest.price}}", description: "Price label" },
-      { token: "{{guest.description}}", description: "Description" },
-      { token: "{{guest.category}}", description: "Category" },
-      { token: "{{guest.icon}}", description: "Icon / emoji" },
-    ],
-  },
-  {
-    title: "Contact form",
-    items: [
-      { token: 'class="az-form"', description: "Contact form — saves enquiries as leads" },
-      { token: 'name="name" | email | phone | message"', description: "Required field names" },
-    ],
-  },
-  {
-    title: "Environment",
-    items: [
-      { token: "{{environment.baseurl}}", description: "API / files base URL" },
-      { token: "data-appointza-book", description: "Add on Book / Register links (service appointments & events)" },
-    ],
-  },
-];
+import { buildRoomBookPath } from "@/utils/templateBookingNav.util";
+import { getUiBaseUrl } from "@/utils/environment";
 
 export type TemplateBusinessContext = {
   organisationId: number;
@@ -556,96 +12,18 @@ export type TemplateBusinessContext = {
   theme?: string;
   /** Who the site is for — audience / business type (appended at the end of AI prompts). */
   siteFor?: string;
+  /** Optional quick-action chips selected in the Describe your website dialog. */
+  chips?: string[];
 };
 
-function businessDisplayName(ctx: TemplateBusinessContext): string {
-  return ctx.organisationName?.trim() || "Your business";
-}
-
-export function buildVariablesReferenceText(): string {
-  const lines: string[] = [
-    "TEMPLATE VARIABLES REFERENCE",
-    "============================",
-    "",
-    "Syntax: {{variable}} — replaced with live business data when the page is published.",
-    "Loops: {{#block}} ... {{/block}} — repeat for each item; entire block hidden if list is empty.",
-    "Conditionals: {{#block}} ... {{/block}} — show inner HTML only when that data exists.",
-    "Use {{#hasrooms}}, {{#haspackages}}, {{#hasfoodmenu}}, {{#hasnearby}}, {{#hasguestservices}}, {{#hasevents}}, {{#hasservices}}, {{#hastimings}}, {{#hasfacilities}}, {{#haslocationimages}}, {{#haslocationvideos}}, {{#hasreviews}}, {{#haspolicies}} wrappers for optional sections.",
-    "If a variable is empty, do not show that field or its parent section (no blank headings/cards).",
-    "",
-  ];
-
-  for (const group of TEMPLATE_VARIABLE_GROUPS) {
-    lines.push(group.title.toUpperCase());
-    lines.push("-".repeat(group.title.length));
-    for (const item of group.items) {
-      lines.push(`  ${item.token}`);
-      lines.push(`    ${item.description}`);
-      if (item.example) lines.push(`    Example: ${item.example}`);
-    }
-    lines.push("");
-  }
-
-  return lines.join("\n").trim();
-}
-
-export function buildBusinessDataText(ctx: TemplateBusinessContext): string {
-  const name = businessDisplayName(ctx);
-  const orgId = ctx.organisationId > 0 ? ctx.organisationId : 0;
-  const locId = ctx.locationId > 0 ? ctx.locationId : 0;
-  const logoId = ctx.organisationLogoId > 0 ? ctx.organisationLogoId : 0;
-  const bookPath =
-    orgId > 0 && locId > 0
-      ? buildBookAppointmentPath(orgId, locId)
-      : "/book-appointment/{organisationId}/{locationId}";
-  const serviceBookExample =
-    orgId > 0 && locId > 0
-      ? buildBookAppointmentPath(orgId, locId, 123)
-      : "/book-appointment/{organisationId}/{locationId}?serviceId={serviceId}";
-  const bookUrl =
-    orgId > 0 && locId > 0
-      ? `${getUiBaseUrl()}${bookPath}`
-      : `${getUiBaseUrl()}/book-appointment/{organisationId}/{locationId}`;
-  const roomBookExample =
-    orgId > 0 && locId > 0
-      ? `${getUiBaseUrl()}${buildRoomBookPath(orgId, locId, "room-201")}`
-      : `${getUiBaseUrl()}/book?roomId=room-201&organisationId={organisationId}&locationId={locationId}`;
-  const packageBookExample =
-    orgId > 0 && locId > 0
-      ? `${getUiBaseUrl()}/book?packageId=weekend-escape&organisationId=${orgId}&locationId=${locId}`
-      : `${getUiBaseUrl()}/book?packageId={packageId}&organisationId={organisationId}&locationId={locationId}`;
-  const apiBase = environment.baseurl || getApiBaseUrl();
-  const logoUrl = logoId > 0 ? `${apiBase}/api/Files/Get?id=${logoId}` : "";
-
-  return [
-    "YOUR BUSINESS DATA",
-    "==================",
-    "",
-    `Business name: ${name}`,
-    ctx.locationName ? `Location: ${ctx.locationName}` : "",
-    ctx.userEmail ? `Email: ${ctx.userEmail}` : "",
-    orgId > 0 ? `Organisation ID: ${orgId}` : "",
-    locId > 0 ? `Location ID: ${locId}` : "",
-    logoId > 0
-      ? `Logo file ID: ${logoId}`
-      : "Logo: not uploaded — omit the entire {{#organizationlogo}} block",
-    logoUrl ? `Logo image URL: ${logoUrl}` : "",
-    `General booking page: ${bookUrl}`,
-    `Per-service booking (example): ${getUiBaseUrl()}${serviceBookExample}`,
-    `Room booking (example): ${roomBookExample}`,
-    `Package booking (example): ${packageBookExample}`,
-    `Image base URL: ${apiBase}`,
-    "",
-    "Hospitality: rooms, packages, food menu, nearby places, guest services, and policies are filled from Organization → Hospitality.",
-    "Use {{ROOM_BOOK_URL}} and {{PACKAGE_BOOK_URL}} for stay bookings — not {{BOOKNOWURL}}.",
-    "Inside a service loop use {{SERVICE_BOOK_URL}}, not {{BOOKNOWURL}}.",
-    "",
-    "Placeholders like {{organisationdetail.name}} are filled from this profile when the page goes live.",
-    "If a section has no data (no events, no rooms, no gallery photos), hide that whole section with the matching {{#has*}} wrapper.",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
+const CHIP_PROMPT_LABELS: Record<string, string> = {
+  rooms: "Add rooms section ({{#hasrooms}}...{{#rooms}}...{{/rooms}}{{/hasrooms}} / appointza-rooms)",
+  gallery: "Add gallery ({{#haslocationimages}}...{{#locationimages}}...{{/locationimages}}{{/haslocationimages}} / appointza-location-images)",
+  colours: "Change colours (apply a cohesive custom colour palette via CSS variables --az-primary and --az-accent)",
+  maps: "Add Google Maps ({{#coordinates}} iframe + {{#googlemaps}} link / appointza-location)",
+  packages: "Add packages ({{#haspackages}}...{{#packages}}...{{/packages}}{{/haspackages}} / appointza-hospitality-packages)",
+  events: "Add events ({{#hasevents}}...{{#events}}...{{/events}}{{/hasevents}} / appointza-events)",
+};
 
 /** Appended at the end of HTML/Blocks AI prompts — theme + audience briefing. */
 function buildAiPromptBriefingTail(ctx: TemplateBusinessContext): string {
@@ -657,6 +35,9 @@ function buildAiPromptBriefingTail(ctx: TemplateBusinessContext): string {
   const siteFor =
     ctx.siteFor?.trim() ||
     "[WRITE WHO THIS SITE IS FOR — e.g. women booking salon appointments, families booking resort stays, athletes booking coaching]";
+  const activeChips = (ctx.chips ?? [])
+    .map((c) => CHIP_PROMPT_LABELS[c] || c)
+    .filter(Boolean);
 
   return [
     "",
@@ -669,15 +50,17 @@ function buildAiPromptBriefingTail(ctx: TemplateBusinessContext): string {
     ...(location ? [`Location: ${location}`] : []),
     `Theme / visual style: ${theme}`,
     `Who this site is for: ${siteFor}`,
+    ...(activeChips.length > 0
+      ? ["", "Requested options to emphasise:", ...activeChips.map((line) => `- ${line}`)]
+      : []),
     "",
-    "Instructions for the theme & audience:",
-    "- Match colors, typography, imagery mood, and section tone to the Theme.",
+    "Instructions for sections, theme & audience:",
+    "- Apply a cohesive colour palette matching the Theme / visual style (use CSS variables like `--az-primary`, `--az-accent`, `--az-background`, `--az-foreground` cleanly across buttons, accents, cards, and badges).",
     "- Write headlines, CTAs, and section copy for the people in “Who this site is for”.",
-    "- Prefer live appointza data sections that fit this audience (services/events vs rooms/packages).",
-    "- Keep the required section order: Hero → About → Services/Rooms → Events → Packages → Guest Services → Food Menu → Facilities → Business Hours → Policies → Nearby Places → Gallery → Videos → Reviews → Contact → Map/Location → Footer.",
+    "- ALWAYS include ALL Appointza live-data sections in the template: Hero → About → Services ({{#hasservices}}) → Rooms ({{#hasrooms}}) → Events ({{#hasevents}}) → Packages ({{#haspackages}}) → Guest Services ({{#hasguestservices}}) → Food Menu ({{#hasfoodmenu}}) → Facilities ({{#hasfacilities}}) → Business Hours ({{#hastimings}}) → Policies ({{#haspolicies}}) → Nearby Places ({{#hasnearby}}) → Gallery ({{#haslocationimages}}) → Videos ({{#haslocationvideos}}) → Reviews ({{#hasreviews}}) → Contact → Google Maps & Location ({{#coordinates}} / {{#googlemaps}}) → Footer.",
+    "- CRITICAL: Wrap EVERY optional section completely inside its matching `{{#has…}}` / `{{#coordinates}}` / `{{#googlemaps}}` wrapper so if any section has 0 data items at runtime, it does NOT show at all (no blank headings, no empty cards, no empty map).",
     "- Do not invent fake business data; keep all Appointza variables exactly as listed above.",
     "- Make the first viewport feel like this brand for this audience — not a generic template.",
-    "- If a variable or list is empty at runtime, that field/section must not appear (use {{#…}} wrappers — never leave blank headings or empty cards).",
     "- Include scroll motion (parallax, reveal-on-scroll, sticky/pin where it fits the theme) — see Motion rules above.",
   ].join("\n");
 }
@@ -747,34 +130,33 @@ export function buildAiTemplatePrompt(ctx: TemplateBusinessContext): string {
     "- Never start any section (especially Hero) with opacity:0 in the base CSS.",
     "- Hero content and all booking buttons must remain visible even if the entire animation script fails.",
     "",
-    "## Business type",
+    "## Business type & included sections",
     "",
-    "- **Service businesses** (salon, clinic, gym): Services, Hours, Events, Gallery, {{BOOKNOWURL}} / {{SERVICE_BOOK_URL}}.",
-    "- **Hospitality / stay** (hotel, resort, homestay): Rooms, Packages, Policies, Food menu, Nearby places, Guest services.",
-    "- Wrap optional sections with {{#hasrooms}}, {{#haspackages}}, {{#hasfoodmenu}}, {{#hasnearby}}, {{#hasguestservices}}, {{#hasevents}}.",
-    "- Use {{ROOM_BOOK_URL}} and {{PACKAGE_BOOK_URL}} for stay bookings — never {{BOOKNOWURL}} on room/package buttons.",
+    "- **Include ALL sections** in the generated HTML (Services, Rooms, Events, Packages, Guest Services, Food Menu, Facilities, Business Hours, Policies, Nearby Places, Gallery, Videos, Reviews, Contact, Google Maps & Location).",
+    "- Do NOT omit Rooms, Events, Packages, Gallery, or Google Maps from the template markup — wrap every section inside its matching `{{#has…}}` / `{{#coordinates}}` / `{{#googlemaps}}` conditional so any section with **0 items / 0 data** at runtime stays completely hidden.",
+    "- Use {{ROOM_BOOK_URL}} and {{PACKAGE_BOOK_URL}} for stay/package bookings — never {{BOOKNOWURL}} on room/package buttons.",
     "- Inside {{#orgnaisatinservice}} use {{SERVICE_BOOK_URL}} for the Book button — not {{BOOKNOWURL}}.",
     "",
     "## Required section order (top → bottom)",
     "",
-    "Build the page in this exact order. Skip (omit entirely) a section when its data wrapper would be empty; do not reorder and do not leave empty placeholders.",
+    "Build ALL sections in this exact order wrapped in their `{{#has…}}` / `{{#coordinates}}` / `{{#googlemaps}}` conditionals (sections with 0 data hide automatically at runtime):",
     "",
     "1. Hero",
     "2. About",
-    "3. Services / Rooms (services for service businesses; rooms for hospitality)",
-    "4. Events",
-    "5. Packages (hospitality)",
-    "6. Guest Services (hospitality)",
-    "7. Food Menu (hospitality)",
-    "8. Facilities",
-    "9. Business Hours",
-    "10. Policies (hospitality)",
-    "11. Nearby Places (hospitality)",
-    "12. Gallery",
-    "13. Videos",
-    "14. Reviews",
+    "3. Services ({{#hasservices}}) & Rooms ({{#hasrooms}})",
+    "4. Events ({{#hasevents}})",
+    "5. Packages ({{#haspackages}})",
+    "6. Guest Services ({{#hasguestservices}})",
+    "7. Food Menu ({{#hasfoodmenu}})",
+    "8. Facilities ({{#hasfacilities}})",
+    "9. Business Hours ({{#hastimings}})",
+    "10. Policies ({{#haspolicies}})",
+    "11. Nearby Places ({{#hasnearby}})",
+    "12. Gallery ({{#haslocationimages}})",
+    "13. Videos ({{#haslocationvideos}})",
+    "14. Reviews ({{#hasreviews}})",
     "15. Contact",
-    "16. Map / Location",
+    "16. Google Maps / Location ({{#coordinates}} iframe + {{#googlemaps}} link)",
     "17. Footer",
     "",
     "## Variables",
@@ -923,6 +305,8 @@ export function buildAiTemplatePrompt(ctx: TemplateBusinessContext): string {
     "{{room.capacity}}",
     "{{room.price}}",
     "{{room.main_photo}}",
+    "{{room.image_url}} / {{image_url}} — small room photo",
+    "{{room.image_html}} — room photo or gallery, with a placeholder when there is no photo",
     "{{room.video_url}}",
     "{{room.status}}",
     "{{room.status_label}}",
@@ -980,6 +364,7 @@ export function buildAiTemplatePrompt(ctx: TemplateBusinessContext): string {
     "{{place.distance}}",
     "{{place.travel_time}}",
     "{{place.icon}}",
+    "{{#place_image}}<img src=\"{{place.image_url}}\" alt=\"{{place.name}}\" loading=\"lazy\">{{/place_image}}",
     "{{place.image_url}}",
     "{{place.map_url}}",
     "{{/nearby_places}}",
@@ -994,6 +379,8 @@ export function buildAiTemplatePrompt(ctx: TemplateBusinessContext): string {
     "{{guest.description}}",
     "{{guest.category}}",
     "{{guest.icon}}",
+    "{{#guest_image}}<img src=\"{{guest.image_url}}\" alt=\"{{guest.name}}\" loading=\"lazy\">{{/guest_image}}",
+    "{{guest.image_url}}",
     "{{/guest_services}}",
     "{{/hasguestservices}}",
     "",
@@ -1146,16 +533,48 @@ export function buildAiTemplatePrompt(ctx: TemplateBusinessContext): string {
     '  <div class="guest-services-grid">',
     "    {{#guest_services}}",
     '    <article class="guest-service-card">',
-    "      <span>{{guest.icon}}</span>",
-    "      <h3>{{guest.name}}</h3>",
-    "      <p>{{guest.price}}</p>",
-    "      <p>{{guest.category}}</p>",
-    "      <p>{{guest.description}}</p>",
+    "      {{#guest_image}}",
+    '      <div class="guest-service-media">',
+    '        <img src="{{guest.image_url}}" alt="{{guest.name}}" loading="lazy">',
+    "      </div>",
+    "      {{/guest_image}}",
+    '      <div class="guest-service-body">',
+    '        <span class="guest-service-icon">{{guest.icon}}</span>',
+    "        <h3>{{guest.name}}</h3>",
+    '        <p class="guest-service-price">₹{{guest.price}}</p>',
+    '        <p class="guest-service-category">{{guest.category}}</p>',
+    "        <p>{{guest.description}}</p>",
+    "      </div>",
     "    </article>",
     "    {{/guest_services}}",
     "  </div>",
     "</section>",
     "{{/hasguestservices}}",
+    "",
+    "### Nearby places (Hospitality)",
+    "",
+    "{{#hasnearby}}",
+    '<section id="nearby" class="az-reveal">',
+    "  <h2>Nearby places</h2>",
+    '  <div class="nearby-grid">',
+    "    {{#nearby_places}}",
+    '    <article class="nearby-card">',
+    "      {{#place_image}}",
+    '      <div class="nearby-media">',
+    '        <img src="{{place.image_url}}" alt="{{place.name}}" loading="lazy">',
+    "      </div>",
+    "      {{/place_image}}",
+    '      <div class="nearby-body">',
+    "        <span>{{place.icon}}</span>",
+    "        <h3>{{place.name}}</h3>",
+    "        <p>{{place.distance}} · {{place.travel_time}}</p>",
+    '        <a href="{{place.map_url}}" target="_blank" rel="noopener noreferrer">View on map</a>',
+    "      </div>",
+    "    </article>",
+    "    {{/nearby_places}}",
+    "  </div>",
+    "</section>",
+    "{{/hasnearby}}",
     "",
     "### Policies (Hospitality)",
     "",
@@ -1234,7 +653,8 @@ export function buildAiTemplatePrompt(ctx: TemplateBusinessContext): string {
     "- Only gallery images repeat inside the gallery loop (use LOCATION_IMAGE_URL).",
     "- Only video cards repeat inside the video loop.",
     "- Only room cards repeat inside {{#rooms}}; only package cards inside {{#packages}}.",
-    "- Only guest service cards repeat inside {{#guest_services}}.",
+    "- Only guest service cards repeat inside {{#guest_services}}; wrap card images in {{#guest_image}}...{{/guest_image}} (and nearby place images in {{#place_image}}...{{/place_image}}) so items without images never render empty `<img>` tags.",
+    "- Style `.guest-services-grid` and `.nearby-grid` with responsive CSS Grid (`grid-template-columns: repeat(auto-fill, minmax(260px, 1fr))`), card padding, borders, and `180px` `object-fit: cover` media frames.",
     "- Every optional section/field uses a {{#…}} wrapper so empty data shows nothing.",
     "- No empty headings, empty cards, or blank policy/about paragraphs.",
     "- Scroll motion present (parallax and/or sticky/pin and reveal-on-scroll); respects prefers-reduced-motion.",
@@ -1327,10 +747,9 @@ export function buildAiBlockTemplatePrompt(ctx: TemplateBusinessContext): string
     "",
     "## Empty data — hide empty sections (MANDATORY)",
     "",
-    "Live `appointza-*` blocks already hide empty lists via Mustache wrappers. Still:",
-    "- Prefer the live block for that data type instead of inventing static fake lists.",
-    "- Do NOT add a live block for content the business type does not use (e.g. skip rooms/packages for a pure salon).",
-    "- Skip optional live blocks that would render empty shells for this business type.",
+    "Live `appointza-*` blocks already hide empty lists automatically at runtime via Mustache wrappers (`{{#hasservices}}`, `{{#hasrooms}}`, `{{#hasevents}}`, `{{#haspackages}}`, `{{#hasguestservices}}`, `{{#hasfoodmenu}}`, `{{#hasfacilities}}`, `{{#hastimings}}`, `{{#haspolicies}}`, `{{#hasnearby}}`, `{{#haslocationimages}}`, `{{#haslocationvideos}}`, `{{#hasreviews}}`, `{{#coordinates}}`, `{{#googlemaps}}`). Always:",
+    "- Include ALL live blocks (Services, Rooms, Events, Packages, Guest Services, Food Menu, Facilities, Hours, Policies, Nearby Places, Gallery, Videos, Reviews, Google Maps / Location) — any block with 0 items hides itself automatically.",
+    "- Prefer the live `appointza-*` block for that data type instead of inventing static fake lists.",
     "- In static block text fields, wrap optional variables with {{#…}}{{/…}} so empty values do not leave blank lines (tagline, notes, GST, email, address line 2, etc.).",
     "- Set `showLogo: false` when no logo should show; set `showGst: true` only when GST should appear inside {{#gstnumber}}.",
     "- Never invent placeholder copy to fill missing live data.",
@@ -1346,69 +765,30 @@ export function buildAiBlockTemplatePrompt(ctx: TemplateBusinessContext): string
     "- If you add a static `gallery` or `media` block, keep image fields empty unless using live `appointza-location-images` — gallery motion uses live photos.",
     "- Floating widgets (`float-whatsapp`, `float-call`) stay fixed; they are not part of scroll pinning.",
     "",
-    "## Business type",
+    "## Included live sections & order (top → bottom)",
     "",
-    "- **Service business** (salon, clinic, gym): appointza-services, appointza-timings, appointza-events, appointza-location-images, appointza-location-videos.",
-    "- **Hospitality / stay** (hotel, resort, homestay): appointza-rooms, appointza-hospitality-packages, appointza-hospitality-policies, appointza-food-menu, appointza-nearby-places, appointza-guest-services. Skip appointza-services unless the org also sells services.",
-    "",
-    "## Required page order (top → bottom)",
-    "",
-    "Order blocks exactly like this. Skip a block entirely when that data does not apply (so empty sections never appear); do not reorder.",
+    "Include ALL of these blocks in order so Services, Rooms, Events, Packages, Gallery, and Google Maps all work out of the box (live blocks render nothing when they have 0 data items):",
     "",
     "1. Hero — `hero` / `hero-2`… or `appointza-organization`",
     "2. About — `about` or `section`",
-    "3. Services / Rooms — `appointza-services` OR `appointza-rooms`",
-    "4. Events — `appointza-events`",
-    "5. Packages — `appointza-hospitality-packages` (hospitality)",
-    "6. Guest Services — `appointza-guest-services` (hospitality)",
-    "7. Food Menu — `appointza-food-menu` (hospitality)",
-    "8. Facilities — `appointza-facilities`",
-    "9. Business Hours — `appointza-timings`",
-    "10. Policies — `appointza-hospitality-policies` (hospitality)",
-    "11. Nearby Places — `appointza-nearby-places` (hospitality)",
-    "12. Gallery — `appointza-location-images`",
-    "13. Videos — `appointza-location-videos`",
-    "14. Reviews — `testimonials` (preferred) or `appointza-reviews`",
-    "15. Contact — `form` (and/or `cta-booking`)",
-    "16. Map / Location — `appointza-location` (and/or `map`)",
-    "17. Footer — `footer`",
+    "3. Services — `appointza-services`",
+    "4. Rooms — `appointza-rooms`",
+    "5. Events — `appointza-events`",
+    "6. Packages — `appointza-hospitality-packages`",
+    "7. Guest Services — `appointza-guest-services`",
+    "8. Food Menu — `appointza-food-menu`",
+    "9. Facilities — `appointza-facilities`",
+    "10. Business Hours — `appointza-timings`",
+    "11. Policies — `appointza-hospitality-policies`",
+    "12. Nearby Places — `appointza-nearby-places`",
+    "13. Gallery — `appointza-location-images`",
+    "14. Videos — `appointza-location-videos`",
+    "15. Reviews — `appointza-reviews` (or `testimonials`)",
+    "16. Contact — `form` (and/or `cta-booking`)",
+    "17. Google Maps & Location — `appointza-location`",
+    "18. Footer — `footer`",
     "",
-    "Optional `header` may appear before Hero. Floating widgets (`float-whatsapp`, `float-call`) may appear after Footer.",
-    "",
-    "## Recommended page order — service business",
-    "",
-    "1. hero (or appointza-organization)",
-    "2. about",
-    "3. appointza-services",
-    "4. appointza-events",
-    "5. appointza-facilities",
-    "6. appointza-timings",
-    "7. appointza-location-images",
-    "8. appointza-location-videos",
-    "9. testimonials (or appointza-reviews)",
-    "10. form",
-    "11. appointza-location",
-    "12. footer",
-    "",
-    "## Recommended page order — hospitality / stay",
-    "",
-    "1. hero (or appointza-organization)",
-    "2. about",
-    "3. appointza-rooms",
-    "4. appointza-events",
-    "5. appointza-hospitality-packages",
-    "6. appointza-guest-services",
-    "7. appointza-food-menu",
-    "8. appointza-facilities",
-    "9. appointza-timings",
-    "10. appointza-hospitality-policies",
-    "11. appointza-nearby-places",
-    "12. appointza-location-images",
-    "13. appointza-location-videos",
-    "14. testimonials (or appointza-reviews)",
-    "15. form",
-    "16. appointza-location",
-    "17. footer",
+    'Optional `header` may appear before Hero; optional `"themeColors": { "primary": "#hex", "accent": "#hex" }` may be set on `pages.home` for custom colours. Floating widgets (`float-whatsapp`, `float-call`) may appear after Footer.',
     "",
     "## Allowed live block types",
     "",

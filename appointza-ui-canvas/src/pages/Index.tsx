@@ -2,7 +2,6 @@ import MarketingHomePage from "@/components/home/MarketingHomePage";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { getAppBaseUrl } from "@/utils/environment";
 import { OrganisationService } from "@/services/organisation.service";
 import { Capacitor } from "@capacitor/core";
 import { useSafeArea } from "@/hooks/useSafeArea";
@@ -17,11 +16,13 @@ import {
 } from "@/utils/homeSeo";
 
 const Index = () => {
-  const seoBaseUrl = getAppBaseUrl() || window.location.origin;
+  // Canonical host is always the apex, never www / http / a business subdomain.
+  const seoBaseUrl = "https://appointza.com";
   const seoImageUrl = `${seoBaseUrl}/images/appointza-logo.png`;
   const initialCustomDomain = extractOrganisationCustomSubdomain(window.location.host);
   const [isCustomDomain, setIsCustomDomain] = useState<boolean>(!!initialCustomDomain);
   const [isProcessingCustomDomain, setIsProcessingCustomDomain] = useState<boolean>(!!initialCustomDomain);
+  const [customDomainNotFound, setCustomDomainNotFound] = useState<boolean>(false);
   const navigate = useNavigate();
   const insets = useSafeArea();
   
@@ -35,18 +36,9 @@ const Index = () => {
         // Method 1: Check Capacitor platform
         const platform = Capacitor.getPlatform();
         console.log('Capacitor platform detected:', platform);
-        
-        // Method 2: Check for native bridge (most reliable)
-        const hasCapacitor = !!(window as any).Capacitor;
         const hasNativeBridge = !!(window as any).Capacitor?.isNative;
         // Method 3: Check for Capacitor's native flag (with fallback)
         const isNative = typeof Capacitor !== "undefined" && !!(Capacitor as any).isNative;
-
-        // Method 4: Check for Capacitor Plugins object presence
-        const hasPlugins =
-          typeof window !== "undefined" &&
-          !!(window as any).Capacitor &&
-          !!(window as any).Capacitor.Plugins;
         const href = window.location.href;
         const isCapacitorURL = href.startsWith('capacitor://') || href.startsWith('file://');
         
@@ -126,8 +118,8 @@ const Index = () => {
           
         } catch (error) {
           console.error('❌ Error processing custom domain:', error);
-          // Continue to show the main page if custom domain processing fails
-          setIsCustomDomain(false);
+          setIsCustomDomain(true);
+          setCustomDomainNotFound(true);
         } finally {
           setIsProcessingCustomDomain(false);
         }
@@ -202,6 +194,25 @@ const Index = () => {
     );
   }
 
+  if (isCustomDomain && customDomainNotFound) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f5f7f9] px-4">
+        <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+          <h1 className="mb-1.5 text-xl font-semibold text-slate-900">Business site not found</h1>
+          <p className="mb-5 text-sm text-slate-600">
+            This business website does not exist or is no longer active.
+          </p>
+          <a
+            href="https://appointza.com/"
+            className="inline-flex items-center justify-center rounded-lg bg-[#2a5af5] px-4 py-2 text-sm font-medium text-white hover:bg-[#1e49d6]"
+          >
+            Go to Appointza
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   // Always show the normal landing page for all platforms (mobile web, native apps, desktop)
   // Users can navigate to login/signup from the header or CTA sections
   return (
@@ -261,29 +272,6 @@ const Index = () => {
           })}
         </script>
 
-        <script type="application/ld+json">
-          {JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Product",
-            "name": "Appointza Appointment Booking Software",
-            "description": HOME_SEO_DESCRIPTION,
-            "brand": {
-              "@type": "Brand",
-              "name": "Appointza"
-            },
-            "category": "Appointment Booking Software",
-            "url": seoBaseUrl,
-            "image": seoImageUrl,
-            "offers": {
-              "@type": "Offer",
-              "price": "0",
-              "priceCurrency": "INR",
-              "availability": "https://schema.org/InStock",
-              "url": `${seoBaseUrl}/register`
-            }
-          })}
-        </script>
-        
         <script type="application/ld+json">
           {JSON.stringify(buildHomeFaqSchema(`${seoBaseUrl}/#faq`))}
         </script>

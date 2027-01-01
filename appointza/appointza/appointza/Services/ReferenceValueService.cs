@@ -145,6 +145,13 @@ temp.notes = reader["notes"] == DBNull.Value ? "" : reader["notes"].ToString();
                         result.Add(temp);
                     }
                 }
+            if (requeststate.usercontext == null || requeststate.usercontext.id <= 0)
+            {
+                result = result
+                    .Where(item => !PublicListingFilter.IsHiddenCategory(item.displaytext)
+                        && !PublicListingFilter.IsHiddenCategory(item.identifier))
+                    .ToList();
+            }
             return result;
         }
 

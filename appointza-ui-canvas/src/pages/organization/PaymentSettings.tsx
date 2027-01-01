@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { OrganizationPageShell } from "@/components/layout/OrganizationPageShell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { CreditCard, Save, Plus, Trash2, ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
+import { CreditCard, Save, Trash2, ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
 import { environment } from "@/utils/environment";
 import { getAuthHeaders } from "@/utils/authSession.util";
 import { PaymentService, CreatePaymentOrderReq, VerifyPaymentReq } from "@/services/payment.service";
@@ -66,6 +66,7 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
           gateway_name: activeCredential.gateway_name,
           api_key: "",
           api_secret: "",
+          upi_id: activeCredential.upi_id || "",
           webhook_secret: "",
           environment: activeCredential.environment,
           is_active: activeCredential.is_active,
@@ -108,11 +109,20 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
     is_active: true,
   });
 
+  const GATEWAY_ID_BY_NAME: Record<string, number> = {
+    razorpay: 1,
+    phonepe: 2,
+    stripe: 3,
+  };
+
   const handleInputChange = (field: string, value: any) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+    setFormData(prev => {
+      if (field === "gateway_name") {
+        const mappedId = GATEWAY_ID_BY_NAME[String(value).toLowerCase()] ?? 1;
+        return { ...prev, gateway_name: value, gateway_id: mappedId };
+      }
+      return { ...prev, [field]: value };
+    });
   };
 
   const handleEdit = (credential: PaymentGatewayCredentials) => {
@@ -310,7 +320,7 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
           await handleTestPaymentSuccess(response, credential);
         },
         prefill: {
-          name: user?.name || "",
+          name: user?.username || "",
           email: user?.email || "",
           contact: user?.mobile || ""
         },
@@ -499,7 +509,7 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
         ) : null}
 
         {/* Add/Edit Form */}
-        <Card className={cn(settingsEmbedded.card(embedded), "w-full rounded-2xl border-stone-200 bg-white shadow-none")}>
+        <Card data-clarity-mask="true" className={cn(settingsEmbedded.card(embedded), "w-full rounded-2xl border-stone-200 bg-white shadow-none")}>
           <CardHeader className="border-b border-stone-200">
             <CardTitle className="text-lg sm:text-xl">
               {editingId ? 'Update Payment Gateway Credentials' : 'Add Payment Gateway Credentials'}
@@ -529,16 +539,10 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
                 </Select>
               </div>
 
-              <div>
-                <Label htmlFor="gateway_id" className="text-sm sm:text-base">Gateway ID</Label>
-                <NumberInput
-                  id="gateway_id"
-                  min={1}
-                  value={formData.gateway_id}
-                  onValueChange={(gateway_id) => handleInputChange('gateway_id', gateway_id)}
-                  placeholder="Enter gateway ID"
-                  className="h-10 sm:h-11"
-                />
+              <div className="flex flex-col justify-end">
+                <p className="text-xs text-muted-foreground rounded-md border border-stone-200 bg-stone-50 px-3 py-2.5">
+                  Gateway ID is assigned automatically ({formData.gateway_name.toUpperCase()} · #{formData.gateway_id}). Enter the API Key and API Secret from your {formData.gateway_name} dashboard.
+                </p>
               </div>
 
               <div>
@@ -659,7 +663,7 @@ const PaymentSettings = ({ embedded = false }: { embedded?: boolean }) => {
         </Card>
 
         {/* Existing Credentials List */}
-        <Card className="rounded-2xl border-stone-200 bg-white shadow-none">
+        <Card data-clarity-mask="true" className="rounded-2xl border-stone-200 bg-white shadow-none">
           <CardHeader className="border-b border-stone-200">
             <CardTitle className="text-lg sm:text-xl">Payment Gateway Credentials</CardTitle>
             <CardDescription className="max-w-3xl text-xs sm:text-sm">

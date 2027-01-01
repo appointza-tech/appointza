@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +46,7 @@ import { FilesService } from "@/services/files.service";
 import { AppoinmentService } from "@/services/appoinment.service";
 import { Organisation, OrganisationSelectReq } from "@/models/organisation.model";
 import { OrganisationLocation, OrganisationLocationSelectReq } from "@/models/organisationlocation.model";
-import { OrganisationServiceTiming, OrganisationServiceTimingSelectReq, Weeks } from "@/models/organisationservicetiming.model";
+import { OrganisationServiceTimingSelectReq, Weeks } from "@/models/organisationservicetiming.model";
 import { OrganisationServices, OrganisationServicesSelectReq } from "@/models/organisationservices.model";
 import {
   AppoinmentFinal,
@@ -54,9 +54,9 @@ import {
   AppoinmentSelectReq,
   UpdateStatusReq,
 } from "@/models/appoinment.model";
-import { DayOfWeekUtil } from "@/utils/dayofweek.util";
 import type { CreatePaymentOrderReq, VerifyPaymentReq } from "@/services/payment.service";
 import { environment } from "@/utils/environment";
+import { extractErrorReason, setAnalyticsContext, track } from "@/lib/analytics";
 import { getServiceEffectivePriceForDate } from "@/utils/servicePricing.util";
 import {
   parseDotNetTimeSpanToMilliseconds,
@@ -119,6 +119,7 @@ async function cancelPriorAppointmentIfRescheduling(
   req.organisationid = organisationId;
   req.organisationlocationid = organisationLocationId;
   req.cancellationreason = "Rescheduled by customer";
+  req.isreschedule = true;
   await appointmentService.UpdateStatus(req);
 }
 
@@ -143,10 +144,21 @@ const AppointmentBooking = () => {
 
   // State
   const [isLoading, setIsLoading] = useState(false);
+  const [orgLogoFailed, setOrgLogoFailed] = useState(false);
   const [organisationDetails, setOrganisationDetails] = useState<Organisation | null>(null);
   const [locationDetails, setLocationDetails] = useState<OrganisationLocation | null>(null);
   const [services, setServices] = useState<OrganisationServices[]>([]);
   const [timeSlots, setTimeSlots] = useState<AppoinmentFinal[]>([]);
+  const bookingStartTrackedRef = useRef(false);
+  useEffect(() => {
+    const oid = parseInt(organisationId || "0", 10) || 0;
+    const lid = parseInt(organisationLocationId || "0", 10) || 0;
+    setAnalyticsContext({ org_id: oid || undefined, location_id: lid || undefined, booking_type: "appointment" });
+    if (!bookingStartTrackedRef.current && oid > 0) {
+      bookingStartTrackedRef.current = true;
+      track("booking_start", { org_id: oid, location_id: lid || undefined, booking_type: "appointment" });
+    }
+  }, [organisationId, organisationLocationId]);
   const prefillDateParam = (searchParams.get("date") || "").trim();
   const prefillFromParam = (searchParams.get("from") || "").trim();
   const initialPrefillDate = useMemo(() => {
@@ -432,7 +444,7 @@ const AppointmentBooking = () => {
         console.log('🔍 isPaymentRequired value:', locRes[0].isPaymentRequired);
         console.log('🔍 isPaymentRequired type:', typeof locRes[0].isPaymentRequired);
         setLocationDetails(locRes[0]);
-        const paymentRequired = locRes[0].isPaymentRequired === true || locRes[0].isPaymentRequired === 'true';
+        const paymentRequired = locRes[0].isPaymentRequired === true || String(locRes[0].isPaymentRequired) === 'true';
         setIsPaymentRequired(paymentRequired);
         console.log('💰 Payment required (final):', paymentRequired);
         // Unblock the booking UI as soon as org/location are ready; credentials can finish after.
@@ -442,7 +454,7 @@ const AppointmentBooking = () => {
         // If no records OR is_active = false, make it free booking
         if (paymentRequired && parseInt(organisationId || '0') > 0) {
     try {
-            const credentialsResponse = await fetch(`${environment.baseurl}/api/PaymentGatewayCredentials/Select`, {
+            const credentialsResponse = await fetch(`${environment.baseurl}/api/PaymentGatewayCredentials/PublicStatus`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -451,25 +463,17 @@ const AppointmentBooking = () => {
                 item: {
                   organization_id: parseInt(organisationId || '0'),
                   gateway_name: 'razorpay',
-                  is_active: true  // Only get active credentials
                 }
               })
             });
             
             if (credentialsResponse.ok) {
               const credentialsResult = await credentialsResponse.json();
-              const credentials = credentialsResult.item || [];
-              
-              // Check if we have at least one active Razorpay credential
-              // If no records found OR all are inactive, credentials.length will be 0
-              const hasActiveCredentials = credentials.length > 0 && 
-                credentials.some((cred: any) => cred.is_active === true && cred.gateway_name === 'razorpay');
+              const hasActiveCredentials = credentialsResult?.item?.is_active === true;
               
               setHasPaymentCredentials(hasActiveCredentials);
               console.log('💳 Payment credentials check:', {
-                found: credentials.length,
                 hasActive: hasActiveCredentials,
-                credentials: credentials
               });
               
               if (!hasActiveCredentials) {
@@ -507,7 +511,7 @@ const AppointmentBooking = () => {
     try {
       const req = new OrganisationServicesSelectReq();
       req.organisationid = parseInt(organisationId);
-      if (organisationLocationId > 0) {
+      if (Number(organisationLocationId) > 0) {
         req.organisationlocationid = parseInt(organisationLocationId);
       }
       const response = await organisationServicesService.select(req);
@@ -638,6 +642,15 @@ const AppointmentBooking = () => {
       
       if (response) {
         setTimeSlots(response);
+        const dateStr = selectedDate ? selectedDate.toISOString().slice(0, 10) : "";
+        track("slot_viewed", { date: dateStr, slot_count: response.length, booking_type: "appointment" });
+        if (response.length === 0) {
+          track("no_slots_available", {
+            date: dateStr,
+            service: selectedServices.map((sv) => sv.servicename).join(",").slice(0, 80) || "any",
+            booking_type: "appointment",
+          });
+        }
       }
     } catch (error) {
       console.error('❌ Error loading time slots:', error);
@@ -660,6 +673,9 @@ const AppointmentBooking = () => {
 
   // Handle service selection
   const handleServiceSelection = (service: OrganisationServices) => {
+    if (!selectedServices.some((item) => item.id === service.id)) {
+      track("service_selected", { service_id: service.id, service: service.Servicename || "", booking_type: "appointment" });
+    }
     const item = new SelectedSerivice();
     item.id = service.id;
     item.servicename = service.Servicename;
@@ -742,6 +758,7 @@ const AppointmentBooking = () => {
 
   // Handle time slot selection
   const handleTimeSlotSelection = (timeSlot: AppoinmentFinal) => {
+    track("slot_selected", { date: selectedDate ? selectedDate.toISOString().slice(0, 10) : "", slot_time: String(timeSlot.fromtime || "").slice(0, 10), booking_type: "appointment" });
     if (isTimeSlotInPastForToday(selectedDate, timeSlot.fromtime)) {
       toast({
         title: "Time no longer available",
@@ -788,6 +805,7 @@ const AppointmentBooking = () => {
         description: "Please log in before booking an appointment. You will be redirected to the login page.",
         variant: "destructive"
       });
+      track("booking_auth_required", { booking_type: "appointment" });
       redirectToLogin(getCurrentAppPath(), navigate);
       return;
     }
@@ -821,6 +839,7 @@ const AppointmentBooking = () => {
         variant: "destructive"
       });
       // Redirect to login with return URL
+      track("booking_auth_required", { booking_type: "appointment" });
       redirectToLogin(getCurrentAppPath(), navigate);
       return;
     }
@@ -904,6 +923,7 @@ const AppointmentBooking = () => {
     appointment.totime = selectedTimeSlot.totime;
     appointment.fromtime = selectedTimeSlot.fromtime;
     appointment.attributes.servicelist = selectedServices;
+      track("details_submitted", { service_count: selectedServices.length, booking_type: "appointment" });
 
     setIsSubmittingBooking(true);
     try {
@@ -936,6 +956,7 @@ const AppointmentBooking = () => {
         }
       } else if (isBookingSuccessResponse(validationResponse)) {
         // Slot is available, no payment required - already booked
+        track("booking_completed", { value: calculateTotalAmount(), currency: "INR", booking_type: "appointment", payment_mode: "free_or_pay_at_venue" });
         await cancelPriorAppointmentIfRescheduling(
           appointmentService,
           parseInt(organisationId || "0", 10),
@@ -985,56 +1006,6 @@ const AppointmentBooking = () => {
     }
   };
 
-  // Handle direct booking (without payment) - All bookings are free
-  const handleDirectBooking = async () => {
-    try {
-      // TODO: Future implementation - Payment integration
-      // setIsProcessingPayment(true);
-      
-      const appointment = new AppoinmentFinal();
-      appointment.appoinmentdate = sendToApi(selectedDate);
-      appointment.userid = user?.id || 0;
-      appointment.organisationlocationid = parseInt(organisationLocationId || '0');
-      appointment.organizationid = parseInt(organisationId || '0');
-      appointment.totime = selectedTimeSlot.totime;
-      appointment.fromtime = selectedTimeSlot.fromtime;
-      appointment.attributes.servicelist = selectedServices;
-
-      const response = await organisationServiceTimingService.Bookappoinment(appointment);
-
-      if (isBookingSuccessResponse(response)) {
-        setSelectedServices([]);
-        setSelectedTimeSlot(new AppoinmentFinal());
-        const ref = parseBookingReference(response);
-
-        toast({
-          title: "Appointment Booked Successfully!",
-          description: ref
-            ? `Reference ${ref}. Your appointment is confirmed.`
-            : "Your appointment has been booked successfully!",
-        });
-
-        navigate('/user/dashboard');
-      } else {
-        toast({
-          title: "Booking Error",
-          description: response || 'Unknown error occurred',
-          variant: "destructive"
-        });
-      }
-    } catch (error) {
-      console.error('Error booking appointment:', error);
-      toast({
-        title: "Error",
-        description: "There was an error booking your appointment. Please try again.",
-        variant: "destructive"
-      });
-    } finally {
-      // TODO: Future implementation - Payment integration
-      // setIsProcessingPayment(false);
-    }
-  };
-
   // Handle payment flow
   const handlePaymentFlow = async (appointment: AppoinmentFinal) => {
     try {
@@ -1048,7 +1019,8 @@ const AppointmentBooking = () => {
           variant: "destructive"
         });
         setIsProcessingPayment(false);
-        redirectToLogin(getCurrentAppPath(), navigate);
+        track("booking_auth_required", { booking_type: "appointment" });
+      redirectToLogin(getCurrentAppPath(), navigate);
         return;
       }
 
@@ -1126,7 +1098,7 @@ const AppointmentBooking = () => {
           await handlePaymentSuccess(response, appointment);
         },
         prefill: {
-          name: user?.name || "",
+          name: user?.username || user?.firstname || "",
           email: user?.email || "",
           contact: user?.mobile || ""
         },
@@ -1135,6 +1107,7 @@ const AppointmentBooking = () => {
         },
         modal: {
           ondismiss: function() {
+            track("payment_cancelled", { booking_type: "appointment" });
             setIsProcessingPayment(false);
             setShowPaymentModal(false);
           }
@@ -1142,11 +1115,19 @@ const AppointmentBooking = () => {
       };
 
       const razorpay = (window as any).Razorpay(options);
+      if (typeof razorpay.on === "function") {
+        razorpay.on("payment.failed", (resp: any) => {
+          const reason = resp?.error?.code || resp?.error?.description || resp?.error?.reason || "razorpay_failed";
+          track("payment_failed", { reason: String(reason).slice(0, 100), booking_type: "appointment" });
+        });
+      }
+      track("payment_start", { value: paymentOrder.amount, currency: "INR", booking_type: "appointment" });
       razorpay.open();
       setShowPaymentModal(true);
       
     } catch (error: any) {
-      console.error('Error initiating payment:', error);
+      console.error("Error initiating payment:", error);
+      track("payment_failed", { step: "initiate", reason: extractErrorReason(error, "payment_init_failed"), booking_type: "appointment" });
       toast({
         title: "Payment Error",
         description: error.message || "Failed to initiate payment. Please try again.",
@@ -1221,6 +1202,8 @@ const AppointmentBooking = () => {
             const verifyResult = await paymentService.verifyPayment(verifyReq);
             
             if (verifyResult.isvalid) {
+              track("payment_success", { value: calculateTotalAmount(), currency: "INR", booking_type: "appointment" });
+              track("booking_completed", { value: calculateTotalAmount(), currency: "INR", booking_type: "appointment", payment_mode: "online" });
               const statusLabel = bookingStatusLabelFromResponse(
                 bookedAppointment.statuscode || bookingResponse,
                 "PENDING",
@@ -1233,13 +1216,14 @@ const AppointmentBooking = () => {
               });
             } else {
               toast({
-                title: "Payment Verification Failed",
+                title: (track("payment_failed", { step: "verify", reason: verifyResult.message || "invalid_signature", booking_type: "appointment" }), "Payment Verification Failed"),
                 description: verifyResult.message || "Please contact support with your payment ID.",
                 variant: "destructive"
               });
             }
           } catch (verifyError: any) {
-            console.error('Payment verification error:', verifyError);
+            console.error("Payment verification error:", verifyError);
+            track("payment_failed", { step: "verify", reason: extractErrorReason(verifyError, "verify_error"), booking_type: "appointment" });
             toast({
               title: "Payment Verification Error",
               description: "Payment was successful but verification failed. Please contact support.",
@@ -1411,7 +1395,7 @@ const AppointmentBooking = () => {
             <div className="flex items-center gap-3">
               <AlertCircle className="h-5 w-5 shrink-0 text-orange-600" />
               <p className="text-sm text-orange-800">
-                You need to be logged in to book an appointment.{" "}
+                Please log in to confirm your booking.{" "}
                 <Button
                   variant="link"
                   className="h-auto p-0 text-orange-600 underline"
@@ -1440,29 +1424,32 @@ const AppointmentBooking = () => {
         {/* Header — org & location */}
         <div className="border-b border-gray-100 py-4 sm:py-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-orange-500 to-pink-500 text-lg font-bold text-white">
-              {organisationDetails?.organisationlogo ? (
-                <img
-                  src={filesService.get(organisationDetails.organisationlogo)}
-                  alt={organisationDetails.name}
-                  className="h-full w-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
-                />
-              ) : organisationDetails?.imageid ? (
-                <img
-                  src={filesService.get(organisationDetails.imageid)}
-                  alt={organisationDetails.name}
-                  className="h-full w-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
-                />
-              ) : (
-                (organisationDetails?.name || "A").charAt(0).toUpperCase()
-              )}
-            </div>
+            {(() => {
+              const rawLogo =
+                (organisationDetails as any)?.logo_url ||
+                organisationDetails?.organisationlogo ||
+                organisationDetails?.imageid;
+              const logoSrc =
+                rawLogo && !orgLogoFailed
+                  ? typeof rawLogo === "string" && /^(https?:\/\/|\/)/i.test(rawLogo)
+                    ? rawLogo
+                    : filesService.get(rawLogo)
+                  : "";
+              return (
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-orange-500 to-pink-500 text-lg font-bold text-white">
+                  {logoSrc ? (
+                    <img
+                      src={logoSrc}
+                      alt={organisationDetails?.name || "Organisation logo"}
+                      className="h-full w-full object-cover bg-white"
+                      onError={() => setOrgLogoFailed(true)}
+                    />
+                  ) : (
+                    (organisationDetails?.name || "A").charAt(0).toUpperCase()
+                  )}
+                </div>
+              );
+            })()}
             <div className="min-w-0">
               <h1 className="text-2xl font-bold truncate">
                 {rescheduleAppointmentId > 0
@@ -1940,7 +1927,7 @@ const AppointmentBooking = () => {
             if (!open && !isSubmittingBooking) setShowBookingReview(false);
           }}
         >
-          <DialogContent className="max-w-md rounded-3xl">
+          <DialogContent data-clarity-mask="true" className="max-w-md rounded-3xl">
             <DialogHeader>
               <DialogTitle className="text-lg text-zinc-900">
                 {rescheduleAppointmentId > 0 ? "Review reschedule summary" : "Review appointment summary"}

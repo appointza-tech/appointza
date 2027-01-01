@@ -56,7 +56,7 @@ export function resolveNormalizedRoomStayState(
   };
 }
 
-export function resolveAppointmentCustomerBucket(
+function resolveAppointmentCustomerBucket(
   appointment: Pick<BookedAppoinmentRes, "statuscode">,
 ): CustomerBookingBucket {
   switch (toAppointmentStatusBucket(appointment.statuscode)) {

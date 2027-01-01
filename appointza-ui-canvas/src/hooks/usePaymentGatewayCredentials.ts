@@ -17,10 +17,10 @@ export type PaymentGatewayCredential = {
   updated_at: string;
 };
 
-export const paymentCredentialsQueryKey = (organisationId: number) =>
+const paymentCredentialsQueryKey = (organisationId: number) =>
   ['payment-credentials', organisationId] as const;
 
-export async function fetchPaymentGatewayCredentials(
+async function fetchPaymentGatewayCredentials(
   organisationId: number,
 ): Promise<PaymentGatewayCredential[]> {
   if (organisationId <= 0) {

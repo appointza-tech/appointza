@@ -1,4 +1,4 @@
-export interface AssistantClientContext {
+interface AssistantClientContext {
   screenId: string;
   language: string;
   currentUrl?: string;
@@ -30,6 +30,13 @@ export interface AssistantChatResponse {
   intent: string;
   actions: AssistantAction[];
   suggestions: string[];
+  /** Present when a confirmed create was the organisation's first service, event, or room. */
+  businessActivation?: {
+    is_first_catalog_item?: boolean;
+    first_item_type?: string;
+    org_id?: number;
+    location_id?: number;
+  } | null;
 }
 
 export interface AssistantStatusResponse {
@@ -37,14 +44,6 @@ export interface AssistantStatusResponse {
   aiConfigured: boolean;
   assistantName: string;
   provider: string;
-}
-
-export interface AssistantScreenDto {
-  screenId: string;
-  name: string;
-  description: string;
-  route: string;
-  keywords: string[];
 }
 
 export interface ChatBubble {

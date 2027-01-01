@@ -80,7 +80,15 @@ const PublicBrowseServicesPage: React.FC = () => {
       req.referencetypeid = REFERENCETYPE.ORGANISATIONPRIMARYTYPE;
       req.organisationid = 0;
       const response = await referenceValueService.select(req);
-      if (response) setPrimaryBusinessTypes(response);
+      if (response) {
+        setPrimaryBusinessTypes(
+          response.filter(
+            (item) =>
+              item.code?.toLowerCase() !== "lead_intelligence_field" &&
+              !/lead\s+intelligence/i.test(item.displaytext || ""),
+          ),
+        );
+      }
     } catch {
       toast({
         title: "Error",

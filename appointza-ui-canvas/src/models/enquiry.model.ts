@@ -46,7 +46,7 @@ export interface EnquiryBulkImportReq {
   items: Enquiry[];
 }
 
-export interface EnquiryBulkImportRowResult {
+interface EnquiryBulkImportRowResult {
   row: number;
   success: boolean;
   id: number;

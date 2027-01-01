@@ -1,4 +1,5 @@
-import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
+import { Capacitor } from "@capacitor/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -31,20 +31,18 @@ import SettingsEmbeddedHeader from "@/components/layout/SettingsEmbeddedHeader";
 import { settingsEmbedded } from "@/lib/settingsEmbedded";
 import { org } from "@/lib/orgTheme";
 import { cn } from "@/lib/utils";
-import { 
-  MapPin, 
-  Plus, 
-  Edit, 
-  Trash, 
-  Loader2, 
+import {
+  MapPin,
+  Plus,
+  Edit,
+  Trash,
+  Loader2,
   Home,
-  Camera,
   X,
   Save,
   Search,
   Building2,
-  Upload,
-  ArrowLeft
+  ArrowLeft,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { normalizeCustomUrlSlug } from "@/utils/slug.util";
@@ -56,7 +54,7 @@ import { OrganisationLocation, OrganisationLocationDeleteReq } from "@/models/or
 import { OrganisationLocationService } from "@/services/organisationlocation.service";
 import { OrganisationService } from "@/services/organisation.service";
 import { Organisation, OrganisationType } from "@/models/organisation.model";
-import { FilesService } from "@/services/files.service";
+
 import { LocationPicker } from "@/components/organization/LocationPicker";
 import { GeocodingService } from "@/services/geocoding.service";
 import {
@@ -87,93 +85,30 @@ import {
 import { organisationQueryKey, useOrganisation } from "@/hooks/useOrganisation";
 import { useReferenceValues } from "@/hooks/useReferenceValues";
 
-// Component for handling authenticated image loading
-const AuthenticatedImage = ({ imageId, alt, className, onError }: { 
-  imageId: number; 
-  alt: string; 
-  className: string; 
-  onError?: (e: React.SyntheticEvent<HTMLImageElement, Event>) => void;
-}) => {
-  const [imageUrl, setImageUrl] = useState<string>('');
-  const [isLoading, setIsLoading] = useState(true);
-  const filesService = useMemo(() => new FilesService(), []);
+const BUSINESS_TYPE_PRESETS: { code: string; label: string }[] = [
+  { code: "SALON_SPA", label: "Salon & Spa" },
+  { code: "CLINIC_HEALTHCARE", label: "Clinic & Healthcare" },
+  { code: "HOSPITALITY_STAYS", label: "Hotel, Resort & Homestay" },
+  { code: "TURF_SPORTS", label: "Turf & Sports Arena" },
+  { code: "FITNESS_WELLNESS", label: "Gym, Yoga & Wellness" },
+  { code: "IT_CONSULTANTS", label: "IT Consultants & Services" },
+  { code: "EDUCATION_COACHING", label: "Education & Coaching" },
+  { code: "EVENTS_EXPERIENCES", label: "Events & Experiences" },
+  { code: "AUTOMOTIVE_SERVICE", label: "Automotive & Car Care" },
+  { code: "PROFESSIONAL_SERVICES", label: "Professional Services" },
+];
 
-  useEffect(() => {
-    const loadImage = async () => {
-      try {
-        setIsLoading(true);
-        // Get authentication token
-        const userContext = localStorage.getItem('user_context');
-        let authHeaders: Record<string, string> = {};
-        
-        if (userContext) {
-          const user = JSON.parse(userContext);
-          const token = user.accesstoken;
-          if (token) {
-            authHeaders['Authorization'] = `Bearer ${token}`;
-          }
-        }
-        
-        // Use fetch directly for binary data
-        const response = await fetch(filesService.getImageUrl(imageId), {
-          method: 'GET',
-          headers: {
-            'Accept': 'image/*',
-            ...authHeaders
-          }
-        });
-        
-        if (response.ok) {
-          const blob = await response.blob();
-          const url = URL.createObjectURL(blob);
-          setImageUrl(url);
-        } else {
-          // Fallback: try direct URL without authentication
-          setImageUrl(filesService.getImageUrl(imageId));
-        }
-      } catch (error) {
-        console.error('❌ Error loading image:', error);
-        setImageUrl('');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    if (imageId) {
-      loadImage();
-    }
-  }, [imageId, filesService]);
-
-  if (isLoading) {
-    return (
-      <div className={`${className} bg-gray-100 flex items-center justify-center`}>
-        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-gray-600"></div>
-      </div>
-    );
-  }
-
-  if (!imageUrl) {
-    return (
-      <div className={`${className} bg-gray-100 flex items-center justify-center`}>
-        <div className="text-center">
-          <svg className="w-6 h-6 text-gray-400 mx-auto mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-          </svg>
-          <div className="text-xs text-gray-500">ID: {imageId}</div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={imageUrl}
-      alt={alt}
-      className={className}
-      onError={onError}
-    />
-  );
-};
+function formatBusinessTypeCode(code?: string | null): string {
+  const raw = (code || "").trim();
+  if (!raw) return "";
+  const preset = BUSINESS_TYPE_PRESETS.find((p) => p.code.toUpperCase() === raw.toUpperCase());
+  if (preset) return preset.label;
+  return raw
+    .replace(/[_-]+/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .replace(/\bIt\b/g, "IT");
+}
 
 /** Single-line address for cards — skips city/state/pin when already in addressline1. */
 function formatLocationCardAddress(loc: {
@@ -273,13 +208,13 @@ const LocationsScreen = ({
   
   // Pincode lookup state
   const [isLookingUpPincode, setIsLookingUpPincode] = useState(false);
+  const [pincodeTouched, setPincodeTouched] = useState(false);
   const [pincodeTimeout, setPincodeTimeout] = useState<NodeJS.Timeout | null>(null);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   
   // API services
   const locationService = useMemo(() => new OrganisationLocationService(), []);
   const organisationService = useMemo(() => new OrganisationService(), []);
-  const filesService = useMemo(() => new FilesService(), []);
 
   const [selectedReferenceValueIds, setSelectedReferenceValueIds] = useState<number[]>([]);
   
@@ -455,12 +390,16 @@ const LocationsScreen = ({
       
       if (data && data[0] && data[0].Status === 'Success' && data[0].PostOffice && data[0].PostOffice.length > 0) {
         const postOffice = data[0].PostOffice[0];
-        
+        const resolvedCountry = (postOffice.Country || 'India').trim();
+        const rawState = (postOffice.State || '').trim();
+        const resolvedState =
+          rawState && rawState.toLowerCase() !== resolvedCountry.toLowerCase() ? rawState : '';
+
         setLocation(prev => ({
           ...prev,
-          city: postOffice.District || '',
-          state: postOffice.State || '',
-          country: postOffice.Country || 'India',
+          city: (postOffice.District || '').trim(),
+          state: resolvedState,
+          country: resolvedCountry,
           pincode: pincode
         }));
         
@@ -783,9 +722,20 @@ const LocationsScreen = ({
       parsed: { lat: locationToEdit.latitude, lng: locationToEdit.longitude }
     });
     
+    const normalizedCountry = (locationToEdit.country || "India").trim().toLowerCase();
+    const stateLooksLikeCountry =
+      !locationToEdit.state?.trim() ||
+      locationToEdit.state.trim().toLowerCase() === normalizedCountry ||
+      locationToEdit.state.trim().toLowerCase() === "india";
+    if (stateLooksLikeCountry) {
+      locationToEdit.state = "";
+    }
     setLocation(locationToEdit);
     setImages(locationToEdit.images || []);
     setIsFromMap(!!locationToEdit.googlelocation);
+    if (stateLooksLikeCountry && /^\d{6}$/.test((locationToEdit.pincode || "").trim())) {
+      void lookupPincode(locationToEdit.pincode!.trim());
+    }
     setCustomUrlInput(normalizeCustomUrlSlug(locationToEdit.customurl) || "");
     
     // Load selected ReferenceValue IDs from facility_list
@@ -1116,9 +1066,8 @@ const LocationsScreen = ({
                           <Input
                             id="city"
                             value={location.city || ''}
-                            onChange={(e) => setLocation(prev => ({ ...prev, city: e.target.value.trim() }))}
+                            onChange={(e) => setLocation(prev => ({ ...prev, city: e.target.value }))}
                             placeholder="Enter city"
-                            disabled={isFromMap}
                             className={location.city ? "bg-green-50 border-green-300" : ""}
                           />
                           {location.city && (
@@ -1135,9 +1084,8 @@ const LocationsScreen = ({
                           <Input
                             id="state"
                             value={location.state || ''}
-                            onChange={(e) => setLocation(prev => ({ ...prev, state: e.target.value.trim() }))}
+                            onChange={(e) => setLocation(prev => ({ ...prev, state: e.target.value }))}
                             placeholder="Enter state"
-                            disabled={isFromMap}
                             className={location.state ? "bg-green-50 border-green-300" : ""}
                           />
                           {location.state && (
@@ -1160,6 +1108,7 @@ const LocationsScreen = ({
                               handlePincodeChange(value);
                             }}
                             onBlur={(e) => {
+                              setPincodeTouched(true);
                               if (e.target.value.trim().length === 6) {
                                 lookupPincode(e.target.value.trim());
                               }
@@ -1173,9 +1122,15 @@ const LocationsScreen = ({
                             </div>
                           )}
                         </div>
-                        <p className="text-xs text-gray-500 mt-1">
-                          Enter pincode to auto-fill city, state, and country
-                        </p>
+                        {pincodeTouched && (location.pincode || "").trim().length !== 6 ? (
+                          <p className="text-xs text-red-600 mt-1">
+                            Enter a valid 6-digit pincode.
+                          </p>
+                        ) : (
+                          <p className="text-xs text-gray-500 mt-1">
+                            Enter pincode to auto-fill city, state, and country
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -1590,9 +1545,9 @@ const LocationsScreen = ({
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="org-primary-type" className={org.label}>
-                        Primary type code
+                        Primary business type
                       </Label>
-                      <Input
+                      <select
                         id="org-primary-type"
                         value={organization.primarytypecode || ""}
                         onChange={(e) =>
@@ -1600,15 +1555,29 @@ const LocationsScreen = ({
                             prev ? { ...prev, primarytypecode: e.target.value } : null,
                           )
                         }
-                        placeholder="Enter primary type code"
-                        className={cn(org.input, "h-9")}
-                      />
+                        className={cn(org.input, "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm")}
+                      >
+                        <option value="">Select primary business type</option>
+                        {organization.primarytypecode &&
+                        !BUSINESS_TYPE_PRESETS.some(
+                          (p) => p.code.toUpperCase() === organization.primarytypecode!.toUpperCase(),
+                        ) ? (
+                          <option value={organization.primarytypecode}>
+                            {formatBusinessTypeCode(organization.primarytypecode)}
+                          </option>
+                        ) : null}
+                        {BUSINESS_TYPE_PRESETS.map((p) => (
+                          <option key={p.code} value={p.code}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="org-secondary-type" className={org.label}>
-                        Secondary type code
+                        Secondary business type
                       </Label>
-                      <Input
+                      <select
                         id="org-secondary-type"
                         value={organization.secondarytypecode || ""}
                         onChange={(e) =>
@@ -1616,9 +1585,23 @@ const LocationsScreen = ({
                             prev ? { ...prev, secondarytypecode: e.target.value } : null,
                           )
                         }
-                        placeholder="Enter secondary type code"
-                        className={cn(org.input, "h-9")}
-                      />
+                        className={cn(org.input, "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm")}
+                      >
+                        <option value="">None</option>
+                        {organization.secondarytypecode &&
+                        !BUSINESS_TYPE_PRESETS.some(
+                          (p) => p.code.toUpperCase() === organization.secondarytypecode!.toUpperCase(),
+                        ) ? (
+                          <option value={organization.secondarytypecode}>
+                            {formatBusinessTypeCode(organization.secondarytypecode)}
+                          </option>
+                        ) : null}
+                        {BUSINESS_TYPE_PRESETS.map((p) => (
+                          <option key={p.code} value={p.code}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 

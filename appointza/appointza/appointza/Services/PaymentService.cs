@@ -22,6 +22,7 @@ namespace appointza.Services
         EventService eventService;
         BookingFeeService bookingFeeService;
         WhatsAppAutomationPublisher whatsAppAutomationPublisher;
+        TenantAccessService tenantAccess;
 
         public PaymentService(
             IDbProvider dbprovider,
@@ -32,7 +33,8 @@ namespace appointza.Services
             OrganisationServicesService organisationServicesService,
             EventService eventService,
             BookingFeeService bookingFeeService,
-            WhatsAppAutomationPublisher whatsAppAutomationPublisher)
+            WhatsAppAutomationPublisher whatsAppAutomationPublisher,
+            TenantAccessService tenantAccess)
         {
             this.dbprovider = dbprovider;
             this.paymentGatewayCredentialsService = paymentGatewayCredentialsService;
@@ -43,6 +45,7 @@ namespace appointza.Services
             this.eventService = eventService;
             this.bookingFeeService = bookingFeeService;
             this.whatsAppAutomationPublisher = whatsAppAutomationPublisher;
+            this.tenantAccess = tenantAccess;
         }
 
         public async Task<CreatePaymentOrderRes> CreatePaymentOrder(CreatePaymentOrderReq req)
@@ -65,6 +68,13 @@ namespace appointza.Services
             if (req.organizationid <= 0)
             {
                 throw new ArgumentException("Organization ID is required", nameof(req.organizationid));
+            }
+
+            var scope = await tenantAccess.GetAsync();
+            scope.RequireUser();
+            if (!scope.Operates(req.organizationid))
+            {
+                req.userid = scope.UserId;
             }
 
             // SECURITY: Calculate amount on server-side to prevent tampering
@@ -95,6 +105,7 @@ namespace appointza.Services
 
             // Use database credentials to create Razorpay order
             var razorpayOrder = await CreateRazorpayOrderWithCredentials(credentials, razorpayReq);
+            await InsertCheckoutOrder(db, razorpayOrder.id, req, razorpayReq.amount);
             
             // Get Razorpay key from database credentials (for frontend)
             string razorpayKey = credentials.api_key;
@@ -129,8 +140,9 @@ namespace appointza.Services
                     throw new Exception($"Event {req.eventid.Value} not found");
                 }
 
-                // Return event entry amount
-                return eventDetails.entry_amount;
+                // Return event entry amount multiplied by attendee count (at least 1)
+                int attendeeCount = Math.Max(1, req.number_of_people ?? 1);
+                return eventDetails.entry_amount * attendeeCount;
             }
 
             // Get organization details
@@ -303,6 +315,8 @@ namespace appointza.Services
         {
             long organizationid = 0;
             long organisationlocationid = 0;
+            long subjectUserId = 0;
+            long subjectEventId = 0;
             bool isEventBooking = req.eventbookingid.HasValue && req.eventbookingid.Value > 0;
             
             // For test payments, organizationid can be provided directly
@@ -331,6 +345,8 @@ namespace appointza.Services
                     {
                         organizationid = reader["organisation_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["organisation_id"]);
                         organisationlocationid = reader["organisation_location_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["organisation_location_id"]);
+                        subjectUserId = reader["user_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["user_id"]);
+                        subjectEventId = reader["event_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["event_id"]);
                     }
                     else
                     {
@@ -368,6 +384,7 @@ namespace appointza.Services
                         {
                             organizationid = reader["organisationid"] == DBNull.Value ? 0 : Convert.ToInt64(reader["organisationid"]);
                             organisationlocationid = reader["organisationlocationid"] == DBNull.Value ? 0 : Convert.ToInt64(reader["organisationlocationid"]);
+                            subjectUserId = reader["userid"] == DBNull.Value ? 0 : Convert.ToInt64(reader["userid"]);
                         }
                         else
                         {
@@ -388,6 +405,21 @@ namespace appointza.Services
                     isvalid = false,
                     message = "Invalid organization"
                 };
+            }
+
+            var scope = await tenantAccess.GetAsync();
+            scope.RequireUser();
+            var isTestPaymentRequest = req.appointmentid == 0 && !isEventBooking;
+            if (isTestPaymentRequest)
+            {
+                if (!scope.Operates(organizationid))
+                {
+                    return new VerifyPaymentRes { isvalid = false, message = "Unauthorized" };
+                }
+            }
+            else if (!scope.Operates(organizationid) && subjectUserId != scope.UserId)
+            {
+                return new VerifyPaymentRes { isvalid = false, message = "Unauthorized" };
             }
 
             // Get payment credentials from database (organization-specific)
@@ -437,15 +469,50 @@ namespace appointza.Services
                         ? currencyProp.GetString() ?? "INR" 
                         : "INR";
 
-                    // Extract order ID (remove "order_" prefix if present)
-                    string orderIdStr = orderDetailsJson.TryGetProperty("id", out var orderIdProp) 
-                        ? orderIdProp.GetString() ?? "0" 
-                        : "0";
-                    orderIdStr = orderIdStr.Replace("order_", "");
-                    long orderIdLong = long.TryParse(orderIdStr, out var parsedOrderId) ? parsedOrderId : 0;
+                    var orderIdText = orderDetailsJson.TryGetProperty("id", out var orderIdProp)
+                        ? orderIdProp.GetString() ?? req.razorpay_order_id
+                        : req.razorpay_order_id;
+                    var paymentOrderId = paymentDetailsJson.TryGetProperty("order_id", out var paymentOrderProp)
+                        ? paymentOrderProp.GetString() ?? ""
+                        : "";
+                    var orderAmount = orderDetailsJson.TryGetProperty("amount", out var orderAmountProp)
+                        ? orderAmountProp.GetInt32()
+                        : 0;
+                    var checkout = await ReadCheckoutOrder(db, req.razorpay_order_id);
+                    var notes = orderDetailsJson.TryGetProperty("notes", out var notesProp) ? notesProp : default;
+                    var rejection = RazorpayCaptureRules.RejectReason(new RazorpayCaptureFacts
+                    {
+                        PaymentStatus = paymentStatus,
+                        PaymentAmountPaise = paymentAmount,
+                        OrderAmountPaise = orderAmount,
+                        PaymentOrderId = paymentOrderId,
+                        RequestOrderId = req.razorpay_order_id ?? "",
+                        NotesUserId = ReadNoteLong(notes, "customerid"),
+                        NotesLocationId = ReadNoteLong(notes, "organisation_location_id"),
+                        NotesAppointmentId = ReadNoteLong(notes, "appointmentid"),
+                        NotesEventId = ReadNoteLong(notes, "eventid"),
+                        AppointmentUserId = subjectUserId,
+                        AppointmentOrganisationId = organizationid,
+                        AppointmentLocationId = organisationlocationid,
+                        AppointmentId = req.appointmentid,
+                        CheckoutFound = checkout.found,
+                        CheckoutUserId = checkout.userId,
+                        CheckoutOrganisationId = checkout.organisationId,
+                        CheckoutLocationId = checkout.locationId,
+                        CheckoutAppointmentId = checkout.appointmentId,
+                        CheckoutEventId = checkout.eventId,
+                        CheckoutAmountPaise = checkout.amountPaise,
+                        EventBookingUserId = subjectUserId,
+                        EventBookingEventId = subjectEventId,
+                        IsEventBooking = isEventBooking
+                    });
+                    if (!isTestPaymentRequest && rejection != null)
+                    {
+                        return new VerifyPaymentRes { isvalid = false, message = rejection };
+                    }
 
                     // Update payment status based on booking type (skip for test payments)
-                    bool isTestPayment = req.appointmentid == 0 && req.organizationid.HasValue && req.organizationid.Value > 0;
+                    bool isTestPayment = isTestPaymentRequest;
                     
                     if (!isTestPayment)
                     {
@@ -477,7 +544,7 @@ namespace appointza.Services
                             DbCommand updateCmd = db.GetCommand(updateQuery);
                             db.AddParameter(updateCmd, "appointmentid", DbTypes.Types.Long).Value = req.appointmentid;
                             db.AddParameter(updateCmd, "modifiedon", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
-                            db.AddParameter(updateCmd, "modifiedby", DbTypes.Types.Long).Value = requeststate.usercontext?.id ?? 0;
+                            db.AddParameter(updateCmd, "modifiedby", DbTypes.Types.Long).Value = CallerScope.ActorId(requeststate.usercontext);
                             
                             await db.ExecuteNonQuery(updateCmd);
                         }
@@ -505,12 +572,12 @@ namespace appointza.Services
                         status: GetPaymentStatus(paymentStatus),
                         typecode: isTestPayment ? 99 : 1, // Use type 99 for test payments
                         groupid: paymentGroupId,
-                        orderid: orderIdLong,
+                        razorpayOrderId: orderIdText ?? req.razorpay_order_id ?? "",
                         appoinmentid: isTestPayment ? 0 : (isEventBooking ? 0 : req.appointmentid), // 0 for test payments and event bookings
                         paymentmodetype: GetPaymentModeType(paymentMethod),
                         paymentmodecode: paymentMethod,
-                        createdby: requeststate.usercontext?.id ?? 0,
-                        modifiedby: requeststate.usercontext?.id ?? 0,
+                        createdby: CallerScope.ActorId(requeststate.usercontext),
+                        modifiedby: CallerScope.ActorId(requeststate.usercontext),
                         attributes_json: paymentAttributesJson
                     );
 
@@ -529,8 +596,8 @@ namespace appointza.Services
                         db,
                         vendor: "razorpay",
                         paymentid: paymentId,
-                        createdby: requeststate.usercontext?.id ?? 0,
-                        modifiedby: requeststate.usercontext?.id ?? 0,
+                        createdby: CallerScope.ActorId(requeststate.usercontext),
+                        modifiedby: CallerScope.ActorId(requeststate.usercontext),
                         attributes_json: logAttributesJson
                     );
 
@@ -585,6 +652,11 @@ namespace appointza.Services
                     catch (Exception autoEx)
                     {
                         Console.WriteLine($"Error enqueueing payment automation: {autoEx.Message}");
+                    }
+
+                    if (!isTestPayment)
+                    {
+                        await MarkCheckoutConsumed(db, req.razorpay_order_id, isEventBooking ? 0 : req.appointmentid);
                     }
 
                     return new VerifyPaymentRes
@@ -669,6 +741,85 @@ namespace appointza.Services
             }
         }
 
+        async Task InsertCheckoutOrder(IDb db, string orderId, CreatePaymentOrderReq req, int amountPaise)
+        {
+            var command = db.GetCommand(@"
+                INSERT INTO payment_checkout_orders (
+                    razorpay_order_id, organisation_id, organisation_location_id, user_id,
+                    appointment_id, event_id, amount_paise, currency, createdon
+                ) VALUES (
+                    @razorpay_order_id, @organisation_id, @organisation_location_id, @user_id,
+                    @appointment_id, @event_id, @amount_paise, @currency, @createdon
+                )");
+            db.AddParameter(command, "razorpay_order_id", DbTypes.Types.String).Value = orderId ?? "";
+            db.AddParameter(command, "organisation_id", DbTypes.Types.Long).Value = req.organizationid;
+            db.AddParameter(command, "organisation_location_id", DbTypes.Types.Long).Value = req.organisationlocationid;
+            db.AddParameter(command, "user_id", DbTypes.Types.Long).Value = req.userid;
+            long appointmentId = 0;
+            if (!string.IsNullOrWhiteSpace(req.appointmentid))
+            {
+                long.TryParse(req.appointmentid, out appointmentId);
+            }
+            db.AddParameter(command, "appointment_id", DbTypes.Types.Long).Value = appointmentId;
+            db.AddParameter(command, "event_id", DbTypes.Types.Long).Value = req.eventid ?? 0;
+            db.AddParameter(command, "amount_paise", DbTypes.Types.Integer).Value = amountPaise;
+            db.AddParameter(command, "currency", DbTypes.Types.String).Value = string.IsNullOrWhiteSpace(req.currency) ? "INR" : req.currency;
+            db.AddParameter(command, "createdon", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+            await db.ExecuteNonQuery(command);
+        }
+
+        async Task<(bool found, long userId, long organisationId, long locationId, long appointmentId, long eventId, int amountPaise)> ReadCheckoutOrder(IDb db, string orderId)
+        {
+            var command = db.GetCommand(@"
+                SELECT user_id, organisation_id, organisation_location_id, appointment_id, event_id, amount_paise
+                FROM payment_checkout_orders
+                WHERE razorpay_order_id = @razorpay_order_id
+                LIMIT 1");
+            db.AddParameter(command, "razorpay_order_id", DbTypes.Types.String).Value = orderId ?? "";
+            using var reader = await db.Execute(command);
+            if (!await reader.ReadAsync())
+            {
+                return (false, 0, 0, 0, 0, 0, 0);
+            }
+
+            long ReadLong(string name) => reader[name] == DBNull.Value ? 0 : Convert.ToInt64(reader[name]);
+            int amount = reader["amount_paise"] == DBNull.Value ? 0 : Convert.ToInt32(reader["amount_paise"]);
+            return (true, ReadLong("user_id"), ReadLong("organisation_id"), ReadLong("organisation_location_id"), ReadLong("appointment_id"), ReadLong("event_id"), amount);
+        }
+
+        async Task MarkCheckoutConsumed(IDb db, string orderId, long appointmentId)
+        {
+            if (appointmentId <= 0 || string.IsNullOrWhiteSpace(orderId)) return;
+            var command = db.GetCommand(@"
+                UPDATE payment_checkout_orders
+                SET appointment_id = @appointment_id
+                WHERE razorpay_order_id = @razorpay_order_id
+                  AND (appointment_id IS NULL OR appointment_id = 0 OR appointment_id = @appointment_id)");
+            db.AddParameter(command, "appointment_id", DbTypes.Types.Long).Value = appointmentId;
+            db.AddParameter(command, "razorpay_order_id", DbTypes.Types.String).Value = orderId;
+            await db.ExecuteNonQuery(command);
+        }
+
+        static long ReadNoteLong(JsonElement notes, string name)
+        {
+            if (notes.ValueKind != JsonValueKind.Object || !notes.TryGetProperty(name, out var value))
+            {
+                return 0;
+            }
+
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number))
+            {
+                return number;
+            }
+
+            if (value.ValueKind == JsonValueKind.String && long.TryParse(value.GetString(), out var parsed))
+            {
+                return parsed;
+            }
+
+            return 0;
+        }
+
         private async Task<long> CreatePaymentRecord(
             IDb db,
             string key,
@@ -677,7 +828,7 @@ namespace appointza.Services
             int status,
             int typecode,
             long? groupid,
-            long orderid,
+            string razorpayOrderId,
             long appoinmentid,
             string paymentmodetype,
             string paymentmodecode,
@@ -687,13 +838,13 @@ namespace appointza.Services
         {
             string query = @"
                 INSERT INTO payment (
-                    key, mode, amount, status, typecode, groupid, orderid, 
+                    key, mode, amount, status, typecode, groupid, orderid, razorpay_order_id,
                     appoinmentid, paymentmodetype, paymentmodecode,
                     version, createdby, createdon, modifiedby, modifiedon, 
                     attributes_json, isactive, issuspended, parentid, isfactory, notes
                 )
                 VALUES (
-                    @key, @mode, @amount, @status, @typecode, @groupid, @orderid,
+                    @key, @mode, @amount, @status, @typecode, @groupid, @orderid, @razorpay_order_id,
                     @appoinmentid, @paymentmodetype, @paymentmodecode,
                     @version, @createdby, @createdon, @modifiedby, @modifiedon,
                     @attributes_json::jsonb, @isactive, @issuspended, @parentid, @isfactory, @notes
@@ -708,7 +859,8 @@ namespace appointza.Services
             db.AddParameter(command, "status", DbTypes.Types.Integer).Value = status;
             db.AddParameter(command, "typecode", DbTypes.Types.Integer).Value = typecode;
             db.AddParameter(command, "groupid", DbTypes.Types.Long).Value = groupid ?? (object)DBNull.Value;
-            db.AddParameter(command, "orderid", DbTypes.Types.Long).Value = orderid;
+            db.AddParameter(command, "orderid", DbTypes.Types.Long).Value = 0L;
+            db.AddParameter(command, "razorpay_order_id", DbTypes.Types.String).Value = razorpayOrderId ?? "";
             db.AddParameter(command, "appoinmentid", DbTypes.Types.Long).Value = appoinmentid;
             db.AddParameter(command, "paymentmodetype", DbTypes.Types.String).Value = paymentmodetype ?? "OnlineGateway";
             db.AddParameter(command, "paymentmodecode", DbTypes.Types.String).Value = paymentmodecode ?? "razorpay";
@@ -855,6 +1007,87 @@ namespace appointza.Services
                 // ignore lookup failures
             }
             return ("", "");
+        }
+
+        public static bool VerifyWebhookSignature(string rawBody, string signature, string webhookSecret)
+        {
+            if (string.IsNullOrEmpty(rawBody) || string.IsNullOrWhiteSpace(signature) || string.IsNullOrWhiteSpace(webhookSecret))
+            {
+                return false;
+            }
+
+            using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(webhookSecret));
+            var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(rawBody));
+            var expected = Convert.ToHexString(hash).ToLowerInvariant();
+            var provided = signature.Trim().ToLowerInvariant();
+            var expectedBytes = Encoding.UTF8.GetBytes(expected);
+            var providedBytes = Encoding.UTF8.GetBytes(provided);
+            return expectedBytes.Length == providedBytes.Length
+                && CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
+        }
+
+        public async Task<string> HandleWebhookEventAsync(string rawBody)
+        {
+            using var doc = JsonDocument.Parse(rawBody);
+            var root = doc.RootElement;
+            var eventType = root.TryGetProperty("event", out var evProp) ? (evProp.GetString() ?? "") : "";
+            if (!root.TryGetProperty("payload", out var payload)
+                || !payload.TryGetProperty("payment", out var paymentWrap)
+                || !paymentWrap.TryGetProperty("entity", out var entity))
+            {
+                return $"ignored:{eventType}";
+            }
+
+            var razorpayOrderId = entity.TryGetProperty("order_id", out var oProp) ? (oProp.GetString() ?? "") : "";
+            var razorpayPaymentId = entity.TryGetProperty("id", out var pProp) ? (pProp.GetString() ?? "") : "";
+            if (string.IsNullOrWhiteSpace(razorpayOrderId))
+            {
+                return $"ignored_no_order:{eventType}";
+            }
+
+            using IDb db = await dbprovider.GetDb();
+            await db.Connect();
+
+            if (string.Equals(eventType, "payment.captured", StringComparison.OrdinalIgnoreCase))
+            {
+                // Look up checkout order and reconcile appointment/event booking if linked
+                using var cmd = db.GetCommand(@"
+                    SELECT appointmentid, eventid, organisationid, userid
+                    FROM payment_checkout_orders
+                    WHERE razorpay_order_id = @order_id
+                    LIMIT 1;");
+                db.AddParameter(cmd, "order_id", DbTypes.Types.String).Value = razorpayOrderId;
+                long? apptId = null;
+                long? eventId = null;
+                using (var reader = await db.Execute(cmd))
+                {
+                    if (await reader.ReadAsync())
+                    {
+                        if (reader["appointmentid"] != DBNull.Value) apptId = Convert.ToInt64(reader["appointmentid"]);
+                        if (reader["eventid"] != DBNull.Value) eventId = Convert.ToInt64(reader["eventid"]);
+                    }
+                }
+
+                if (apptId.HasValue && apptId.Value > 0)
+                {
+                    using var updAppt = db.GetCommand("UPDATE Appoinment SET ispaid = TRUE WHERE id = @id AND COALESCE(ispaid, FALSE) = FALSE");
+                    db.AddParameter(updAppt, "id", DbTypes.Types.Long).Value = apptId.Value;
+                    await db.ExecuteNonQuery(updAppt);
+                    return $"reconciled_appointment:{apptId.Value}:{razorpayPaymentId}";
+                }
+
+                // Log unmatched captured payment so ops can reconcile or refund
+                Console.WriteLine($"[RazorpayWebhook] payment.captured order={razorpayOrderId} payment={razorpayPaymentId} eventId={eventId} (no pre-linked appointmentId; verify client completion or issue refund)");
+                return $"logged_captured:{razorpayOrderId}:{razorpayPaymentId}";
+            }
+
+            if (string.Equals(eventType, "payment.failed", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"[RazorpayWebhook] payment.failed order={razorpayOrderId} payment={razorpayPaymentId}");
+                return $"logged_failed:{razorpayOrderId}:{razorpayPaymentId}";
+            }
+
+            return $"ignored:{eventType}";
         }
     }
 }

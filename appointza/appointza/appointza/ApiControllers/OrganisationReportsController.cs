@@ -55,6 +55,7 @@ namespace appointza.ApiControllers
         {
             try
             {
+                try { await _catalog.EnsurePriorityCatalog(); } catch { /* report read should still work */ }
                 var item = await _execution.GetRunnableReport(id);
                 return Ok(new ActionRes<ReportDefinitionDto> { item = item });
             }

@@ -74,7 +74,6 @@ const SidebarLink = ({
 
 const UserSidebar = () => {
   const isMobile = useIsMobile();
-  const location = useLocation();
   const { user, isSuperAdmin } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [imageVersion, setImageVersion] = useState(0);
@@ -85,9 +84,6 @@ const UserSidebar = () => {
   }, [user?.imageid, imageVersion]);
 
   const { blobUrl: userImageUrl } = useAuthenticatedProfileImage(profileImageId, imageVersion);
-
-  const hideSidebar =
-    location.pathname.startsWith("/campusza");
 
   useEffect(() => {
     const stored = localStorage.getItem("user_sidebar_collapsed");
@@ -106,10 +102,6 @@ const UserSidebar = () => {
     window.addEventListener("userContextUpdated", onContextUpdated);
     return () => window.removeEventListener("userContextUpdated", onContextUpdated);
   }, []);
-
-  if (hideSidebar) {
-    return null;
-  }
 
   if (isMobile) {
     return <UserBottomNav />;

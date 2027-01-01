@@ -18,7 +18,7 @@ export type ServicePriceBreakdown = {
 
 const WEEKEND_DAYS = new Set([0, 6]); // Sun=0, Sat=6
 
-export function isWeekendDate(date: Date): boolean {
+function isWeekendDate(date: Date): boolean {
   return WEEKEND_DAYS.has(date.getDay());
 }
 
@@ -32,7 +32,7 @@ export function isOfferPriceApplicable(service: ServiceLike): boolean {
   return service.is_price_different !== true && n(service.offerprize) > 0;
 }
 
-export function getServiceBasePriceForDate(service: ServiceLike, date: Date): number {
+function getServiceBasePriceForDate(service: ServiceLike, date: Date): number {
   const prize = n(service.prize);
   const weekday = n(service.weekday_price) || prize;
   const weekend = n(service.weekend_price) || prize;

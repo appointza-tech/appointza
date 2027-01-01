@@ -1,4 +1,5 @@
 import { isCrmNavPathVisible } from "@/utils/crmFeatures.util";
+import { isDisabledSocialPath } from "@/utils/socialFeatures.util";
 
 export type OrgScreenSearchItem = {
   id: string;
@@ -9,7 +10,7 @@ export type OrgScreenSearchItem = {
 };
 
 /** All organisation screens searchable from the top-bar command search. */
-export const ORGANIZATION_SCREEN_SEARCH_ITEMS: OrgScreenSearchItem[] = [
+const ORGANIZATION_SCREEN_SEARCH_ITEMS: OrgScreenSearchItem[] = [
   // Main
   {
     id: "home",
@@ -78,6 +79,13 @@ export const ORGANIZATION_SCREEN_SEARCH_ITEMS: OrgScreenSearchItem[] = [
     keywords: ["hospitality", "packages", "add-ons"],
   },
   {
+    id: "hospitality-nearby",
+    label: "Nearby places",
+    to: "/organization/hospitality?section=nearby",
+    group: "Catalogue",
+    keywords: ["nearby", "what's nearby", "attractions", "places", "stay", "hospitality", "temple", "station"],
+  },
+  {
     id: "assets",
     label: "Assets",
     to: "/organization/assets",
@@ -120,6 +128,27 @@ export const ORGANIZATION_SCREEN_SEARCH_ITEMS: OrgScreenSearchItem[] = [
     to: "/organization/crm/pipeline",
     group: "CRM",
     keywords: ["pipeline", "stages", "deals", "crm"],
+  },
+  {
+    id: "social-calendar",
+    label: "Social calendar",
+    to: "/organization/social/calendar",
+    group: "Social",
+    keywords: ["salespilot", "social", "posts", "schedule", "facebook", "instagram"],
+  },
+  {
+    id: "social-compose",
+    label: "Compose social post",
+    to: "/organization/social/compose",
+    group: "Social",
+    keywords: ["salespilot", "composer", "caption", "publish"],
+  },
+  {
+    id: "social-accounts",
+    label: "Social accounts",
+    to: "/organization/social/accounts",
+    group: "Social",
+    keywords: ["oauth", "connect", "facebook", "instagram", "linkedin", "bluesky", "threads"],
   },
   {
     id: "crm-whatsapp-inbox",
@@ -259,14 +288,14 @@ export const ORGANIZATION_SCREEN_SEARCH_ITEMS: OrgScreenSearchItem[] = [
   {
     id: "settings-whatsapp",
     label: "WhatsApp integration",
-    to: "/organization/profile?tab=whatsapp",
+    to: "/organization/crm/whatsapp/settings",
     group: "Settings",
     keywords: ["whatsapp", "integration", "settings"],
   },
   {
     id: "settings-email",
     label: "Email integration",
-    to: "/organization/profile?tab=email",
+    to: "/organization/crm/email/settings",
     group: "Settings",
     keywords: ["email", "smtp", "integration", "settings"],
   },
@@ -290,12 +319,66 @@ function normalizeQuery(q: string): string {
   return q.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-/** CRM search entries filtered by feature flags (+ super-admin for Find businesses). */
+type StaffSearchAccess = {
+  isStaff?: boolean;
+  permissions?: {
+    editandviewDashboard?: boolean;
+    editandviewAppointments?: boolean;
+    editandviewEvents?: boolean;
+    editandviewCreateService?: boolean;
+    editandviewCreateEvent?: boolean;
+    editandviewClients?: boolean;
+    editandviewSocial?: boolean;
+    editandviewStaffManagement?: boolean;
+    editandviewTemplates?: boolean;
+    editandviewPaymentSettings?: boolean;
+    editandviewBusinessHours?: boolean;
+  } | null;
+};
+
+function staffCanSearchItem(item: OrgScreenSearchItem, access: StaffSearchAccess): boolean {
+  if (!access.isStaff) return true;
+  const path = (item.to.split("#")[0] || item.to).split("?")[0];
+  const perms = access.permissions ?? {};
+  if (path.startsWith("/organization/social")) return perms.editandviewSocial === true;
+  if (path.startsWith("/organization/crm") || path.startsWith("/organization/clients")) {
+    return perms.editandviewClients === true;
+  }
+  if (path.startsWith("/organization/appointments")) {
+    return perms.editandviewAppointments === true || perms.editandviewEvents === true;
+  }
+  if (path.startsWith("/organization/services")) {
+    return perms.editandviewCreateService === true || perms.editandviewCreateEvent === true;
+  }
+  if (path.startsWith("/organization/dashboard")) return perms.editandviewDashboard === true;
+  if (
+    path.startsWith("/organization/hospitality") ||
+    path.startsWith("/organization/rooms") ||
+    path.startsWith("/organization/assets")
+  ) {
+    return false;
+  }
+  if (path.startsWith("/organization/timing")) return perms.editandviewBusinessHours === true;
+  if (item.id === "settings-staff") return perms.editandviewStaffManagement === true;
+  if (item.id === "templates" || path.startsWith("/organization/templates")) {
+    return perms.editandviewTemplates === true;
+  }
+  if (item.id === "settings-payment") return perms.editandviewPaymentSettings === true;
+  if (item.id === "settings-hours") return perms.editandviewBusinessHours === true;
+  return true;
+}
+
+/** CRM search entries filtered by feature flags, staff permissions, and super-admin discovery. */
 export function visibleOrganizationScreenSearchItems(opts: {
   isSuperAdmin?: boolean;
+  isStaff?: boolean;
+  permissions?: StaffSearchAccess["permissions"];
 } = {}): OrgScreenSearchItem[] {
-  return ORGANIZATION_SCREEN_SEARCH_ITEMS.filter((item) =>
-    isCrmNavPathVisible(item.to.split("#")[0] || item.to, opts),
+  return ORGANIZATION_SCREEN_SEARCH_ITEMS.filter(
+    (item) =>
+      !isDisabledSocialPath(item.to) &&
+      isCrmNavPathVisible(item.to.split("#")[0] || item.to, opts) &&
+      staffCanSearchItem(item, opts),
   );
 }
 
@@ -304,11 +387,12 @@ export function filterOrganizationScreens(
   items: OrgScreenSearchItem[] = ORGANIZATION_SCREEN_SEARCH_ITEMS,
 ): OrgScreenSearchItem[] {
   const q = normalizeQuery(query);
-  if (!q) return items;
+  const available = items.filter((item) => !isDisabledSocialPath(item.to));
+  if (!q) return available;
 
   const tokens = q.split(" ").filter(Boolean);
 
-  const scored = items
+  const scored = available
     .map((item) => {
       const haystack = [item.label, item.group, item.to, ...item.keywords]
         .join(" ")

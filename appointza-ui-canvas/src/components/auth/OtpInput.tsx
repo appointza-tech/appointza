@@ -93,7 +93,7 @@ const OtpInput: React.FC<OtpInputProps> = ({ length = 6, onComplete, onChange })
   };
 
   return (
-    <div className="flex justify-center gap-2 sm:gap-3">
+    <div data-clarity-mask="true" className="flex justify-center gap-2 sm:gap-3">
       {Array.from({ length }, (_, index) => (
         <input
           key={index}

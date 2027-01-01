@@ -1,6 +1,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Organisation, OrganisationSelectReq } from '@/models/organisation.model';
+import { OrganisationService } from '@/services/organisation.service';
 import { useToast } from '@/hooks/use-toast';
 
 export const useOrganizations = () => {
@@ -15,11 +16,7 @@ export const useOrganizations = () => {
   } = useQuery({
     queryKey: ['organizations'],
     queryFn: async () => {
-      // Mock organization data since API services are removed
-      return [
-        { id: 1, name: "Sample Salon", address: "123 Main St", phone: "1234567890", isactive: true },
-        { id: 2, name: "Health Clinic", address: "456 Oak Ave", phone: "0987654321", isactive: true }
-      ] as Organisation[];
+      return (await new OrganisationService().select(new OrganisationSelectReq())) ?? [];
     },
   });
 
@@ -27,8 +24,10 @@ export const useOrganizations = () => {
     return useQuery({
       queryKey: ['organization', id],
       queryFn: async () => {
-        // Mock organization data since API services are removed
-        return { id, name: `Organization ${id}`, address: "Sample Address", phone: "1234567890", isactive: true } as Organisation;
+        const req = new OrganisationSelectReq();
+        req.id = id;
+        const rows = await new OrganisationService().select(req);
+        return rows?.find((o) => o.id === id) ?? rows?.[0] ?? null;
       },
       enabled: !!id,
     });

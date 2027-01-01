@@ -1,4 +1,5 @@
 using appointza.Models.Hospitality;
+using System.Text.RegularExpressions;
 
 namespace appointza.Services
 {
@@ -128,7 +129,25 @@ namespace appointza.Services
                         * room.pricing.extra_guest_charge * nights;
                 }
 
-                if (hasStayPackage)
+                if (hasStayPackage && !hourly)
+                {
+                    var includedNights = ResolveIncludedNights(primaryStayPackage);
+                    if (includedNights > 0 && nights > includedNights)
+                    {
+                        var extraStart = checkIn.AddDays(includedNights);
+                        (roomTotal, weekdayNights, weekendNights, weekdayRoomTotal, weekendRoomTotal) =
+                            SummarizeOvernightRates(room.pricing, extraStart, checkOut);
+                    }
+                    else
+                    {
+                        roomTotal = 0;
+                        weekdayNights = 0;
+                        weekendNights = 0;
+                        weekdayRoomTotal = 0;
+                        weekendRoomTotal = 0;
+                    }
+                }
+                else if (hasStayPackage)
                 {
                     roomTotal = 0;
                     weekdayRoomTotal = 0;
@@ -286,12 +305,35 @@ namespace appointza.Services
                 throw new ArgumentException($"Package \"{package.name}\" is valid from {from:dd MMM yyyy}.");
             if (DateOnly.TryParse(package.valid_to, out var to) && today > to)
                 throw new ArgumentException($"Package \"{package.name}\" expired on {to:dd MMM yyyy}.");
-            if (package.minimum_nights > 0 && units < package.minimum_nights)
+            var minUnits = package.minimum_nights;
+            if (!hourly)
+            {
+                var included = ResolveIncludedNights(package);
+                if (included > minUnits)
+                    minUnits = included;
+            }
+            if (minUnits > 0 && units < minUnits)
             {
                 var unit = hourly ? "hour(s)" : "night(s)";
                 throw new ArgumentException(
-                    $"Package \"{package.name}\" requires at least {package.minimum_nights} {unit}.");
+                    $"Package \"{package.name}\" requires at least {minUnits} {unit}.");
             }
+            if (!hourly && package.maximum_nights > 0 && units > package.maximum_nights)
+            {
+                throw new ArgumentException(
+                    $"Package \"{package.name}\" allows at most {package.maximum_nights} night(s).");
+            }
+        }
+
+        public static int ResolveIncludedNights(HospitalityPackage? package)
+        {
+            if (package == null) return 0;
+            if (package.included_nights > 0) return package.included_nights;
+            var text = $"{package.name} {package.description}";
+            var match = Regex.Match(text, @"(\d+)\s*nights?", RegexOptions.IgnoreCase);
+            if (match.Success && int.TryParse(match.Groups[1].Value, out var parsed) && parsed > 0)
+                return parsed;
+            return Math.Max(1, package.minimum_nights);
         }
 
         static bool IsAddonPackage(HospitalityPackage package) =>

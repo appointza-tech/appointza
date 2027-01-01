@@ -72,7 +72,7 @@ function generateAppointzaBlockHtml(block: TemplateBuilderBlock): string {
       <div class="appointza-org-left">
         ${
           showLogo
-            ? `{{#organizationlogo}}<img src="{{ORGANISATION_LOGO_URL}}" alt="{{organisationdetail.name}}" class="appointza-org-logo" />{{/organizationlogo}}`
+            ? `{{#organizationlogo}}<img src="{{ORGANISATION_LOGO_URL}}" alt="{{organisationdetail.name}}" class="appointza-org-logo" onerror="this.style.display='none'" />{{/organizationlogo}}`
             : ""
         }
       </div>
@@ -121,9 +121,11 @@ function generateAppointzaBlockHtml(block: TemplateBuilderBlock): string {
         {{/googlemaps}}
       </div>
     </div>
+    {{#coordinates}}
     <div class="appointza-map-embed">
-      <iframe loading="lazy" title="Map" src="https://www.google.com/maps?q={{locationdetail.addressline1}},{{locationdetail.city}},{{locationdetail.state}}&output=embed"></iframe>
+      <iframe loading="lazy" title="Map" referrerpolicy="no-referrer-when-downgrade" allowfullscreen src="https://www.google.com/maps?q={{locationdetail.latitude}},{{locationdetail.longitude}}&output=embed"></iframe>
     </div>
+    {{/coordinates}}
   </div>
 </section>`;
     case "appointza-services":
@@ -192,6 +194,7 @@ function generateAppointzaBlockHtml(block: TemplateBuilderBlock): string {
             <h3 class="appointza-event-title">{{event_name}}</h3>
             <p class="appointza-event-amount">₹{{entry_amount}}</p>
           </div>
+          <p class="appointza-event-schedule">{{event_schedule}}</p>
           <p>{{description}}</p>
           <p class="appointza-event-meta">{{remainingslot}} slots</p>
           <a href="{{EVENTBOOKURL}}" data-appointza-book class="appointza-event-button">Register</a>
@@ -277,7 +280,7 @@ function generateAppointzaBlockHtml(block: TemplateBuilderBlock): string {
       {{#rooms}}
       <article class="appointza-room-card">
         <div class="appointza-room-media">
-          <img src="{{room.main_photo}}" alt="{{room.name}}" loading="lazy" />
+          {{room.image_html}}
         </div>
         <div class="appointza-room-body">
           <h3>{{room.name}}</h3>
@@ -373,9 +376,11 @@ function generateAppointzaBlockHtml(block: TemplateBuilderBlock): string {
     <div class="appointza-nearby-grid">
       {{#nearby_places}}
       <article class="appointza-nearby-card">
+        {{#place_image}}
         <div class="appointza-nearby-media">
-          <img src="{{place.image_url}}" alt="{{place.name}}" loading="lazy" />
+          <img src="{{place.image_url}}" alt="{{place.name}}" loading="lazy" onerror="var m=this.parentElement;if(m)m.style.display='none';else this.style.display='none';" />
         </div>
+        {{/place_image}}
         <div class="appointza-nearby-body">
           <span class="appointza-nearby-icon">{{place.icon}}</span>
           <h3>{{place.name}}</h3>
@@ -398,11 +403,20 @@ function generateAppointzaBlockHtml(block: TemplateBuilderBlock): string {
     <div class="appointza-guest-services-grid">
       {{#guest_services}}
       <article class="appointza-guest-service-card">
-        <span class="appointza-guest-service-icon">{{guest.icon}}</span>
-        <h3>{{guest.name}}</h3>
-        <p class="appointza-guest-service-price">₹{{guest.price}}</p>
-        <p class="appointza-guest-service-category">{{guest.category}}</p>
-        <p>{{guest.description}}</p>
+        {{#guest_image}}
+        <div class="appointza-guest-service-media">
+          <img src="{{guest.image_url}}" alt="{{guest.name}}" loading="lazy" onerror="var m=this.parentElement;if(m)m.style.display='none';else this.style.display='none';" />
+        </div>
+        {{/guest_image}}
+        <div class="appointza-guest-service-body">
+          <div class="appointza-guest-service-meta">
+            <span class="appointza-guest-service-icon">{{guest.icon}}</span>
+            <span class="appointza-guest-service-category">{{guest.category}}</span>
+          </div>
+          <h3>{{guest.name}}</h3>
+          <p class="appointza-guest-service-price">₹{{guest.price}}</p>
+          <p class="appointza-guest-service-desc">{{guest.description}}</p>
+        </div>
       </article>
       {{/guest_services}}
     </div>
@@ -442,7 +456,7 @@ function generateStaticBlockHtml(block: TemplateBuilderBlock): string {
       const aboutTitle = String((d as any).title ?? "About us").trim() || "About us";
       const isPlaceholder =
         !aboutContent ||
-        /tell customers about your business/i.test(aboutContent);
+        /tell customers about your business|write a short story about your business/i.test(aboutContent);
       if (isPlaceholder) {
         // Public sites only show this when real org notes exist (BUG-25).
         return `
@@ -794,7 +808,7 @@ function generateStaticBlockHtml(block: TemplateBuilderBlock): string {
   <h2>${esc(d.title)}</h2>
   <p>${esc(d.description)}</p>
   <span class="az-code">${esc(d.code)}</span>
-  <a href="#booking" class="az-btn az-btn-light">${esc(d.buttonText || "Claim")}</a>
+  <a href="{{BOOKNOWURL}}" class="az-btn az-btn-light">${esc(d.buttonText || "Claim")}</a>
 </section>`;
     case "team": {
       const members = Array.isArray((d as { members?: unknown[] }).members)
@@ -879,7 +893,7 @@ function generateStaticBlockHtml(block: TemplateBuilderBlock): string {
 <footer id="footer" class="az-footer">
   <div class="az-footer-grid">
     <div><strong>{{organisationdetail.name}}</strong><p>${esc(d.tagline)}</p></div>
-    <div><a href="#services">Services</a><a href="#booking">Book</a><a href="#contact">Contact</a></div>
+    <div><a href="#services">Services</a><a href="{{BOOKNOWURL}}">Book</a><a href="#contact">Contact</a></div>
     <div>{{locationdetail.city}}, {{locationdetail.state}}{{#hasphone}}<br/>{{locationdetail.mobile}}{{/hasphone}}</div>
   </div>
   <p class="az-copy">© {{organisationdetail.name}}</p>
@@ -975,7 +989,8 @@ footer.az-has-block-bg > :not(.az-block-bg-overlay) { position: relative; z-inde
 .appointza-policies-section h2,
 .appointza-packages-section h2,
 .appointza-food-section h2,
-.appointza-nearby-section h2 { text-align: center; margin: 0 0 1.25rem; }
+.appointza-nearby-section h2,
+.appointza-guest-services-section h2 { text-align: center; margin: 0 0 1.25rem; }
 .appointza-org-section h1 { font-size: clamp(2rem, 4.5vw, 3rem); }
 .appointza-location-section h2,
 .appointza-services-section h2,
@@ -988,31 +1003,50 @@ footer.az-has-block-bg > :not(.az-block-bg-overlay) { position: relative; z-inde
 .appointza-policies-section h2,
 .appointza-packages-section h2,
 .appointza-food-section h2,
-.appointza-nearby-section h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); }
+.appointza-nearby-section h2,
+.appointza-guest-services-section h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); }
+
+.appointza-rooms-container,
+.appointza-policies-container,
+.appointza-packages-container,
+.appointza-food-container,
+.appointza-nearby-container,
+.appointza-guest-services-container { max-width: 72rem; margin: 0 auto; }
 
 .appointza-section-sub { text-align: center; color: var(--az-muted); margin: -0.5rem auto 1.5rem; max-width: 40rem; }
 .appointza-rooms-grid,
 .appointza-packages-grid,
 .appointza-food-grid,
-.appointza-nearby-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.appointza-nearby-grid,
+.appointza-guest-services-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .appointza-room-card,
 .appointza-package-card,
 .appointza-food-card,
 .appointza-nearby-card,
+.appointza-guest-service-card,
 .appointza-policy-box { border: 1px solid rgba(0,0,0,0.08); border-radius: 1rem; overflow: hidden; background: #fff; }
 .appointza-room-media img,
 .appointza-package-media img,
-.appointza-nearby-media img { width: 100%; height: 180px; object-fit: cover; display: block; background: #f1f5f9; }
+.appointza-nearby-media img,
+.appointza-guest-service-media img { width: 100%; height: 180px; object-fit: cover; display: block; background: #f1f5f9; }
 .appointza-room-body,
 .appointza-package-body,
 .appointza-food-card,
-.appointza-nearby-body { padding: 1rem 1.1rem 1.15rem; }
+.appointza-nearby-body,
+.appointza-guest-service-body { padding: 1rem 1.1rem 1.15rem; }
+.appointza-guest-service-body h3 { margin: 0.25rem 0 0; font-size: 1.05rem; }
 .appointza-room-meta,
 .appointza-package-meta,
 .appointza-nearby-meta,
-.appointza-food-cuisines { color: var(--az-muted); font-size: 0.9rem; }
+.appointza-food-cuisines,
+.appointza-guest-service-meta,
+.appointza-guest-service-desc { color: var(--az-muted); font-size: 0.9rem; }
+.appointza-guest-service-meta { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.2rem; }
+.appointza-guest-service-category { font-size: 0.78rem; font-weight: 600; text-transform: capitalize; color: var(--az-primary); }
+.appointza-guest-service-desc { margin: 0.35rem 0 0; line-height: 1.5; }
 .appointza-room-price,
-.appointza-package-price { font-weight: 700; margin: 0.35rem 0; }
+.appointza-package-price,
+.appointza-guest-service-price { font-weight: 700; margin: 0.35rem 0; color: var(--az-primary); }
 .appointza-room-button,
 .appointza-package-button { display: inline-block; margin-top: 0.75rem; padding: 0.55rem 1rem; border-radius: 999px; background: var(--az-primary); color: #fff; text-decoration: none; font-weight: 600; font-size: 0.9rem; }
 .appointza-room-status { display: inline-block; margin-top: 0.75rem; padding: 0.35rem 0.75rem; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 0.85rem; }
@@ -1021,7 +1055,14 @@ footer.az-has-block-bg > :not(.az-block-bg-overlay) { position: relative; z-inde
 .appointza-policy-box h3 { margin: 0 0 0.5rem; font-size: 1.05rem; }
 .appointza-food-meal,
 .appointza-package-badge,
-.appointza-nearby-icon { display: inline-block; font-size: 0.8rem; font-weight: 600; color: var(--az-primary); margin-bottom: 0.35rem; }
+.appointza-nearby-icon,
+.appointza-guest-service-icon { display: inline-block; font-size: 0.8rem; font-weight: 600; color: var(--az-primary); }
+.az-a-guest-3 .appointza-guest-service-card { border-left: 6px solid var(--az-primary); }
+.az-a-guest-4 { background: #0f172a; color: #fff; }
+.az-a-guest-4 .appointza-section-sub,
+.az-a-guest-4 .appointza-guest-service-meta,
+.az-a-guest-4 .appointza-guest-service-desc { color: rgba(255,255,255,0.78); }
+.az-a-guest-4 .appointza-guest-service-card { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.15); }
 
 .az-section-muted { background: linear-gradient(to bottom, rgba(220, 14%, 96%, 0.35), rgba(220, 14%, 96%, 0.15), rgba(220, 14%, 96%, 0.35)); }
 .az-v2 { background: #f8fafc; }
@@ -1616,6 +1657,10 @@ export function generateTemplateHtml(page: TemplateBuilderPage, documentTitle: s
   const body = generatePageBodyHtml(visibleBlocks);
 
   const title = esc(documentTitle || page.name || "Booking page");
+  const colorOverride =
+    page.themeColors?.primary && page.themeColors?.accent
+      ? `:root { --az-primary: ${page.themeColors.primary}; --az-accent: ${page.themeColors.accent}; }`
+      : "";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -1624,7 +1669,7 @@ export function generateTemplateHtml(page: TemplateBuilderPage, documentTitle: s
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${title}</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
-  <style>${BASE_STYLES}</style>
+  <style>${BASE_STYLES}${colorOverride}</style>
 </head>
 <body>
 <div class="az-page">

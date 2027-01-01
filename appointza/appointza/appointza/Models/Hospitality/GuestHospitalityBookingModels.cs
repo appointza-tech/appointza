@@ -183,6 +183,8 @@ namespace appointza.Models.Hospitality
         public List<string> amenities { get; set; } = [];
         public string main_photo { get; set; } = "";
         public List<string> gallery_photos { get; set; } = [];
+        /// <summary>Relative URL of the small main photo, or empty when the room has no photo.</summary>
+        public string image_url { get; set; } = "";
         /// <summary>True when the Index check-in/out window does not overlap an existing stay.</summary>
         public bool available_for_dates { get; set; } = true;
     }

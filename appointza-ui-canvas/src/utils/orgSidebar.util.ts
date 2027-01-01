@@ -1,4 +1,4 @@
-export const ORG_SIDEBAR_COLLAPSED_KEY = "org_sidebar_collapsed";
+const ORG_SIDEBAR_COLLAPSED_KEY = "org_sidebar_collapsed";
 
 export const ORG_SIDEBAR_WIDTH_CLASS = {
   expanded: "w-64",

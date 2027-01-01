@@ -10,6 +10,7 @@ import {
   getAssumedOrganisation,
   isAssumingOrganisation,
 } from "@/utils/superAdminAssumeOrg.util";
+import { crmFeatures } from "@/utils/crmFeatures.util";
 
 function initialsFromUser(user: {
   firstname?: string;
@@ -27,7 +28,7 @@ function initialsFromUser(user: {
 const topLinks = [
   { label: "Home", to: "/organization/dashboard" },
   { label: "Operations", to: "/organization/appointments" },
-  { label: "CRM", to: "/organization/crm" },
+  ...(crmFeatures.enabled ? [{ label: "CRM", to: "/organization/crm" }] : []),
   { label: "Billing", to: "/organization/profile?tab=billing" },
 ] as const;
 

@@ -1,17 +1,11 @@
-import { useState, useRef, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { NumberInput } from "@/components/ui/number-input";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -21,7 +15,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,7 +26,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  Check,
   Edit,
   Plus,
   Search,
@@ -43,15 +35,8 @@ import {
   ArrowRight,
   Layers,
   Calendar,
-  Users,
-  DollarSign,
-  MapPin,
-  Upload,
-  X,
-  Camera,
   Ticket,
   ClipboardList,
-  Save,
   LayoutGrid,
   List,
   MoreHorizontal,
@@ -80,7 +65,6 @@ import { useEvents } from "@/hooks/useEvents";
 import { useEventBookingForm } from "@/hooks/useEventBookingForm";
 import { EventFormFieldsEditor } from "@/components/organization/EventFormFieldsEditor";
 import { EventDetailsFormFields } from "@/components/organization/EventDetailsFormFields";
-import { ServicePricingFields } from "@/components/organization/ServicePricingFields";
 import { ResponsiveEditSheet } from "@/components/organization/ResponsiveEditSheet";
 import {
   ComboEditorFields,
@@ -108,6 +92,7 @@ import {
 import { RegisterCreateSkipButton } from "@/components/onboarding/RegisterCreateSkipButton";
 import { useOrgTemplateAssets } from "@/contexts/OrgTemplateAssetsContext";
 import { compareDateOnly, isDateOnlyAfterToday, toDateOnlyString } from "@/utils/eventDate.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   eventWhenBadge,
   formatOrganizationEventMetaLine,
@@ -223,17 +208,6 @@ const OrganizationServices = () => {
       setSelectedLocationId(locations[0].id);
     }
   }, [locations, selectedLocationId]);
-
-  const organisationDisplayName = useMemo(() => {
-    try {
-      const raw = localStorage.getItem("user_context");
-      if (!raw) return "Your business";
-      const parsed = JSON.parse(raw) as { organisationname?: string };
-      return parsed.organisationname?.trim() || "Your business";
-    } catch {
-      return "Your business";
-    }
-  }, []);
 
   // Event image upload state
   const [eventImages, setEventImages] = useState<number[]>([]);
@@ -941,14 +915,6 @@ const OrganizationServices = () => {
     return eventToSave;
   };
 
-  const handleEnableClick = () => {
-    if (!isComplete && nextStep) {
-      navigate(onboardingStepRoute(nextStep));
-      return;
-    }
-    navigate("/organization/dashboard");
-  };
-
   const filteredEvents = events.filter((eventItem) => {
     const searchValue = eventSearchTerm.toLowerCase();
     const matchesSearch =
@@ -1145,6 +1111,23 @@ const OrganizationServices = () => {
             {/* Services List */}
             <div className="space-y-4">
                 {filteredServices.length === 0 ? (
+                  services.length > 0 && searchTerm.trim() ? (
+                    <div className="space-y-3 rounded-2xl border border-stone-200 bg-white p-10 text-center shadow-none">
+                      <Package className="h-12 w-12 mx-auto text-zinc-400 mb-2" aria-hidden />
+                      <h3 className="text-lg font-semibold text-appointza-navy">No services match your search</h3>
+                      <p className="text-stone-600 text-sm">
+                        No services found for “{searchTerm.trim()}”. Try a different keyword or clear the search.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setSearchTerm("")}
+                        className="rounded-xl border-stone-200 bg-white text-appointza-navy shadow-none hover:border-blue-300 hover:bg-blue-50"
+                      >
+                        Clear search
+                      </Button>
+                    </div>
+                  ) : (
                   <div className="space-y-4 rounded-2xl border border-stone-200 bg-white p-10 text-center shadow-none">
                     <Package className="h-12 w-12 mx-auto text-zinc-400 mb-2" aria-hidden />
                     <h3 className="text-lg font-semibold text-appointza-navy">No services available</h3>
@@ -1164,10 +1147,11 @@ const OrganizationServices = () => {
                       />
                     </div>
                   </div>
+                  )
                 ) : catalogListView === "table" ? (
                   <div className="overflow-hidden rounded-lg border border-[#e6eaf0] bg-white">
                     <p className="border-b border-[#eef1f5] px-4 py-2.5 text-[12px] text-[#667085]">
-                      Showing {filteredServices.length} of {filteredServices.length} services
+                      Showing {filteredServices.length} of {services.length} services
                     </p>
                     <div className="overflow-x-auto">
                       <Table className="min-w-[720px]">
@@ -1195,10 +1179,10 @@ const OrganizationServices = () => {
                               serviceItem.show_price === false
                                 ? "Hidden"
                                 : s.offer > 0 && s.offer < Math.min(s.weekday || s.offer, s.weekend || s.offer)
-                                  ? `₹${s.offer.toLocaleString("en-IN")}`
+                                  ? `${formatAppointzaInr(s.offer)}`
                                   : s.different
-                                    ? `₹${s.weekday.toLocaleString("en-IN")} · ₹${s.weekend.toLocaleString("en-IN")}`
-                                    : `₹${s.weekday.toLocaleString("en-IN")}`;
+                                    ? `${formatAppointzaInr(s.weekday)} · ${formatAppointzaInr(s.weekend)}`
+                                    : `${formatAppointzaInr(s.weekday)}`;
                             return (
                               <TableRow
                                 key={serviceItem.id}
@@ -1264,7 +1248,7 @@ const OrganizationServices = () => {
                 ) : (
                   <>
                     <p className="text-[12px] text-[#667085]">
-                      Showing {filteredServices.length} of {filteredServices.length} services
+                      Showing {filteredServices.length} of {services.length} services
                     </p>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {filteredServices.map((serviceItem) => {
@@ -1284,7 +1268,7 @@ const OrganizationServices = () => {
                           serviceItem.show_price === false
                             ? durationLabel || "Price hidden"
                             : starting > 0
-                              ? `₹${starting.toLocaleString("en-IN")}${durationLabel ? ` · ${durationLabel}` : ""}`
+                              ? `${formatAppointzaInr(starting)}${durationLabel ? ` · ${durationLabel}` : ""}`
                               : durationLabel || "Set price";
 
                         return (
@@ -1440,7 +1424,7 @@ const OrganizationServices = () => {
                 ) : catalogListView === "table" ? (
                   <div className="overflow-hidden rounded-lg border border-[#e6eaf0] bg-white">
                     <p className="border-b border-[#eef1f5] px-4 py-2.5 text-[12px] text-[#667085]">
-                      Showing {filteredEvents.length} of {filteredEvents.length} events
+                      Showing {filteredEvents.length} of {events.length} events
                     </p>
                     <div className="overflow-x-auto">
                       <Table className="min-w-[860px]">
@@ -1515,7 +1499,7 @@ const OrganizationServices = () => {
                                 </TableCell>
                                 <TableCell className="px-4 py-3 text-[13px] tabular-nums text-[#1a1a1a]">
                                   {eventItem.entry_amount > 0
-                                    ? `₹${eventItem.entry_amount.toLocaleString("en-IN")}`
+                                    ? `${formatAppointzaInr(eventItem.entry_amount)}`
                                     : "—"}
                                 </TableCell>
                                 <TableCell className="px-4 py-3 text-[13px] text-[#344054]">
@@ -1566,7 +1550,7 @@ const OrganizationServices = () => {
                 ) : (
                   <>
                     <p className="text-[12px] text-[#667085]">
-                      Showing {filteredEvents.length} of {filteredEvents.length} events
+                      Showing {filteredEvents.length} of {events.length} events
                     </p>
                     <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
                       {filteredEvents.map((eventItem) => {
@@ -1609,7 +1593,7 @@ const OrganizationServices = () => {
                                 </span>
                                 {eventItem.entry_amount > 0 ? (
                                   <span className="text-sm font-semibold tabular-nums text-appointza-navy">
-                                    From ₹{eventItem.entry_amount.toLocaleString("en-IN")}
+                                    From {formatAppointzaInr(eventItem.entry_amount)}
                                   </span>
                                 ) : null}
                               </div>

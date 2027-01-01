@@ -8,7 +8,9 @@ import type {
 } from "@/models/hospitality.model";
 import type { SiteDetailsItem } from "@/models/sitedetail.model";
 import { defaultRoomCode } from "@/utils/roomAmenities.util";
+import { buildTemplateRoomPhotoHtml, templateRoomPhotoUrls } from "@/utils/roomPhotoTemplate.util";
 import { buildRoomBookPath, buildPackageBookPath } from "@/utils/templateBookingNav.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 export type TemplateRoomItem = {
   id: string;
@@ -19,6 +21,8 @@ export type TemplateRoomItem = {
   capacity: number;
   price: number;
   main_photo: string;
+  image_url?: string;
+  image_html?: string;
   video_url: string;
   status: string;
   status_label: string;
@@ -45,6 +49,7 @@ export type TemplateFoodItem = {
   title: string;
   description: string;
   cuisines: string;
+  image_url: string;
 };
 
 export type TemplateNearbyItem = {
@@ -62,6 +67,7 @@ export type TemplateGuestServiceItem = {
   description: string;
   category: string;
   icon: string;
+  image_url: string;
 };
 
 const PUBLIC_BLOCKED_STATUSES = new Set(["maintenance", "blocked"]);
@@ -115,7 +121,9 @@ export function buildTemplateRooms(
         type: room.room_type,
         capacity: room.capacity?.total_guests ?? 2,
         price: room.pricing?.price_per_night ?? 0,
-        main_photo: resolveMediaUrl(room.main_photo, filesApiBaseUrl, fallbackImageUrl),
+        main_photo: templateRoomPhotoUrls(room.main_photo, room.gallery_photos, filesApiBaseUrl)[0] || fallbackImageUrl,
+        image_url: templateRoomPhotoUrls(room.main_photo, room.gallery_photos, filesApiBaseUrl)[0] || "",
+        image_html: buildTemplateRoomPhotoHtml(templateRoomPhotoUrls(room.main_photo, room.gallery_photos, filesApiBaseUrl), name),
         video_url: room.booking_rules?.video_url ?? "",
         status: "available",
         status_label: "Available",
@@ -139,7 +147,7 @@ export function buildTemplatePackages(
       return {
         id,
         name: pkg.name,
-        price: pkg.price,
+        price: formatPublicInrPrice(pkg.price),
         description: pkg.description,
         badge: pkg.badge ?? "",
         image_url: resolveMediaUrl(pkg.image_url, filesApiBaseUrl, ""),
@@ -160,23 +168,67 @@ export function buildTemplateFoodMenu(items: HospitalityFoodItem[]): TemplateFoo
       title: item.title,
       description: item.description,
       cuisines: (item.cuisines ?? []).join(", "),
+      image_url: resolveMediaUrl(item.image_url ?? "", "", ""),
     }));
 }
 
-export function buildTemplateNearbyPlaces(items: HospitalityNearbyPlace[]): TemplateNearbyItem[] {
+export function formatNearbyDistance(distance: string | null | undefined): string {
+  const text = (distance || "").trim();
+  if (!text) return "";
+  if (/[a-zA-Z]/.test(text)) return text;
+  if (/^\d+(\.\d+)?$/.test(text)) return `${text} km`;
+  return text;
+}
+
+export function formatNearbyTravelTime(travelTime: string | null | undefined): string {
+  const text = (travelTime || "").trim();
+  if (!text) return "";
+  if (/[a-zA-Z]/.test(text)) return text;
+  if (/^\d+(\.\d+)?$/.test(text)) return `${text} min`;
+  return text;
+}
+
+export function publicHospitalityCategory(category: string | null | undefined): string {
+  const text = (category || "").trim();
+  if (!text || text.toLowerCase() === "other") return "";
+  return text.replace(/_/g, " ");
+}
+
+export function formatPublicInrPrice(rawPrice: string | null | undefined): string {
+  const trimmed = (rawPrice || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.includes("₹") || /^rs\.?/i.test(trimmed) || /^inr\b/i.test(trimmed)) return trimmed;
+  const stripped = trimmed.replace(/^(?:₹|Rs\.?|INR)\s*/i, "").trim();
+  const slash = stripped.indexOf("/");
+  const numericPart = (slash >= 0 ? stripped.slice(0, slash) : stripped).replace(/,/g, "").trim();
+  const suffix = slash >= 0 ? stripped.slice(slash) : "";
+  const amount = Number(numericPart);
+  if (Number.isFinite(amount) && amount > 0) {
+    return `${formatAppointzaInr(amount)}${suffix}`;
+  }
+  return trimmed;
+}
+
+export function buildTemplateNearbyPlaces(
+  items: HospitalityNearbyPlace[],
+  filesApiBaseUrl = "",
+): TemplateNearbyItem[] {
   return (items || [])
     .filter((item) => item.name?.trim())
     .map((item) => ({
       name: item.name,
-      distance: item.distance,
-      travel_time: item.travel_time ?? "",
+      distance: formatNearbyDistance(item.distance),
+      travel_time: formatNearbyTravelTime(item.travel_time),
       icon: item.icon ?? "",
-      image_url: item.image_url ?? "",
+      image_url: resolveMediaUrl(item.image_url ?? "", filesApiBaseUrl, ""),
       map_url: item.map_url ?? "",
     }));
 }
 
-export function buildTemplateGuestServices(items: HospitalityGuestService[]): TemplateGuestServiceItem[] {
+export function buildTemplateGuestServices(
+  items: HospitalityGuestService[],
+  filesApiBaseUrl = "",
+): TemplateGuestServiceItem[] {
   return (items || [])
     .filter((item) => item.is_active !== false && item.name?.trim())
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
@@ -184,8 +236,9 @@ export function buildTemplateGuestServices(items: HospitalityGuestService[]): Te
       name: item.name,
       price: item.price ?? "",
       description: item.description ?? "",
-      category: item.category ?? "other",
+      category: publicHospitalityCategory(item.category),
       icon: item.icon ?? "",
+      image_url: resolveMediaUrl(item.image_url ?? "", filesApiBaseUrl, ""),
     }));
 }
 

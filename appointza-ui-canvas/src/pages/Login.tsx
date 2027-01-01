@@ -12,6 +12,7 @@ import { completeAuthNavigation, resolveLoginReturnPath } from "@/utils/authNavi
 import { Capacitor } from "@capacitor/core";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { extractErrorReason, track } from "@/lib/analytics";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import {
   BUSINESS_ONBOARDING_RETURN_PATH,
@@ -87,8 +88,6 @@ const Login = () => {
     const checkExistingAuth = () => {
       const token = localStorage.getItem('auth_token');
       const userContextStr = localStorage.getItem('user_context');
-      const storedUserType = localStorage.getItem('user_type');
-      
       if (token && userContextStr) {
         console.log('Login: User already authenticated, redirecting...');
         try {
@@ -96,10 +95,7 @@ const Login = () => {
           
           const isOrg = isOrganizationUserContext(userContext);
           const userType: "user" | "organization" = isOrg ? "organization" : "user";
-          const finalUserType =
-            storedUserType === "organization" || storedUserType === "user"
-              ? storedUserType
-              : userType;
+          const finalUserType = userType;
           const landing = isOrg
             ? resolveOrganizationAuthPath(userContext, from)
             : from;
@@ -163,6 +159,7 @@ const Login = () => {
 
       if (getotpresp) {
         setMobile(cleanMobile);
+        track("otp_requested", { flow: "login" });
         console.log("✅ OTP sent successfully, redirecting to OTP page");
 
         toast({
@@ -182,7 +179,7 @@ const Login = () => {
       } else {
         console.log("⚠️ No response received from OTP API");
         toast({
-          title: "Failed to send OTP",
+          title: (track("otp_failed", { step: "request", reason: "empty_response" }), track("login_failed", { method: "otp", reason: "empty_response" }), "Failed to send OTP"),
           description: "Please try again.",
           variant: "destructive"
         });
@@ -190,6 +187,9 @@ const Login = () => {
       
     } catch (error: any) {
       console.error("❌ OTP Error:", error);
+      const otpErrReason = extractErrorReason(error, "otp_request_failed");
+      track("otp_failed", { step: "request", reason: otpErrReason });
+      track("login_failed", { method: "otp", reason: otpErrReason });
 
       const data = error?.response?.data;
       const message =
@@ -234,6 +234,7 @@ const Login = () => {
 
     // Store complete user context (all user data)
     localStorage.setItem('user_context', JSON.stringify(userContext));
+    track('login', { method: 'google' });
 
     // Organisation users are keyed by organisationid (draft orgs may have no location yet).
     const isOrgUser = isOrganizationUserContext(userContext);

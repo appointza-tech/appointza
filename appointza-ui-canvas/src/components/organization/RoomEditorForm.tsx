@@ -1,10 +1,12 @@
 import { useCallback, useMemo } from "react";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import { ArrowLeft, Loader2, Save } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -16,6 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   OrganisationRoom,
+  RoomBookingRulesData,
   ROOM_TYPES,
   statusClassName,
 } from "@/models/hospitality.model";
@@ -30,6 +33,23 @@ import {
   resolveActiveCurrentOrUpcomingStay,
   validateOrganisationRoomDraft,
 } from "@/utils/roomBooking.util";
+
+function normalizeBookingRules(raw: unknown): RoomBookingRulesData {
+  const defaults = new RoomBookingRulesData();
+  if (!raw) return defaults;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? { ...defaults, ...parsed } : defaults;
+    } catch {
+      return defaults;
+    }
+  }
+  if (typeof raw === "object") {
+    return { ...defaults, ...(raw as Partial<RoomBookingRulesData>) };
+  }
+  return defaults;
+}
 
 type RoomEditorFormProps = {
   draft: OrganisationRoom;
@@ -94,8 +114,10 @@ export function RoomEditorForm({
   const patchPricing = (partial: Partial<OrganisationRoom["pricing"]>) =>
     onChange({ ...draft, pricing: { ...draft.pricing, ...partial } });
 
+  const safeRules = useMemo(() => normalizeBookingRules(draft.booking_rules), [draft.booking_rules]);
+
   const patchRules = (partial: Partial<OrganisationRoom["booking_rules"]>) =>
-    onChange({ ...draft, booking_rules: { ...draft.booking_rules, ...partial } });
+    onChange({ ...draft, booking_rules: { ...safeRules, ...partial } });
 
   const toggleAmenity = (id: string) => {
     const set = new Set(draft.amenities ?? []);
@@ -143,7 +165,7 @@ export function RoomEditorForm({
           <div className="space-y-1">
             <Label>Room ID</Label>
             <Input
-              value={draft.booking_rules.room_code}
+              value={safeRules.room_code}
               placeholder={defaultRoomCode(draft.room_number)}
               onChange={(e) => patchRules({ room_code: e.target.value })}
             />
@@ -154,8 +176,10 @@ export function RoomEditorForm({
               value={draft.room_number}
               onChange={(e) => {
                 const room_number = e.target.value;
-                const nextRules = { ...draft.booking_rules };
-                if (!nextRules.room_code.trim()) {
+                const nextRules = { ...safeRules };
+                const currentCode = nextRules.room_code.trim();
+                const previousAutoCode = defaultRoomCode(draft.room_number);
+                if (!currentCode || currentCode === previousAutoCode) {
                   nextRules.room_code = defaultRoomCode(room_number);
                 }
                 onChange({ ...draft, room_number, booking_rules: nextRules });
@@ -171,6 +195,16 @@ export function RoomEditorForm({
               value={draft.room_name}
               placeholder="Twin Room"
               onChange={(e) => patch({ room_name: e.target.value })}
+            />
+          </div>
+          <div className="space-y-1 sm:col-span-2">
+            <Label htmlFor="room-description">Description</Label>
+            <Textarea
+              id="room-description"
+              rows={2}
+              value={safeRules.description ?? ""}
+              placeholder="Short description of the room, view, or highlights"
+              onChange={(e) => patchRules({ description: e.target.value })}
             />
           </div>
           <div className="space-y-1">
@@ -372,7 +406,7 @@ export function RoomEditorForm({
         <div className="space-y-1">
           <Label>Room Video URL (optional)</Label>
           <Input
-            value={draft.booking_rules.video_url}
+            value={safeRules.video_url}
             placeholder="https://youtube.com/..."
             onChange={(e) => patchRules({ video_url: e.target.value })}
           />
@@ -471,9 +505,8 @@ export function RoomEditorForm({
             </p>
             {stayPayment && stayPayment.total > 0 ?
               <p>
-                <span className="font-medium">Payment:</span> ₹
-                {stayPayment.paid.toLocaleString("en-IN")} paid · ₹
-                {stayPayment.balance.toLocaleString("en-IN")} balance
+                <span className="font-medium">Payment:</span>{" "}
+                {formatAppointzaInr(stayPayment.paid)} paid · {formatAppointzaInr(stayPayment.balance)} balance
               </p>
             : null}
             {draft.id > 0 && onOpenRoomStatus ?

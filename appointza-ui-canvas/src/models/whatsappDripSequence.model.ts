@@ -15,7 +15,7 @@ export type WhatsAppDripSequenceDto = {
   business_phone: string;
 };
 
-export type WhatsAppDripSequenceStepDto = {
+type WhatsAppDripSequenceStepDto = {
   id: number;
   step_index: number;
   delay_days: number;

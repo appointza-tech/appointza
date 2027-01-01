@@ -1,3 +1,4 @@
+using appointza.FirebaseNotification.Services;
 using appointza.Models;
 using appointza.Utils;
 using appointza.WhatsAppMsg.Services;
@@ -15,8 +16,9 @@ namespace appointza.Services
         ILogger<EventBookingService> logger;
         IServiceProvider serviceProvider;
         CreditWalletService creditWalletService;
+        TenantAccessService tenantAccess;
         
-        public EventBookingService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ILogger<EventBookingService> logger, IServiceProvider serviceProvider, CreditWalletService creditWalletService)
+        public EventBookingService(IDbProvider dbprovider, IQueryBuilderProvider querybuilderprovider, RequestState requeststate, ILogger<EventBookingService> logger, IServiceProvider serviceProvider, CreditWalletService creditWalletService, TenantAccessService tenantAccess)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -24,6 +26,7 @@ namespace appointza.Services
             this.logger = logger;
             this.serviceProvider = serviceProvider;
             this.creditWalletService = creditWalletService;
+            this.tenantAccess = tenantAccess;
         }
         
         public async Task<List<EventBooking>> Select(EventBookingSelectReq req)
@@ -32,6 +35,9 @@ namespace appointza.Services
             {
                 req = new EventBookingSelectReq();
             }
+
+            var scope = await tenantAccess.GetAsync();
+            scope.ApplyEventBookingRead(req);
             
             List<EventBooking> result = null;
             using (IDb db = await dbprovider.GetDb())
@@ -136,9 +142,8 @@ namespace appointza.Services
             }
             
             queryBuilder.AddOrderBy(QueryBuilder.Order.DESC, "eb.created_at");
-            if (req.take > 0)
             {
-                var take = Math.Min(req.take, 200);
+                var take = req.take > 0 ? Math.Min(req.take, 500) : 200;
                 var skip = req.skip < 0 ? 0 : req.skip;
                 queryBuilder.AddLimitOffset(take, skip);
             }
@@ -175,12 +180,22 @@ namespace appointza.Services
         
         public async Task<EventBooking> Insert(EventBooking eventBooking)
         {
+            var scope = await tenantAccess.GetAsync();
+            scope.RequireUser();
+            long pushOrganisationId = 0;
             using (IDb db = await dbprovider.GetDb())
             {
                 await db.Connect();
+                long organisationIdForAccess = await GetEventOrganisationIdTransaction(db, eventBooking.event_id);
+                if (!scope.Operates(organisationIdForAccess))
+                {
+                    eventBooking.user_id = scope.UserId;
+                }
+
                 await this.InsertTransaction(db, eventBooking);
 
                 long organisationId = await GetEventOrganisationIdTransaction(db, eventBooking.event_id);
+                pushOrganisationId = organisationId;
                 if (organisationId > 0 && eventBooking.id > 0)
                 {
                     try
@@ -204,6 +219,25 @@ namespace appointza.Services
             
             // Send WhatsApp notifications to both organization and customer after successful booking
             _ = Task.Run(async () => await SendEventBookingNotifications(eventBooking));
+
+            // Push notifications to the customer and the business (best effort).
+            try
+            {
+                var pushOrgId = pushOrganisationId;
+                var pushService = serviceProvider.GetService<FirebaseAdminNotificationService>();
+                pushService?.QueueBookingPush(
+                    eventBooking.user_id,
+                    pushOrgId,
+                    "Event booking received",
+                    "New event booking",
+                    $"Event booking #{eventBooking.id} for {eventBooking.number_of_people} person(s) was received.",
+                    "event_booking",
+                    new Dictionary<string, string> { { "event_booking_id", eventBooking.id.ToString() }, { "event_id", eventBooking.event_id.ToString() } });
+            }
+            catch (Exception pushEx)
+            {
+                logger.LogWarning(pushEx, "Failed to queue event booking push notification");
+            }
 
             // Phase 7: durable org-scoped automation (customer). Legacy GrowAasan path above unchanged.
             try
@@ -433,6 +467,40 @@ namespace appointza.Services
 
         public async Task InsertTransaction(IDb db, EventBooking eventBooking)
         {
+            // Enforce server-side event capacity when slot_limit > 0 (0 = unlimited)
+            int requestedPeople = Math.Max(1, eventBooking.number_of_people);
+            eventBooking.number_of_people = requestedPeople;
+            const string capCheckSql = @"
+                SELECT pg_advisory_xact_lock(hashtextextended('event_cap:' || @event_id::text, 0));
+                SELECT
+                    COALESCE(e.slot_limit, 0) AS slot_limit,
+                    COALESCE((
+                        SELECT SUM(eb.number_of_people)
+                        FROM event_bookings eb
+                        WHERE eb.event_id = e.id
+                          AND eb.isactive = TRUE
+                          AND LOWER(COALESCE(eb.confirmation_status, '')) <> 'rejected'
+                          AND LOWER(COALESCE(eb.check_in_status, '')) <> 'cancelled'
+                    ), 0) AS used_slots
+                FROM events e
+                WHERE e.id = @event_id AND e.isactive = TRUE
+                LIMIT 1;";
+            DbCommand capCmd = db.GetCommand(capCheckSql);
+            db.AddParameter(capCmd, "event_id", DbTypes.Types.Long).Value = eventBooking.event_id;
+            using (DbDataReader capReader = await db.Execute(capCmd))
+            {
+                if (await capReader.ReadAsync())
+                {
+                    int slotLimit = capReader["slot_limit"] == DBNull.Value ? 0 : Convert.ToInt32(capReader["slot_limit"]);
+                    int usedSlots = capReader["used_slots"] == DBNull.Value ? 0 : Convert.ToInt32(capReader["used_slots"]);
+                    if (slotLimit > 0 && usedSlots + requestedPeople > slotLimit)
+                    {
+                        int remaining = Math.Max(0, slotLimit - usedSlots);
+                        throw new InvalidOperationException($"Not enough slots available for this event ({remaining} remaining).");
+                    }
+                }
+            }
+
             String query = @"
                 INSERT INTO event_bookings (
                     event_id, user_id, number_of_people, total_amount, 
@@ -484,10 +552,20 @@ namespace appointza.Services
         {
             try
             {
-                // Decrease remainingslot by number_of_people
+                // Recompute remainingslot from active non-rejected/non-cancelled bookings (0 slot_limit = unlimited)
                 string updateQuery = @"
                     UPDATE events
-                    SET remainingslot = GREATEST(0, remainingslot - @number_of_people), 
+                    SET remainingslot = CASE
+                            WHEN COALESCE(slot_limit, 0) <= 0 THEN 999999
+                            ELSE GREATEST(0, slot_limit - COALESCE((
+                                SELECT SUM(number_of_people)
+                                FROM event_bookings
+                                WHERE event_bookings.event_id = events.id
+                                  AND event_bookings.isactive = TRUE
+                                  AND LOWER(COALESCE(event_bookings.confirmation_status, '')) <> 'rejected'
+                                  AND LOWER(COALESCE(event_bookings.check_in_status, '')) <> 'cancelled'
+                            ), 0))
+                        END,
                         updated_at = @updated_at
                     WHERE id = @event_id
                 ";
@@ -515,7 +593,7 @@ namespace appointza.Services
                 // Get booking details before soft deleting to restore remainingslot
                 // Check if booking is active and get details
                 string getBookingQuery = @"
-                    SELECT event_id, number_of_people, isactive
+                    SELECT event_id, user_id, number_of_people, isactive
                     FROM event_bookings
                     WHERE id = @id
                 ";
@@ -523,6 +601,7 @@ namespace appointza.Services
                 db.AddParameter(getBookingCommand, "id", DbTypes.Types.Long).Value = req.id;
                 
                 long eventId = 0;
+                long bookingUserId = 0;
                 int numberOfPeople = 0;
                 bool wasActive = false;
                 using (DbDataReader reader = await db.Execute(getBookingCommand))
@@ -530,10 +609,15 @@ namespace appointza.Services
                     if (await reader.ReadAsync())
                     {
                         eventId = reader["event_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["event_id"]);
+                        bookingUserId = reader["user_id"] == DBNull.Value ? 0 : Convert.ToInt64(reader["user_id"]);
                         numberOfPeople = reader["number_of_people"] == DBNull.Value ? 0 : Convert.ToInt32(reader["number_of_people"]);
                         wasActive = reader["isactive"] == DBNull.Value ? false : Convert.ToBoolean(reader["isactive"]);
                     }
                 }
+
+                var deleteScope = await tenantAccess.GetAsync();
+                var deleteOrgId = await GetEventOrganisationIdTransaction(db, eventId);
+                deleteScope.RequireAppointmentAccess(bookingUserId, deleteOrgId);
                 
                 if (eventId > 0 && numberOfPeople > 0)
                 {
@@ -621,6 +705,14 @@ namespace appointza.Services
                 
                 // Get old booking details to detect status changes (before update)
                 oldBooking = await GetBookingById(db, eventBooking.id);
+                var updateScope = await tenantAccess.GetAsync();
+                var updateOrgId = await GetEventOrganisationIdTransaction(db, oldBooking?.event_id ?? eventBooking.event_id);
+                updateScope.RequireAppointmentAccess(oldBooking?.user_id ?? 0, updateOrgId);
+                if (!updateScope.Operates(updateOrgId) && oldBooking != null)
+                {
+                    eventBooking.user_id = updateScope.UserId;
+                    eventBooking.event_id = oldBooking.event_id;
+                }
                 
                 await this.UpdateTransaction(db, eventBooking);
             }

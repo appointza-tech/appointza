@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { 
   FileText, 
   Download, 
@@ -18,6 +18,7 @@ import {
   AlertCircle
 } from "lucide-react";
 import { FilesService } from "@/services/files.service";
+import { getAuthToken } from "@/utils/authSession.util";
 import { FileItem } from "@/models/appoinment.model";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -69,16 +70,11 @@ const FileViewer: React.FC<FileViewerProps> = ({ file, isOpen, onClose }) => {
       setIsLoading(true);
       setError('');
 
-      // Get authentication token
-      const userContext = localStorage.getItem('user_context');
-      let authHeaders: Record<string, string> = {};
-      
-      if (userContext) {
-        const user = JSON.parse(userContext);
-        const token = user.accesstoken;
-        if (token) {
-          authHeaders['Authorization'] = `Bearer ${token}`;
-        }
+      // Get authentication token (user_context.accesstoken, falling back to auth_token)
+      const authHeaders: Record<string, string> = {};
+      const token = getAuthToken();
+      if (token) {
+        authHeaders['Authorization'] = `Bearer ${token}`;
       }
 
       // Get file URL
@@ -122,18 +118,6 @@ const FileViewer: React.FC<FileViewerProps> = ({ file, isOpen, onClose }) => {
       }
     };
   }, [fileUrl]);
-
-  // Check if file can be previewed inline
-  const canPreviewInline = (fileType: string) => {
-    const type = fileType.toLowerCase();
-    return (
-      type.startsWith('image/') ||
-      type.includes('pdf') ||
-      type.startsWith('text/') ||
-      type.includes('json') ||
-      type.includes('xml')
-    );
-  };
 
   // Render file preview based on type
   const renderFilePreview = () => {

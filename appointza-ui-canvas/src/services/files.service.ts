@@ -7,6 +7,7 @@ import {
 } from '../models/files.model';
 import { AxiosHelperUtils } from '../utils/axioshelper.utils';
 import { environment } from '../utils/environment';
+import { compressImagesToMaxBytes } from '../lib/compressImage';
 
 export class FilesService {
     http: AxiosHelperUtils;
@@ -70,17 +71,18 @@ export class FilesService {
     }
 
     async upload(files: File[]) {
+        const prepared = await compressImagesToMaxBytes(files);
         const formData = new FormData();
         
-        for (let i = 0; i < files.length; i++) {
-            formData.append('files', files[i]);
+        for (let i = 0; i < prepared.length; i++) {
+            formData.append('files', prepared[i]);
         }
         
         // For FormData, don't set Content-Type - let axios set it automatically with boundary
         let resp = await this.http.post<ActionRes<number[]>>(
             this.baseurl + '/upload',
             formData,
-            true,
+            false,
             {} // Empty headers - axios will set Content-Type automatically for FormData
         );
         

@@ -34,7 +34,6 @@ The production build is published to: `D:\aravindan\build\appointza\`
    - Update connection string in `appsettings.json`
 
 3. **Required Services:**
-   - Redis (if using Redis caching)
    - AWS S3 (if using S3 for file storage)
 
 ## Deployment Steps
@@ -49,7 +48,6 @@ Edit `appsettings.json` with production settings:
 - JWT secret
 - Razorpay key ID (the key secret must be supplied through an environment variable)
 - Firebase configuration
-- Redis connection string
 
 Set `appointza-urls.json` next to `appointza.exe` so the app listens on port 5000
 and browser API requests use the public HTTPS origin:
@@ -178,9 +176,6 @@ location /stay/ {
 location /webzys/ {
     try_files $uri $uri/ /webzys/index.html;
 }
-location /campusza/ {
-    try_files $uri $uri/ /campusza/index.html;
-}
 location /appointza/ {
     try_files $uri $uri/ /appointza/index.html;
 }
@@ -231,7 +226,7 @@ Before deployment, ensure these files are properly configured:
 
 - Check application logs in the configured log directory
 - Monitor database connections
-- Monitor Redis connections (if used)
+- Public slug lookups use in-process memory cache only
 - Set up health checks endpoint monitoring
 
 ## Troubleshooting
@@ -244,7 +239,7 @@ Before deployment, ensure these files are properly configured:
 ### Performance Issues
 - Check connection pooling settings
 - Monitor database query performance
-- Review Redis cache usage
+- Review in-process cache TTLs if public pages look stale
 
 ### Build Warnings
 The build shows some package vulnerability warnings. Consider updating:

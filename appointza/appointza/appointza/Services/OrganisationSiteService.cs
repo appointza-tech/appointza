@@ -407,7 +407,10 @@ namespace appointza.Services
                         bool isServiceActive = reader["service_isactive"] != DBNull.Value && Convert.ToBoolean(reader["service_isactive"]);
                         
                         // Only add active services
-                        if (isServiceActive && !sitedetail.orgnaisatinservice.Any(s => s.id == serviceId))
+                        var serviceName = reader["Servicename"] == DBNull.Value ? "" : reader["Servicename"].ToString();
+                        if (isServiceActive
+                            && !sitedetail.orgnaisatinservice.Any(s => s.id == serviceId)
+                            && !PublicListingFilter.IsHiddenService(serviceName))
                         {
                             // Get price fields
                             long weekdayPrice = reader["weekday_price"] == DBNull.Value ? 0 : Convert.ToInt64(reader["weekday_price"]);
@@ -421,8 +424,8 @@ namespace appointza.Services
                             {
                                 if (isPriceDifferent)
                                 {
-                                    // Check if today is weekend (Saturday = 6, Sunday = 0)
-                                    DayOfWeek today = DateTime.Now.DayOfWeek;
+                                    // Check if today is weekend in IST (Saturday = 6, Sunday = 0)
+                                    DayOfWeek today = IndiaClock.Today(DateTime.UtcNow).DayOfWeek;
                                     if (today == DayOfWeek.Saturday || today == DayOfWeek.Sunday)
                                     {
                                         currentPrice = weekendPrice;
@@ -436,6 +439,12 @@ namespace appointza.Services
                                 {
                                     // Same price every day - use weekday_price or fallback to prize
                                     currentPrice = weekdayPrice > 0 ? weekdayPrice : (reader["prize"] == DBNull.Value ? 0 : Convert.ToInt64(reader["prize"]));
+                                }
+
+                                long offerPriceVal = reader["offerprize"] == DBNull.Value ? 0 : Convert.ToInt64(reader["offerprize"]);
+                                if (offerPriceVal > 0 && (currentPrice <= 0 || offerPriceVal < currentPrice))
+                                {
+                                    currentPrice = offerPriceVal;
                                 }
                             }
                             // If show_price is false, currentPrice remains 0
@@ -507,7 +516,8 @@ namespace appointza.Services
             ApplyDisplayPricesToServices(result);
 
             var templateHtml = result.FirstOrDefault()?.template_html ?? "";
-            var loadHospitality = PublicTemplateContentRequirements.RequiresHospitality(templateHtml);
+            var loadHospitality = PublicTemplateContentRequirements.RequiresHospitality(templateHtml)
+                || await HasActiveRoomsOrHospitalityTransaction(db, result);
             var loadFacilities = PublicTemplateContentRequirements.RequiresFacilities(templateHtml);
 
             if (loadHospitality)
@@ -599,6 +609,63 @@ namespace appointza.Services
             return service.weekday_price > 0 ? service.weekday_price : service.prize;
         }
 
+        /// <summary>
+        /// Location nearby places (owner-entered, visible only) replace the legacy org-level
+        /// nearby_places JSON on the public site when the location has any.
+        /// </summary>
+        static async Task MergeLocationNearbyPlacesTransaction(IDb db, Sitedetails site, long orgId, long locId)
+        {
+            if (locId <= 0) return;
+            try
+            {
+                var places = await OrganisationNearbyPlaceService.SelectTransaction(db, orgId, locId, visibleOnly: true);
+                if (places.Count == 0) return;
+
+                site.hospitality_profile ??= new OrganisationHospitalityProfile { organisation_id = orgId };
+                site.hospitality_profile.nearby_places = places
+                    .Where(p => !string.IsNullOrWhiteSpace(p.name))
+                    .Select(p => new HospitalityNearbyPlace
+                    {
+                        name = p.name,
+                        distance = appointza.Utils.PublicSiteDisplay.FormatDistance(p.distance_text, p.distance_km),
+                        travel_time = appointza.Utils.PublicSiteDisplay.FormatTravelTime(p.travel_time_text),
+                        icon = OrganisationNearbyPlaceService.CategoryIcon(p.category),
+                        image_url = p.image_url,
+                        category = p.category,
+                        note = p.note,
+                    })
+                    .ToList();
+            }
+            catch
+            {
+                // Keep the legacy nearby places if the new table cannot be read.
+            }
+        }
+
+        static async Task<bool> HasActiveRoomsOrHospitalityTransaction(IDb db, List<Sitedetails> sites)
+        {
+            var orgIds = sites
+                .Select(s => s.organisationdetail?.id ?? s.locationdetail?.organisationid ?? 0)
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+            if (orgIds.Count == 0) return false;
+            try
+            {
+                var sql = $@"
+                    SELECT 1 FROM organisation_rooms
+                    WHERE organisation_id IN ({string.Join(",", orgIds)}) AND COALESCE(isactive, TRUE) = TRUE
+                    LIMIT 1;";
+                DbCommand cmd = db.GetCommand(sql);
+                using DbDataReader reader = await db.Execute(cmd);
+                return await reader.ReadAsync();
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         async Task EnrichHospitalityDataTransaction(IDb db, List<Sitedetails> sites)
         {
             foreach (var site in sites)
@@ -611,6 +678,7 @@ namespace appointza.Services
                 try
                 {
                     site.hospitality_profile = await hospitalityContentService.GetProfileTransaction(db, orgId);
+                    await MergeLocationNearbyPlacesTransaction(db, site, orgId, locId);
                 }
                 catch
                 {
@@ -630,6 +698,17 @@ namespace appointza.Services
                         organisation_id = orgId,
                         organisation_location_id = locId,
                     });
+                    if (site.hospitality_rooms.Count == 0)
+                    {
+                        var orgRooms = await organisationRoomService.SelectTransaction(db, new OrganisationRoomSelectReq
+                        {
+                            organisation_id = orgId,
+                            organisation_location_id = 0,
+                        });
+                        site.hospitality_rooms = orgRooms
+                            .Where(r => r.organisation_location_id == 0 || r.organisation_location_id == locId)
+                            .ToList();
+                    }
                     foreach (var room in site.hospitality_rooms)
                     {
                         room.guest = null;

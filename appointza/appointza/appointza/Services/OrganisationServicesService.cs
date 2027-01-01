@@ -134,6 +134,8 @@ temp.notes = reader["notes"] == DBNull.Value ? "" : reader["notes"].ToString();
                 {
                     await db.Connect();
                     await EnsureLocationColumnTransaction(db);
+                    organisationservices.is_first_catalog_item =
+                        await BusinessActivationCatalog.IsCatalogEmptyTransaction(db, organisationservices.organisationid);
                     await this.InsertTransaction(db, organisationservices);
                 }
             return organisationservices;
@@ -348,8 +350,17 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
 
                 var queryBuilder = querybuilderprovider.GetQueryBuilder(query);
                 queryBuilder.AddParameter("OrganisationServices.isactive", "=", "isactive", true, DbTypes.Types.Boolean);
+                queryBuilder.AddParameter("COALESCE(OrganisationServices.issuspended, FALSE)", "=", "svcnot_suspended", false, DbTypes.Types.Boolean);
                 queryBuilder.AddParameter("Organisation.isactive", "=", "orgisactive", true, DbTypes.Types.Boolean);
+                queryBuilder.AddParameter("COALESCE(Organisation.issuspended, FALSE)", "=", "orgnot_suspended", false, DbTypes.Types.Boolean);
                 queryBuilder.AddParameter("OrganisationLocation.isactive", "=", "locisactive", true, DbTypes.Types.Boolean);
+                queryBuilder.AddParameter("COALESCE(OrganisationLocation.isverified, FALSE)", "=", "locisverified", true, DbTypes.Types.Boolean);
+                queryBuilder.AddParameter("COALESCE(OrganisationLocation.issuspended, FALSE)", "=", "locnot_suspended", false, DbTypes.Types.Boolean);
+                queryBuilder.AddParameter(
+                    "(COALESCE(OrganisationServices.Servicename, '') !~* '^(test\\s*\\d*|qa[\\s\\-_]+)' AND COALESCE(Organisation.name, '') !~* 'qa\\s*test') = @qa_filter",
+                    "qa_filter",
+                    true,
+                    DbTypes.Types.Boolean);
 
                 if (req.organisationid > 0)
                 {
@@ -413,6 +424,9 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
                     }
                 }
             }
+            result = result
+                .Where(item => !PublicListingFilter.IsHiddenService(item.Servicename, item.organisationName, item.organisationid))
+                .ToList();
             return result;
         }
 
@@ -428,12 +442,16 @@ db.AddParameter(command, "notes", DbTypes.Types.String).Value = String.IsNullOrE
 
         public Task EnsureLocationColumnAsync(IDb db) => EnsureLocationColumnTransaction(db);
 
+        static volatile bool _locationColumnEnsured;
+
         static async Task EnsureLocationColumnTransaction(IDb db)
         {
+            if (_locationColumnEnsured) return;
             DbCommand cmd = db.GetCommand(@"
                 ALTER TABLE organisationservices
                 ADD COLUMN IF NOT EXISTS organisationlocationid BIGINT NOT NULL DEFAULT 0");
             await db.ExecuteNonQuery(cmd);
+            _locationColumnEnsured = true;
         }
     }
 }

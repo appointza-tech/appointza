@@ -469,7 +469,11 @@ namespace appointza.Services
                 return;
             }
 
-            var mappings = DeserializeMappings(step.variable_mapping_json);
+            var mappings = WhatsAppTemplateMappingHelper.PreferTemplateThenSaved(
+                DeserializeMappings(step.variable_mapping_json),
+                template.variable_mappings_json,
+                template.components_json,
+                template.content);
             var orgName = await GetOrganisationName(db, seq.organisation_id);
             var enquiryContext = await LoadEnquiryContext(db, enrollment.enquiry_id ?? enrollment.lead_id);
             var vars = ResolveVariables(mappings, enrollment.display_name, phone, orgName, enquiryContext);
@@ -912,7 +916,7 @@ namespace appointza.Services
             IDb db, long organisationId, long connectionId, long templateId)
         {
             using var command = db.GetCommand(@"
-                SELECT id, template_name, language_code, category, components_json, status
+                SELECT id, template_name, language_code, category, components_json, content, variable_mappings_json, status
                 FROM message_templates
                 WHERE id = @id AND organisation_id = @organisation_id
                   AND whatsapp_connection_id = @whatsapp_connection_id
@@ -935,6 +939,8 @@ namespace appointza.Services
                 language_code = reader["language_code"]?.ToString() ?? "",
                 category = reader["category"]?.ToString() ?? "",
                 components_json = reader["components_json"]?.ToString() ?? "[]",
+                content = reader["content"]?.ToString() ?? "",
+                variable_mappings_json = reader["variable_mappings_json"]?.ToString() ?? "[]",
                 status = status,
             };
         }
@@ -1062,13 +1068,10 @@ namespace appointza.Services
 
         private long RequireOrg()
         {
-            try
-            {
-                var ctx = _requestState.usercontext;
-                if (ctx != null && ctx.organisationid > 0) return ctx.organisationid;
-            }
-            catch { /* ignore */ }
-            throw new Exception("Organisation is required.");
+            var resolver = new OrganisationScopeResolver(new TenantAccessService(_dbProvider, _requestState), _requestState);
+            var orgId = resolver.ResolveAsync(0, requireClientsPermission: true).GetAwaiter().GetResult();
+            if (orgId <= 0) throw new Exception("Organisation is required.");
+            return orgId;
         }
 
         private static string NormalizePhone(string? value) =>

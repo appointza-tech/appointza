@@ -1,3 +1,5 @@
+import { UserTypeUtil } from "@/utils/userType.util";
+import { isDisabledSocialPath } from "@/utils/socialFeatures.util";
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import {
   ORG_SIDEBAR_OFFSET_CLASS,
@@ -6,11 +8,18 @@ import {
 } from "@/utils/orgSidebar.util";
 import { useNavigate, useLocation } from "react-router-dom";
 import OrganizationSidebar from "./OrganizationSidebar";
+import { AssistantNavButton } from "@/components/ai-assistant/AssistantNavButton";
+import {
+  ASSISTANT_PANEL_WIDTH,
+  updateAssistantPanel,
+  useAssistantPanel,
+} from "@/components/ai-assistant/assistantPanel";
 import OnboardingSidebar from "./OnboardingSidebar";
 import OrganizationTopBar from "./OrganizationTopBar";
 import DashboardSwitcher from "./DashboardSwitcher";
 import { Seo } from "@/components/Seo";
 import { useAuth } from "@/contexts/AuthContext";
+import { setClarityIds } from "@/lib/clarity";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useOnboardingStatus } from "@/hooks/useOnboardingStatus";
 import { cn } from "@/lib/utils";
@@ -37,6 +46,7 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
   const location = useLocation();
   const isMobile = useIsMobile();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readOrgSidebarCollapsed);
+  const assistantPanel = useAssistantPanel();
   /** While CRM (2nd) nav is open, allow a one-session expand without rewriting user preference. */
   const [secondaryNavExpandedOverride, setSecondaryNavExpandedOverride] = useState(false);
   const isProfileSettingsRoute = location.pathname.startsWith("/organization/profile");
@@ -65,12 +75,15 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
   
   const userContext = getUserContext();
   const userpermission = userContext?.userpermission || {};
-  // Use isStaff from user_context if available, otherwise use from user object
-  const isStaff = userContext?.isStaff === true || user?.isStaff === true;
+  // Owners (organisationid > 0) always have full access.
+  const isOwner = Number(userContext?.organisationid) > 0 || Number(user?.organisationid) > 0;
+  const isStaff = !isOwner && (UserTypeUtil.isStaff(userContext) || UserTypeUtil.isStaff(user));
   
   const isOnboardingRoute = isOrganizationOnboardingRoute(location.pathname);
 
   const checkRouteAccess = (route: string): boolean => {
+    // Disabled Social routes only redirect to the dashboard.
+    if (isDisabledSocialPath(route)) return true;
     // Non-staff users (organization owners) have full access
     if (!isStaff) return true;
     
@@ -97,6 +110,15 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
       '/organization/crm/sales-profile': 'editandviewClients',
       '/organization/crm/business-profile': 'editandviewClients',
       '/organization/reference-values': 'editandviewBusinessvalues',
+      '/organization/timing': 'editandviewBusinessHours',
+      '/organization/staff': 'editandviewStaffManagement',
+      '/organization/templates': 'editandviewTemplates',
+      '/organization/template-builder': 'editandviewTemplates',
+      '/organization/payment-settings': 'editandviewPaymentSettings',
+      '/organization/social': 'editandviewSocial',
+      '/organization/social/accounts': 'editandviewSocial',
+      '/organization/social/compose': 'editandviewSocial',
+      '/organization/social/calendar': 'editandviewSocial',
     };
     
     // Check exact match first
@@ -132,6 +154,15 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
       }
     }
     
+    // Owner-only workspace screens stay hidden from staff, matching the sidebar.
+    if (
+      route.startsWith('/organization/hospitality') ||
+      route.startsWith('/organization/rooms') ||
+      route.startsWith('/organization/assets')
+    ) {
+      return false;
+    }
+
     // If route not in map, allow access (for routes like /organization/profile, etc.)
     return true;
   };
@@ -141,12 +172,25 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
   const isCrmPage = /^\/organization\/crm(\/|$)/.test(location.pathname);
   /** CRM layout shows a secondary sidebar — collapse the primary to icon-only. */
   const secondaryNavOpen = isCrmPage && !isMobile;
-  const effectiveSidebarCollapsed = secondaryNavOpen
-    ? !secondaryNavExpandedOverride
-    : sidebarCollapsed;
+  const effectiveSidebarCollapsed = assistantPanel.open
+    ? true
+    : secondaryNavOpen
+      ? !secondaryNavExpandedOverride
+      : sidebarCollapsed;
 
   const handleSidebarCollapsedChange = useCallback(
     (collapsed: boolean) => {
+      if (assistantPanel.open) {
+        updateAssistantPanel({ open: false });
+        if (!collapsed) {
+          if (secondaryNavOpen) setSecondaryNavExpandedOverride(true);
+          else {
+            setSidebarCollapsed(false);
+            writeOrgSidebarCollapsed(false);
+          }
+        }
+        return;
+      }
       if (secondaryNavOpen) {
         setSecondaryNavExpandedOverride(!collapsed);
         return;
@@ -154,18 +198,32 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
       setSidebarCollapsed(collapsed);
       writeOrgSidebarCollapsed(collapsed);
     },
-    [secondaryNavOpen],
+    [secondaryNavOpen, assistantPanel.open],
   );
 
   useEffect(() => {
     if (!secondaryNavOpen) setSecondaryNavExpandedOverride(false);
-  }, [secondaryNavOpen]);
+  }, [secondaryNavOpen, assistantPanel.open]);
 
   useEffect(() => {
     const syncFromStorage = () => setSidebarCollapsed(readOrgSidebarCollapsed());
     window.addEventListener("storage", syncFromStorage);
     return () => window.removeEventListener("storage", syncFromStorage);
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user) return;
+    let storedLocation: string | null = null;
+    try {
+      storedLocation = localStorage.getItem("organizationlocationid");
+    } catch {
+      /* storage unavailable */
+    }
+    setClarityIds({
+      org_id: user.organisationid,
+      location_id: Number(storedLocation) > 0 ? storedLocation : user.locationid,
+    });
+  }, [isAuthenticated, user, location.pathname]);
 
   const onRegisterOnboarding = isRegisterOnboardingPath(location.pathname);
   const allowPendingBusinessSetup =
@@ -317,16 +375,34 @@ const OrganizationLayout = ({ children }: OrganizationLayoutProps) => {
           onCollapsedChange={handleSidebarCollapsedChange}
         />
       )}
+      {!isMobile ? (
+        <div className="fixed inset-x-0 bottom-0 z-40 hidden justify-start border-t border-[#e6eaf0] bg-white px-2 py-1 md:flex lg:hidden">
+          <div className="w-44">
+            <AssistantNavButton />
+          </div>
+        </div>
+      ) : null}
       <div
         className={cn(
           "h-dvh overflow-hidden transition-all duration-300",
+          !isMobile && assistantPanel.available && "md:max-lg:pb-12",
           isMobile
             ? "safe-area-top pl-0 pb-20"
             : effectiveSidebarCollapsed
               ? `pt-12 ${ORG_SIDEBAR_OFFSET_CLASS.collapsed}`
               : `pt-12 ${ORG_SIDEBAR_OFFSET_CLASS.expanded}`,
         )}
-        style={isMobile ? { paddingBottom: "calc(5rem + var(--safe-area-bottom))" } : undefined}
+        style={
+          isMobile
+            ? { paddingBottom: "calc(5rem + var(--safe-area-bottom))" }
+            : assistantPanel.open && assistantPanel.left > 0
+              ? {
+                  paddingLeft: `${
+                    (effectiveSidebarCollapsed ? 72 : 256) + ASSISTANT_PANEL_WIDTH
+                  }px`,
+                }
+              : undefined
+        }
       >
         <main
           className={cn(

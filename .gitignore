@@ -53,6 +53,12 @@ Desktop.ini
 *.sw?
 *.tmp
 *~
+tmp_*.py
+_tmp_*.py
+**/.appointza-api.pid
+**/.appointza-dev.pid
+**/_build_phase*/
+**/build_output.txt
 
 # Local build artifacts
 **/dist-test/

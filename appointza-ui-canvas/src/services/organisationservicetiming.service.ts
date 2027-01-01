@@ -6,7 +6,6 @@ import {
   OrganisationServiceTimingSelectReq,
   OrganisationServiceTimingBulkSaveReq,
   OrganisationServiceTimingHasAnyReq,
-  Leavereq,
   CalendarOverviewReq,
   CalendarOverviewRes,
 } from '../models/organisationservicetiming.model';

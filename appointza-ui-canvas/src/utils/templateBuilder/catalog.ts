@@ -107,7 +107,7 @@ export const TEMPLATE_BUILDER_CATEGORIES: TemplateBuilderCategory[] = [
   },
 ];
 
-export const ALL_BLOCK_TYPES = TEMPLATE_BUILDER_CATEGORIES.flatMap((c) => c.blocks);
+const ALL_BLOCK_TYPES = TEMPLATE_BUILDER_CATEGORIES.flatMap((c) => c.blocks);
 
 export function getBlockMeta(type: string) {
   return ALL_BLOCK_TYPES.find((b) => b.type === type);

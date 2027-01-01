@@ -2,14 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import {
   isPublicSiteCacheStale,
   readPublicSiteCache,
-  readPublicSiteGuidMap,
   readFreshPublicSiteCache,
-  shouldForcePublicSiteRefresh,
   writePublicSiteCache,
-  writePublicSiteGuidMap,
 } from "@/utils/publicSiteCache.util";
 import { nextHtmlIfChanged, preparePublicSiteIframeHtml } from "@/utils/publicTemplateHtml.util";
-import { getPublicHtmlByGuid, getPublicHtmlByLocationId } from "@/services/publicHtml.service";
+import { getPublicHtmlByLocationId } from "@/services/publicHtml.service";
 
 type UsePublicSiteTemplateResult = {
   renderedHtml: string;
@@ -69,7 +66,7 @@ export function usePublicSiteTemplate(locationId: number): UsePublicSiteTemplate
   const cacheValid = !!cachedEntry && !isPublicSiteCacheStale(locationId);
 
   const [renderedHtml, setRenderedHtml] = useState(() => cachedEntry?.renderedHtml ?? "");
-  const [organisationId, setOrganisationId] = useState(0);
+  const [organisationId, setOrganisationId] = useState(() => cachedEntry?.organisationId ?? 0);
   const [loading, setLoading] = useState(() => !cacheValid);
   const [fromCache, setFromCache] = useState(cacheValid);
 
@@ -101,9 +98,8 @@ export function usePublicSiteTemplate(locationId: number): UsePublicSiteTemplate
       setFromCache(false);
     }
 
-    if (canUseCache) {
-      return;
-    }
+    // Always revalidate in the background via If-None-Match ETag (stale-while-revalidate)
+    // so subdomain origins never serve stale cached HTML after updates on appointza.com.
 
     let cancelled = false;
 
@@ -113,7 +109,12 @@ export function usePublicSiteTemplate(locationId: number): UsePublicSiteTemplate
         if (cancelled) return;
 
         if (result.notModified && cached?.renderedHtml) {
+          const resolvedOrgId = cached.organisationId || 0;
+          if (resolvedOrgId > 0) {
+            setOrganisationId(resolvedOrgId);
+          }
           writePublicSiteCache(locationId, {
+            organisationId: resolvedOrgId || undefined,
             versionKey: cached.versionKey,
             renderedHtml: cached.renderedHtml,
           });
@@ -122,22 +123,25 @@ export function usePublicSiteTemplate(locationId: number): UsePublicSiteTemplate
 
         const previousVersion = cached?.versionKey;
         const changed = previousVersion !== result.versionKey || !cached?.renderedHtml;
+        const nextOrgId = result.organisationId || cached?.organisationId || 0;
 
-        if (result.organisationId > 0) {
-          setOrganisationId(result.organisationId);
+        if (nextOrgId > 0) {
+          setOrganisationId(nextOrgId);
         }
 
         if (changed || !cached?.renderedHtml) {
           setRenderedHtml((prev) => nextHtmlIfChanged(prev, result.renderedHtml));
           writePublicSiteCache(locationId, {
+            organisationId: nextOrgId || undefined,
             versionKey: result.versionKey,
             renderedHtml: result.renderedHtml,
           });
           setFromCache(false);
         } else {
           writePublicSiteCache(locationId, {
+            organisationId: nextOrgId || undefined,
             versionKey: result.versionKey,
-            renderedHtml: result.renderedHtml,
+            renderedHtml: cached.renderedHtml,
           });
         }
       } catch (error) {
@@ -161,32 +165,4 @@ export function usePublicSiteTemplate(locationId: number): UsePublicSiteTemplate
   }, [locationId]);
 
   return { renderedHtml: iframeHtml, loading, fromCache };
-}
-
-/** Prefer GetPublicHtml GUID path; this remains for legacy location-id callers. */
-export async function resolveLocationIdByOrgLocTempId(orgLocTempId: string): Promise<number> {
-  const token = orgLocTempId.trim();
-  const forceRefresh = shouldForcePublicSiteRefresh();
-
-  if (!forceRefresh) {
-    const mapped = readPublicSiteGuidMap(token);
-    if (mapped?.locationId) {
-      return mapped.locationId;
-    }
-  }
-
-  const htmlResult = await getPublicHtmlByGuid(token);
-  const locationId = htmlResult?.organisationlocationid ?? 0;
-
-  if (locationId > 0) {
-    writePublicSiteGuidMap(token, locationId);
-    if (htmlResult?.html) {
-      writePublicSiteCache(locationId, {
-        versionKey: htmlResult.versionKey || `loc:${locationId}`,
-        renderedHtml: htmlResult.html,
-      });
-    }
-  }
-
-  return locationId;
 }

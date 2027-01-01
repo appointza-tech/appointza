@@ -78,14 +78,14 @@ function BookingTimeSlotPickerInner({
             <Button
               key={`${slot.fromtime}-${index}`}
               type="button"
-              variant="outline"
+              variant={isSelected ? "default" : "outline"}
               disabled={disabled}
               onClick={() => onSelect(slot)}
               className={cn(
-                "h-auto min-h-[3rem] w-full min-w-0 whitespace-normal rounded-2xl border-gray-200 px-2 py-2.5 text-center text-sm font-medium shadow-none transition sm:min-h-[3.25rem] sm:px-3 sm:py-3.5",
-                !disabled && !isSelected && "hover:border-orange-500 hover:bg-orange-50",
+                "h-auto min-h-[3rem] w-full min-w-0 whitespace-normal rounded-2xl px-2 py-2.5 text-center text-sm font-medium shadow-none transition sm:min-h-[3.25rem] sm:px-3 sm:py-3.5",
+                !disabled && !isSelected && "border-gray-200 hover:border-orange-500 hover:bg-orange-50",
                 isSelected &&
-                  "border-orange-500 bg-orange-500 text-white hover:bg-orange-600 hover:text-white",
+                  "border-orange-600 bg-orange-600 text-white ring-2 ring-orange-200 hover:bg-orange-700 hover:text-white",
                 isBooked && "cursor-not-allowed opacity-50",
                 isBlocked && "border-yellow-300 bg-yellow-50 text-yellow-900",
                 isBlockedByLeave && "border-orange-300 bg-orange-100 text-orange-900",
@@ -99,7 +99,7 @@ function BookingTimeSlotPickerInner({
                 </div>
                 {isBooked && <div className="text-xs leading-tight text-red-600">Booked</div>}
                 {!isBooked && !isOutsideWindow && capacity > 0 && (
-                  <div className="text-xs leading-tight opacity-80">
+                  <div className={cn("text-xs leading-tight", isSelected ? "font-medium text-white/95" : "opacity-80")}>
                     {remaining}/{capacity}
                   </div>
                 )}

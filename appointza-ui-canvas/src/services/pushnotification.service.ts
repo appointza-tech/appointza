@@ -4,13 +4,6 @@ import { getFirebaseMessaging, getVapidKey, initializeFirebase } from '@/config/
 import { getToken } from 'firebase/messaging';
 import { UsersService } from './users.service';
 
-export interface PushNotificationPayload {
-  title: string;
-  body: string;
-  data?: Record<string, any>;
-  type?: string;
-}
-
 class PushNotificationService {
   private usersService: UsersService;
   private fcmToken: string | null = null;
@@ -64,14 +57,23 @@ class PushNotificationService {
   /**
    * Initialize push notifications
    */
-  async initialize(): Promise<string | null> {
+  async initialize(options?: { requestPermission?: boolean }): Promise<string | null> {
     if (this.isInitialized && this.fcmToken) {
       console.log('✅ Push notifications already initialized');
       return this.fcmToken;
     }
 
     if (this.initPromise) {
-      return this.initPromise;
+      // A silent attempt may be running; if this call comes from the Enable button,
+      // wait for it and then retry with the permission prompt allowed.
+      const pending = this.initPromise;
+      if (!options?.requestPermission) {
+        return pending;
+      }
+      await pending;
+      if (this.isInitialized && this.fcmToken) {
+        return this.fcmToken;
+      }
     }
 
     this.initPromise = (async () => {
@@ -86,7 +88,7 @@ class PushNotificationService {
         } else {
           // Web platform - use Firebase Cloud Messaging
           console.log('🌐 Initializing for web platform');
-          return await this.initializeWeb();
+          return await this.initializeWeb(options?.requestPermission === true);
         }
       } catch (error) {
         console.error('❌ Error initializing push notifications:', error);
@@ -193,7 +195,7 @@ class PushNotificationService {
   /**
    * Initialize for web platform
    */
-  private async initializeWeb(): Promise<string | null> {
+  private async initializeWeb(requestPermission: boolean): Promise<string | null> {
     try {
       console.log('🚀 Initializing web push notifications...');
 
@@ -209,9 +211,14 @@ class PushNotificationService {
         return null;
       }
 
-      // Request notification permission
-      const permission = await Notification.requestPermission();
-      
+      // Browsers ignore or penalise permission prompts that are not triggered by a user
+      // click, so only ask when the user pressed "Enable". Otherwise just use an
+      // already-granted permission.
+      let permission = Notification.permission;
+      if (permission === 'default' && requestPermission) {
+        permission = await Notification.requestPermission();
+      }
+
       if (permission !== 'granted') {
         console.warn('⚠️ Notification permission denied');
         return null;
@@ -328,8 +335,25 @@ class PushNotificationService {
       console.log('🔑 Using VAPID key (length:', trimmedKey.length, 'chars)');
 
       try {
-        const swRegistration =
-          (await navigator.serviceWorker.ready) || registration;
+        // Use the Firebase worker we just registered. navigator.serviceWorker.ready can
+        // resolve to a different worker controlling the page.
+        const swRegistration = registration ?? (await navigator.serviceWorker.ready);
+        if (swRegistration && !swRegistration.active) {
+          await new Promise<void>((resolve) => {
+            const worker = swRegistration.installing || swRegistration.waiting;
+            if (!worker) {
+              resolve();
+              return;
+            }
+            const timer = setTimeout(() => resolve(), 10000);
+            worker.addEventListener('statechange', () => {
+              if (worker.state === 'activated' || worker.state === 'redundant') {
+                clearTimeout(timer);
+                resolve();
+              }
+            });
+          });
+        }
         const token = await getToken(messaging, {
           vapidKey: trimmedKey,
           serviceWorkerRegistration: swRegistration
@@ -585,7 +609,7 @@ class PushNotificationService {
     // Show browser notification
     if (Notification.permission === 'granted') {
       const notificationTitle = payload.notification?.title || 'Appointza';
-      const notificationOptions: NotificationOptions = {
+      const notificationOptions: NotificationOptions & { vibrate?: number[] } = {
         body: payload.notification?.body || '',
         icon: '/images/appointza-logo.png',
         badge: '/images/appointza-logo.png',

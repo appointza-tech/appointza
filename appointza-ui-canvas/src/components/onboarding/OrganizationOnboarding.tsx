@@ -24,7 +24,7 @@ import {
  */
 export type OnboardingStepId = "customDomain" | "services" | "website" | "timing";
 
-export type OnboardingStep = {
+type OnboardingStep = {
   id: OnboardingStepId;
   stepNumber: number;
   title: string;
@@ -36,7 +36,7 @@ export type OnboardingStep = {
   icon: typeof Package;
 };
 
-export const ONBOARDING_STEPS: OnboardingStep[] = [
+const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: "customDomain",
     stepNumber: 1,
@@ -98,7 +98,7 @@ export type OnboardingFlags = {
   hasTiming: boolean;
 };
 
-export function getOnboardingProgress({
+function getOnboardingProgress({
   hasCustomDomain,
   hasServices,
   hasWebsite,
@@ -135,7 +135,7 @@ type OnboardingProgressProps = OnboardingFlags & {
   className?: string;
 };
 
-export function OnboardingProgressBar({
+function OnboardingProgressBar({
   hasCustomDomain,
   hasServices,
   hasWebsite,
@@ -196,7 +196,7 @@ function lockedHint(id: OnboardingStepId, flags: OnboardingFlags): string | null
   return null;
 }
 
-export function OnboardingStepList({
+function OnboardingStepList({
   hasCustomDomain,
   hasServices,
   hasWebsite,
@@ -350,63 +350,6 @@ export function OnboardingSetupScreen({
             <ArrowRight className="ml-2 h-4 w-4" />
           </Button>
         )}
-      </div>
-    </div>
-  );
-}
-
-type OnboardingBannerProps = OnboardingFlags & {
-  nextStep: OnboardingStepId | null;
-};
-
-/** Compact strip shown at top of org pages while setup is in progress. */
-export function OnboardingBanner({
-  hasCustomDomain,
-  hasServices,
-  hasWebsite,
-  hasTiming,
-  nextStep,
-}: OnboardingBannerProps) {
-  const navigate = useNavigate();
-  const { currentStep, completedCount, totalSteps } = getOnboardingProgress({
-    hasCustomDomain,
-    hasServices,
-    hasWebsite,
-    hasTiming,
-  });
-  if (!currentStep || !nextStep) return null;
-
-  return (
-    <div className="mb-6 rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50/80 to-white p-4 shadow-sm">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0 flex-1 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-600">
-              Setup guide
-            </span>
-            <span className="text-xs text-stone-500">
-              {completedCount} of {totalSteps} steps done
-            </span>
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-appointza-navy">Next: {currentStep.title}</p>
-            <p className="mt-0.5 text-sm text-stone-600">{currentStep.description}</p>
-          </div>
-          <OnboardingProgressBar
-            hasCustomDomain={hasCustomDomain}
-            hasServices={hasServices}
-            hasWebsite={hasWebsite}
-            hasTiming={hasTiming}
-          />
-        </div>
-        <Button
-          type="button"
-          className={cn(org.btnPrimary, "min-h-11 shrink-0 touch-manipulation")}
-          onClick={() => navigate(onboardingStepRoute(currentStep.id))}
-        >
-          {currentStep.actionLabel}
-          <ArrowRight className="ml-1.5 h-4 w-4" />
-        </Button>
       </div>
     </div>
   );

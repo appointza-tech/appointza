@@ -10,6 +10,7 @@ export interface TemplateBuilderPage {
   id: string;
   name: string;
   blocks: TemplateBuilderBlock[];
+  themeColors?: { primary: string; accent: string };
 }
 
 /** Stored in referencevalues.notes as JSON for re-editing. */

@@ -43,11 +43,7 @@ export function organizationTemplatesRoute(isSetupComplete: boolean): string {
     : "/organization/templates";
 }
 
-export function locationNeedsWebsiteTemplate(templateid?: number | null): boolean {
-  return !templateid || templateid <= 0;
-}
-
-/** True when the location points at a template this organisation owns (saved in builder). */
+/** True when the location points at any non-default website template (org-owned or shared). */
 export function locationHasAssignedOrgTemplate(
   templateid: number | undefined | null,
   orgTemplateIds: ReadonlySet<number>,
@@ -57,7 +53,7 @@ export function locationHasAssignedOrgTemplate(
   if (id === SYSTEM_DEFAULT_LOCATION_TEMPLATE_ID && !orgTemplateIds.has(id)) {
     return false;
   }
-  return orgTemplateIds.has(id);
+  return orgTemplateIds.has(id) || id !== SYSTEM_DEFAULT_LOCATION_TEMPLATE_ID;
 }
 
 export function orgHasWebsiteFromLocations(
@@ -81,6 +77,13 @@ const ONBOARDING_STEP_ROUTES: Record<OnboardingStepId, string> = {
   website: "/organization/templates",
   timing: "/organization/timing",
 };
+
+export type SetupChecklistRow = { label: string; done: boolean; route: string };
+
+/** First unchecked setup step. Resume setup and "Still to set up" both use this. */
+export function firstIncompleteSetupStep(rows: SetupChecklistRow[]): SetupChecklistRow | null {
+  return rows.find((row) => !row.done) ?? null;
+}
 
 /** Route for an onboarding step; website opens the builder when locationId is known. */
 export function onboardingStepRoute(step: OnboardingStepId, locationId?: number): string {

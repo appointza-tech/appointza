@@ -84,7 +84,7 @@ public class EmailAndWhatsAppMediaTests
         var realtime = new WhatsAppCrmRealtimePublisher(hub.Object, NullLogger<WhatsAppCrmRealtimePublisher>.Instance);
 
         var guard = new WhatsAppOutboundGuard(dbProvider, env, NullLogger<WhatsAppOutboundGuard>.Instance);
-        var enquirySvc = new EnquiryService(dbProvider, new Mock<IQueryBuilderProvider>().Object, state);
+        var enquirySvc = new EnquiryService(dbProvider, new Mock<IQueryBuilderProvider>().Object, state, new TenantAccessService(dbProvider, state));
         var bookingCrmLink = new BookingCrmEnquiryLinkService(
             enquirySvc,
             dbProvider,

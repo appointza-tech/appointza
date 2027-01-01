@@ -26,7 +26,7 @@ export function parseDotNetTimeSpanToMilliseconds(span: unknown): number | null 
 }
 
 /** Start instant of a slot on the given calendar day (local), using the same time encoding as the API. */
-export function getSlotStartOnCalendarDay(
+function getSlotStartOnCalendarDay(
   selectedDate: Date,
   fromtime: string | undefined | null,
 ): Date | null {
@@ -66,4 +66,54 @@ export function isTimeSlotInPastForToday(
   const start = getSlotStartOnCalendarDay(selectedDate, fromtime);
   if (!start) return false;
   return start.getTime() <= now.getTime();
+}
+
+/** Returns YYYY-MM-DD and minutes-since-midnight in Asia/Kolkata (IST, UTC+05:30). */
+function getIstDateAndMinutes(date: Date): { dateKey: string; minutes: number } {
+  const istMs = date.getTime() + (5 * 60 + 30) * 60 * 1000;
+  const ist = new Date(istMs);
+  const y = ist.getUTCFullYear();
+  const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(ist.getUTCDate()).padStart(2, "0");
+  const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes() + ist.getUTCSeconds() / 60;
+  return { dateKey: `${y}-${m}-${d}`, minutes };
+}
+
+/** True when selectedDate is today in IST and the slot start time has already passed in IST. */
+export function countDaySlotStats(
+  slots: { remaining?: number; capacity?: number; fromtime?: unknown }[],
+  selectedDate: Date,
+  now: Date = new Date(),
+): { availableSeats: number; bookedSeats: number } {
+  let availableSeats = 0;
+  let bookedSeats = 0;
+  for (const slot of slots) {
+    const from = typeof slot.fromtime === "string" ? slot.fromtime : undefined;
+    if (isTimeSlotInPastForTodayIst(selectedDate, from, now)) continue;
+    const remaining = Math.max(0, slot.remaining ?? 0);
+    const capacity = Math.max(0, slot.capacity ?? 0);
+    availableSeats += remaining;
+    bookedSeats += Math.max(0, capacity - remaining);
+  }
+  return { availableSeats, bookedSeats };
+}
+
+export function isTimeSlotInPastForTodayIst(
+  selectedDate: Date,
+  fromtime: string | undefined | null,
+  now: Date = new Date(),
+): boolean {
+  if (!fromtime) return false;
+  const selectedKey = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}-${String(selectedDate.getDate()).padStart(2, "0")}`;
+  const { dateKey: todayIstKey, minutes: nowIstMinutes } = getIstDateAndMinutes(now);
+  if (selectedKey < todayIstKey) return true;
+  if (selectedKey > todayIstKey) return false;
+  const ms = parseDotNetTimeSpanToMilliseconds(fromtime);
+  if (ms != null && Number.isFinite(ms)) {
+    return ms / 60000 <= nowIstMinutes;
+  }
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(fromtime).trim());
+  if (!m) return false;
+  const slotMinutes = parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + parseInt(m[3] || "0", 10) / 60;
+  return slotMinutes <= nowIstMinutes;
 }

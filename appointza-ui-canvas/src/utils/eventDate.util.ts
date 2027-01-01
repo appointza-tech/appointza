@@ -1,7 +1,7 @@
 /** Calendar date helpers for event_date / from_date / to_date (no timezone shift). */
 
 /** Parse API date or datetime as local calendar date using the YYYY-MM-DD portion only. */
-export function parseApiDateOnly(raw: Date | string | null | undefined): Date | null {
+function parseApiDateOnly(raw: Date | string | null | undefined): Date | null {
   if (raw == null || raw === "") return null;
 
   if (raw instanceof Date) {
@@ -24,13 +24,6 @@ export function toDateInputValue(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
-}
-
-/** Parse `YYYY-MM-DD` from a date input as local midnight (not UTC). */
-export function parseDateInputValue(ymd: string): Date {
-  const [y, m, day] = ymd.split("-").map((p) => parseInt(p, 10));
-  if (!y || !m || !day) return new Date(NaN);
-  return new Date(y, m - 1, day, 0, 0, 0, 0);
 }
 
 /** Format any event date value as YYYY-MM-DD (for inputs, API, and storage). */
@@ -101,6 +94,34 @@ export function formatEventDateLong(raw: Date | string | null | undefined): stri
     day: "numeric",
   });
   return formatted || "N/A";
+}
+
+/** Format a 24-hour HH:mm string as 12-hour display time (e.g. "18:30" -> "6:30 PM"). */
+export function formatEventTime12h(raw: string | null | undefined): string {
+  const value = String(raw ?? "").trim();
+  if (!value) return "";
+  const match = value.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (!match) return value;
+  const hour24 = parseInt(match[1], 10);
+  const minute = parseInt(match[2], 10);
+  if (Number.isNaN(hour24) || Number.isNaN(minute) || hour24 > 23 || minute > 59) return value;
+  const suffix = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${String(minute).padStart(2, "0")} ${suffix}`;
+}
+
+/** Format an event's start and end time range from start_time/end_time or timing_config. */
+export function formatEventTimeRange(event: {
+  start_time?: string | null;
+  end_time?: string | null;
+  timing_config?: { StartTime?: string | null; EndTime?: string | null } | null;
+}): string {
+  const startRaw = event.start_time?.trim() || event.timing_config?.StartTime?.trim() || "";
+  const endRaw = event.end_time?.trim() || event.timing_config?.EndTime?.trim() || "";
+  const start = formatEventTime12h(startRaw);
+  const end = formatEventTime12h(endRaw);
+  if (start && end) return `${start} – ${end}`;
+  return start || end || "";
 }
 
 export function normalizeEventDatesFromApi<T extends {

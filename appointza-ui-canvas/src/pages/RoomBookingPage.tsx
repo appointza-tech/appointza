@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { extractErrorReason, setAnalyticsContext, track } from "@/lib/analytics";
 import {
   GuestHospitalityBookingService,
   type HospitalityBookingQuote,
@@ -17,7 +18,12 @@ import {
 import { parseRoomBookingSearchParams } from "@/utils/roomBookingLinks.util";
 import { formatRoomTypeLabel } from "@/utils/roomAmenities.util";
 import { formatRoomPricingRateSummary } from "@/utils/roomBooking.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import { useAuth } from "@/contexts/AuthContext";
+import { NearbyPlacesSection } from "@/components/public/NearbyPlacesSection";
+import { RoomPhotos } from "@/components/public/RoomPhotos";
+import { cn } from "@/lib/utils";
+import { collectRoomPhotos, roomPhotoName } from "@/utils/roomPhotos.util";
 import {
   getCurrentAppPath,
   redirectToLogin,
@@ -65,6 +71,7 @@ type PublicRoom = {
   capacity?: { total_guests?: number; extra_beds_allowed?: number };
   pricing?: { price_per_night?: number; weekend_price?: number; price_per_hour?: number };
   main_photo?: string;
+  gallery_photos?: string[];
   available_for_dates?: boolean;
 };
 
@@ -89,7 +96,7 @@ function pickNum(obj: Record<string, unknown>, ...keys: string[]): number {
 }
 
 function formatInr(amount: number) {
-  return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  return formatAppointzaInr(amount);
 }
 
 function normalizeTime(value: string, fallback: string): string {
@@ -158,13 +165,6 @@ export default function RoomBookingPage() {
     const end = new Date(`${checkOut}T${checkOutTime || "11:00"}`);
     return !Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end > start;
   }, [checkIn, checkOut, checkInTime, checkOutTime]);
-
-  useEffect(() => {
-    if (!authReady) return;
-    if (!isAuthenticated) {
-      redirectToLogin(getCurrentAppPath());
-    }
-  }, [authReady, isAuthenticated]);
 
   useEffect(() => {
     if (!user) return;
@@ -320,6 +320,7 @@ export default function RoomBookingPage() {
             price_per_hour: pickNum(pricing, "price_per_hour", "pricePerHour"),
           },
           main_photo: pickStr(r, "main_photo", "mainPhoto"),
+          gallery_photos: collectRoomPhotos("", r.gallery_photos ?? r.galleryPhotos),
           available_for_dates: availableRaw === false ? false : true,
         } satisfies PublicRoom;
       })
@@ -363,6 +364,40 @@ export default function RoomBookingPage() {
     bootstrapRooms.find((r) => r.id === roomId) ??
     null;
   const minBookingDate = todayIsoLocal();
+  const roomViewTrackedRef = useRef(false);
+  const lastTrackedDatesRef = useRef("");
+  const lastUnavailableRef = useRef("");
+
+  useEffect(() => {
+    if (!scopeReady) return;
+    setAnalyticsContext({
+      org_id: parsed.organisationId,
+      location_id: parsed.organisationLocationId,
+      booking_type: "room",
+    });
+    if (!roomViewTrackedRef.current) {
+      roomViewTrackedRef.current = true;
+      track("room_view", {
+        org_id: parsed.organisationId,
+        location_id: parsed.organisationLocationId,
+        room_id: parsed.roomId || undefined,
+        booking_type: "room",
+      });
+    }
+  }, [scopeReady, parsed.organisationId, parsed.organisationLocationId, parsed.roomId]);
+
+  useEffect(() => {
+    if (!datesReady || !scopeReady) return;
+    const key = checkIn + ":" + checkOut;
+    if (lastTrackedDatesRef.current !== key) {
+      lastTrackedDatesRef.current = key;
+      track("room_dates_selected", {
+        check_in: checkIn,
+        check_out: checkOut,
+        booking_type: "room",
+      });
+    }
+  }, [datesReady, scopeReady, checkIn, checkOut]);
   const minCheckOutDate = checkIn && checkIn >= minBookingDate ? checkIn : minBookingDate;
 
   // Apply property check-in/out times once; leave dates empty so the guest chooses first.
@@ -491,6 +526,7 @@ export default function RoomBookingPage() {
     }
 
     setSubmitting(true);
+    track("details_submitted", { booking_type: "room", room_id: roomId });
     try {
       const result = await bookingService.create({
         organisation_id: parsed.organisationId,
@@ -527,12 +563,12 @@ export default function RoomBookingPage() {
         paymentPolicy: paymentPolicy || undefined,
       });
       toast({
-        title: "Booking confirmed",
+        title: (track("booking_completed", { value: Number(result.quote?.total || 0), currency: "INR", booking_type: "room" }), "Booking confirmed"),
         description: `Reference ${result.booking_code}`,
       });
     } catch (err) {
       toast({
-        title: "Booking failed",
+        title: (track("booking_failed", { step: "create_room_booking", reason: extractErrorReason(err, "room_booking_failed"), booking_type: "room" }), "Booking failed"),
         description: err instanceof Error ? err.message : "Please try again.",
         variant: "destructive",
       });
@@ -601,13 +637,33 @@ export default function RoomBookingPage() {
     );
   }
 
-  const orgName = pickStr(organisation, "name") || "Property";
   const locationName = pickStr(organisation, "location_name", "locationName");
+  const legalName = pickStr(organisation, "name");
+  const looksLegal = /\b(private\s+limited|pvt\.?\s*ltd\.?|opc|llp|limited|ltd\.?)\b/i;
+  const orgName =
+    locationName && looksLegal.test(legalName) && !looksLegal.test(locationName)
+      ? locationName
+      : legalName || locationName || "Property";
   const preferredUnavailable =
     datesReady &&
     !roomsLoading &&
     !!preferredRoomId &&
     !availableRooms.some((r) => r.id === preferredRoomId);
+
+  useEffect(() => {
+    if (!datesReady || roomsLoading || !scopeReady) return;
+    const reason = availableRooms.length === 0
+      ? "no_rooms_available"
+      : preferredUnavailable
+        ? "preferred_room_unavailable"
+        : "";
+    if (!reason) return;
+    const key = checkIn + ":" + checkOut + ":" + reason;
+    if (lastUnavailableRef.current !== key) {
+      lastUnavailableRef.current = key;
+      track("room_unavailable", { reason, check_in: checkIn, check_out: checkOut, booking_type: "room" });
+    }
+  }, [datesReady, roomsLoading, scopeReady, availableRooms.length, preferredUnavailable, checkIn, checkOut]);
 
   return (
     <div className="min-h-screen bg-stone-50">
@@ -622,7 +678,6 @@ export default function RoomBookingPage() {
             <h1 className="text-lg font-semibold text-stone-900">Book a room</h1>
             <p className="text-sm text-stone-500">
               {orgName}
-              {locationName ? ` · ${locationName}` : ""}
             </p>
           </div>
         </div>
@@ -633,7 +688,7 @@ export default function RoomBookingPage() {
           <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
             <AlertCircle className="h-5 w-5 shrink-0 text-orange-600" />
             <p className="text-sm text-orange-800">
-              You need to be logged in to book a room.{" "}
+              Please log in to confirm your booking.{" "}
               <Button
                 variant="link"
                 className="h-auto p-0 text-orange-600 underline"
@@ -779,8 +834,40 @@ export default function RoomBookingPage() {
                           })}
                         </select>
 
+                        <div className="grid grid-cols-2 gap-3" role="group" aria-label="Available rooms">
+                          {availableRooms.map((room) => (
+                            <button
+                              key={room.id}
+                              type="button"
+                              aria-pressed={roomId === room.id}
+                              onClick={() => form.setValue("roomId", room.id)}
+                              className={cn(
+                                "min-w-0 overflow-hidden rounded-lg border bg-white p-2 text-left text-sm transition-colors hover:border-orange-300",
+                                roomId === room.id && "border-orange-500 ring-1 ring-orange-500",
+                              )}
+                            >
+                              <RoomPhotos mainPhoto={room.main_photo} gallery={room.gallery_photos} name={roomPhotoName(room)} />
+                              <p className="mt-2 truncate font-medium text-stone-900">{formatRoomLabel(room)}</p>
+                              <p className="truncate text-xs text-stone-500">
+                                {formatRoomTypeLabel(room.room_type)}
+                                {formatRoomPricingRateSummary(room.pricing) ? " · " + formatRoomPricingRateSummary(room.pricing) : ""}
+                              </p>
+                            </button>
+                          ))}
+                        </div>
+
                         {selectedRoom ? (
+                          <>
                           <div className="rounded-lg border bg-stone-50 p-3 text-sm">
+                            <RoomPhotos
+                              key={selectedRoom.id}
+                              mainPhoto={selectedRoom.main_photo}
+                              gallery={selectedRoom.gallery_photos}
+                              name={roomPhotoName(selectedRoom)}
+                              size="detail"
+                              swipe
+                              className="mb-3"
+                            />
                             <p className="font-medium">{formatRoomLabel(selectedRoom)}</p>
                             <p className="text-stone-500">
                               Up to {selectedRoom.capacity?.total_guests ?? 2} guests
@@ -789,6 +876,14 @@ export default function RoomBookingPage() {
                                 : null}
                             </p>
                           </div>
+                          <NearbyPlacesSection
+                            organisationId={parsed.organisationId}
+                            locationId={parsed.organisationLocationId}
+                            legacyPlaces={page.legacy_nearby_places}
+                            source="room_details"
+                            className="mt-3"
+                          />
+                          </>
                         ) : null}
                       </>
                     )}
@@ -935,7 +1030,35 @@ export default function RoomBookingPage() {
                   ) : null}
                   {(quote.room_total ?? 0) > 0 ? (
                     <div className="space-y-1">
-                      {quote.booking_type !== "hourly" && (quote.nights ?? 0) > 0 ? (
+                      {(quote.packages_total ?? 0) > 0 ? (
+                        <p className="text-stone-600">Extra nights at the room rate</p>
+                      ) : null}
+                      {quote.booking_type !== "hourly" &&
+                      (quote.weekday_nights ?? 0) > 0 &&
+                      (quote.weekend_nights ?? 0) > 0 &&
+                      (quote.weekday_rate ?? 0) > 0 &&
+                      (quote.weekend_rate ?? 0) > 0 ? (
+                        <>
+                          <div className="flex justify-between gap-2">
+                            <span>
+                              {quote.weekday_nights} weekday night{quote.weekday_nights === 1 ? "" : "s"} ×{" "}
+                              {formatInr(quote.weekday_rate ?? 0)}
+                            </span>
+                            <span className="shrink-0 font-medium">
+                              {formatInr(quote.weekday_room_total ?? (quote.weekday_nights ?? 0) * (quote.weekday_rate ?? 0))}
+                            </span>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <span>
+                              {quote.weekend_nights} weekend night{quote.weekend_nights === 1 ? "" : "s"} ×{" "}
+                              {formatInr(quote.weekend_rate ?? 0)} (Fri–Sun)
+                            </span>
+                            <span className="shrink-0 font-medium">
+                              {formatInr(quote.weekend_room_total ?? (quote.weekend_nights ?? 0) * (quote.weekend_rate ?? 0))}
+                            </span>
+                          </div>
+                        </>
+                      ) : quote.booking_type !== "hourly" && (quote.nights ?? 0) > 0 ? (
                         <div className="flex justify-between gap-2">
                           <span>
                             {quote.nights} night{quote.nights === 1 ? "" : "s"} ×{" "}
@@ -1015,6 +1138,14 @@ export default function RoomBookingPage() {
               ) : null}
             </CardContent>
           </Card>
+          <NearbyPlacesSection
+            organisationId={parsed.organisationId}
+            locationId={parsed.organisationLocationId}
+                            legacyPlaces={page.legacy_nearby_places}
+            source="stay_booking"
+            hidden={Boolean(selectedRoom)}
+            className="mt-4"
+          />
         </aside>
       </div>
     </div>

@@ -6,7 +6,6 @@
   API        http://localhost:<port from appointza-urls.json>
   Webzys     http://localhost:8081
   Appointza  http://localhost:8083
-  Campusza   http://localhost:8087
   Stay       http://localhost:8088
 
 .EXAMPLE
@@ -54,8 +53,7 @@ $apiPort = Get-ApiPort
 
 $uis = @(
     @{ Name = "Webzys";    Folder = "Webzys";             Port = 8081 },
-    @{ Name = "Appointza"; Folder = "appointza-ui-canvas"; Port = 8083 },
-    @{ Name = "Campusza";  Folder = "campusza";            Port = 8087 }
+    @{ Name = "Appointza"; Folder = "appointza-ui-canvas"; Port = 8083 }
 )
 
 function Start-NpmDev([string]$Name, [string]$Folder, [int]$Port) {
@@ -118,7 +116,6 @@ Write-Host "Open:" -ForegroundColor Green
 Write-Host "  API        http://localhost:$apiPort"
 Write-Host "  Webzys     http://localhost:8081"
 Write-Host "  Appointza  http://localhost:8083"
-Write-Host "  Campusza   http://localhost:8087"
 Write-Host "  Stay       http://localhost:8088"
 Write-Host ""
 Write-Host "Appointza UI proxies /api to http://localhost:$apiPort" -ForegroundColor DarkGray

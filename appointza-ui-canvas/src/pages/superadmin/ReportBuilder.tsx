@@ -220,7 +220,7 @@ export default function SuperAdminReportBuilder() {
     <div className="space-y-6">
       <PageHeader
         title={isNew ? "New report" : form.name || "Edit report"}
-        description="Configure SQL, parameters, columns, charts and organisation access."
+        subtitle="Configure SQL, parameters, columns, charts and organisation access."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" asChild>

@@ -141,12 +141,6 @@ Redirects: `/profile` → `/user/profile`, `/settings` → `/user/settings`.
 
 **Primary org nav:** Dashboard, Appointments, Event bookings, Services (& events), Clients, Settings (opens the **profile hub**). **Staff** users only see items allowed by their permission flags.
 
-### Other product surfaces (authenticated)
-
-| Screen name | Route(s) | Description |
-| --- | --- | --- |
-| **Campusza staff hub** | `/campusza/staff` | Campusza-oriented menu of staff actions (UI entry points; paths shown inside may be placeholders for future routes). Shell nav hidden. |
-
 ### Source files vs routes
 
 Page components live under `src/pages/` (and `src/pages/user/`, `src/pages/organization/`, etc.). A few components are **imported in `App.tsx` but have no `<Route>`** (e.g. legacy or inline embeds only): **`BookingPagePreview`**, **`OrganizationTimingSetup`** — use the routed **Timing** (`/organization/timing`) and **Templates** screens unless you add explicit routes.

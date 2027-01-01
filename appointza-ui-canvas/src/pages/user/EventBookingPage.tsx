@@ -10,7 +10,7 @@ import {
   X,
   Calendar,
   MapPin,
-  DollarSign,
+  IndianRupee,
   Users,
   CheckCircle2,
   ArrowLeft
@@ -22,7 +22,7 @@ import {
   mustUseMainAppForAuth,
   redirectToLogin,
 } from "@/utils/authNavigation.util";
-import { formatEventDateLong } from "@/utils/eventDate.util";
+import { formatEventDateLong, formatEventTimeRange } from "@/utils/eventDate.util";
 import { EventService } from "@/services/event.service";
 import { Event, EventSelectReq } from "@/models/event.model";
 import { EventBookingService } from "@/services/eventbooking.service";
@@ -34,10 +34,12 @@ import { ReferenceValueSelectReq } from "@/models/referencevalue.model";
 import { FilesService } from "@/services/files.service";
 import { PaymentService, CreatePaymentOrderReq, VerifyPaymentReq } from "@/services/payment.service";
 import { loadScript } from "@/utils/razorpay.util";
+import { extractErrorReason, setAnalyticsContext, track } from "@/lib/analytics";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { environment } from "@/utils/environment";
 import { decodeEventBookingNotes, encodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   type EventBookingFormField,
   parseEventBookingFormFieldsFromNotes,
@@ -151,13 +153,27 @@ const EventBookingPage: React.FC = () => {
           organisation_id: 0,
           organisation_location_id: 0,
           status: "",
-          is_public: true
+          is_public: true,
+          include_past: true,
         };
         const response = await eventService.select(req);
         
         if (response && response.length > 0) {
           const eventData = response[0];
           setEvent(eventData);
+          setAnalyticsContext({
+            org_id: eventData.organisation_id,
+            location_id: eventData.organisation_location_id,
+            booking_type: "event",
+          });
+          track("event_view", {
+            event_id: eventData.id,
+            org_id: eventData.organisation_id,
+            booking_type: "event",
+          });
+          if (typeof eventData.remainingslot === "number" && eventData.remainingslot <= 0) {
+            track("event_full", { event_id: eventData.id, booking_type: "event" });
+          }
           await loadEventFormConfig(eventData);
           await prefillFromLastBooking(eventData);
           
@@ -169,7 +185,7 @@ const EventBookingPage: React.FC = () => {
           // If no records OR is_active = false, make it free booking
           if (paymentRequired && eventData.organisation_id > 0) {
             try {
-              const credentialsResponse = await fetch(`${environment.baseurl}/api/PaymentGatewayCredentials/Select`, {
+              const credentialsResponse = await fetch(`${environment.baseurl}/api/PaymentGatewayCredentials/PublicStatus`, {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
@@ -178,25 +194,17 @@ const EventBookingPage: React.FC = () => {
                   item: {
                     organization_id: eventData.organisation_id,
                     gateway_name: 'razorpay',
-                    is_active: true  // Only get active credentials
                   }
                 })
               });
               
               if (credentialsResponse.ok) {
                 const credentialsResult = await credentialsResponse.json();
-                const credentials = credentialsResult.item || [];
-                
-                // Check if we have at least one active Razorpay credential
-                // If no records found OR all are inactive, credentials.length will be 0
-                const hasActiveCredentials = credentials.length > 0 && 
-                  credentials.some((cred: any) => cred.is_active === true && cred.gateway_name === 'razorpay');
+                const hasActiveCredentials = credentialsResult?.item?.is_active === true;
                 
                 setHasPaymentCredentials(hasActiveCredentials);
                 console.log('💳 Payment credentials check:', {
-                  found: credentials.length,
                   hasActive: hasActiveCredentials,
-                  credentials: credentials
                 });
                 
                 // If no active credentials, treat as free booking
@@ -281,6 +289,7 @@ const EventBookingPage: React.FC = () => {
         variant: "destructive",
       });
       // Redirect to login with return URL
+      track("booking_auth_required", { booking_type: "event" });
       redirectToLogin(getCurrentAppPath(), navigate);
       return;
     }
@@ -294,10 +303,10 @@ const EventBookingPage: React.FC = () => {
       return;
     }
 
-    // Validate slots available
-    if (event.remainingslot < numberOfPeople) {
+    // Validate slots available (slot_limit <= 0 means unlimited)
+    if ((event.slot_limit ?? 0) > 0 && event.remainingslot < numberOfPeople) {
       toast({
-        title: "Not enough slots",
+        title: (track("event_full", { event_id: event.id, reason: "insufficient_slots", booking_type: "event" }), "Not enough slots"),
         description: `Only ${event.remainingslot} slot(s) available.`,
         variant: "destructive",
       });
@@ -332,6 +341,8 @@ const EventBookingPage: React.FC = () => {
 
     try {
       setIsBooking(true);
+      track("event_register_start", { event_id: event.id, booking_type: "event" });
+      track("details_submitted", { event_id: event.id, attendees: numberOfPeople, booking_type: "event" });
 
       const booking = new EventBooking();
       booking.event_id = event.id;
@@ -357,6 +368,7 @@ const EventBookingPage: React.FC = () => {
       } else {
         // No payment required - book directly
         await eventBookingService.insert(booking);
+        track("booking_completed", { value: totalAmount, currency: "INR", booking_type: "event", payment_mode: "free" });
         setBookingSuccess(true);
         toast({
           title: "Booking Successful",
@@ -364,7 +376,8 @@ const EventBookingPage: React.FC = () => {
         });
       }
     } catch (error: any) {
-      console.error('Error booking event:', error);
+      console.error("Error booking event:", error);
+      track("booking_failed", { step: "book_event", reason: extractErrorReason(error, "event_booking_failed"), booking_type: "event" });
       toast({
         title: "Booking Failed",
         description: error?.message || "Failed to book event. Please try again.",
@@ -376,16 +389,21 @@ const EventBookingPage: React.FC = () => {
   };
 
   const getEventDateDisplay = (event: Event): string => {
+    let dateLabel = 'N/A';
     switch (event.event_type) {
       case 'single':
-        return formatEventDateLong(event.event_date);
+        dateLabel = formatEventDateLong(event.event_date);
+        break;
       case 'range':
-        return `${formatEventDateLong(event.from_date)} - ${formatEventDateLong(event.to_date)}`;
+        dateLabel = `${formatEventDateLong(event.from_date)} - ${formatEventDateLong(event.to_date)}`;
+        break;
       case 'daily':
-        return 'Daily Recurring';
-      default:
-        return 'N/A';
+        dateLabel = 'Daily Recurring';
+        break;
     }
+    const timeRange = formatEventTimeRange(event);
+    if (!timeRange) return dateLabel;
+    return dateLabel === 'N/A' ? timeRange : `${dateLabel} · ${timeRange}`;
   };
 
   // Handle payment flow
@@ -411,7 +429,8 @@ const EventBookingPage: React.FC = () => {
         amount: totalAmount,
         currency: "INR",
         receipt: `event_${event.id}_${Date.now()}`,
-        eventid: event.id
+        eventid: event.id,
+        number_of_people: numberOfPeople
       };
 
       const paymentOrder = await paymentService.createOrder(paymentReq);
@@ -431,7 +450,7 @@ const EventBookingPage: React.FC = () => {
           await handlePaymentSuccess(response, booking);
         },
         prefill: {
-          name: user?.name || "",
+          name: user?.username || "",
           email: user?.email || "",
           contact: user?.mobile || ""
         },
@@ -440,6 +459,7 @@ const EventBookingPage: React.FC = () => {
         },
         modal: {
           ondismiss: function() {
+            track("payment_cancelled", { booking_type: "event" });
             setIsProcessingPayment(false);
             setShowPaymentModal(false);
           }
@@ -447,11 +467,19 @@ const EventBookingPage: React.FC = () => {
       };
 
       const razorpay = (window as any).Razorpay(options);
+      if (typeof razorpay.on === "function") {
+        razorpay.on("payment.failed", (resp: any) => {
+          const reason = resp?.error?.code || resp?.error?.description || resp?.error?.reason || "razorpay_failed";
+          track("payment_failed", { reason: String(reason).slice(0, 100), booking_type: "event" });
+        });
+      }
+      track("payment_start", { value: paymentOrder.amount, currency: "INR", booking_type: "event" });
       razorpay.open();
       setShowPaymentModal(true);
       
     } catch (error: any) {
-      console.error('Error initiating payment:', error);
+      console.error("Error initiating payment:", error);
+      track("payment_failed", { step: "initiate", reason: extractErrorReason(error, "payment_init_failed"), booking_type: "event" });
       toast({
         title: "Payment Error",
         description: error.message || "Failed to initiate payment. Please try again.",
@@ -466,23 +494,24 @@ const EventBookingPage: React.FC = () => {
     try {
       setIsProcessingPayment(true);
       
-      // First, create the booking
-      await eventBookingService.insert(booking);
-      
-      // Get the newly created booking to get its ID
-      const bookingReq = new EventBookingSelectReq();
-      bookingReq.id = 0;
-      bookingReq.event_id = booking.event_id;
-      bookingReq.user_id = booking.user_id;
-      bookingReq.payment_status = "";
-      bookingReq.check_in_status = "";
-      
-      const bookings = await eventBookingService.select(bookingReq);
-      const bookedEvent = bookings
-        .filter(b => b.event_id === booking.event_id && b.user_id === booking.user_id)
-        .sort((a, b) => b.id - a.id)[0]; // Get the most recent one
+      // Create the booking and use its returned ID directly (avoids concurrent highest-ID race)
+      const insertedBooking = await eventBookingService.insert(booking);
+      let bookedEventId = insertedBooking?.id || 0;
+      if (bookedEventId <= 0) {
+        const bookingReq = new EventBookingSelectReq();
+        bookingReq.id = 0;
+        bookingReq.event_id = booking.event_id;
+        bookingReq.user_id = booking.user_id;
+        bookingReq.payment_status = "";
+        bookingReq.check_in_status = "";
+        const bookings = await eventBookingService.select(bookingReq);
+        const bookedEvent = bookings
+          .filter(b => b.event_id === booking.event_id && b.user_id === booking.user_id)
+          .sort((a, b) => b.id - a.id)[0];
+        bookedEventId = bookedEvent?.id || 0;
+      }
 
-      if (bookedEvent && bookedEvent.id > 0) {
+      if (bookedEventId > 0) {
         // Verify payment with booking ID
         try {
           const verifyReq: VerifyPaymentReq = {
@@ -490,12 +519,15 @@ const EventBookingPage: React.FC = () => {
             razorpay_payment_id: response.razorpay_payment_id,
             razorpay_signature: response.razorpay_signature,
             appointmentid: 0, // Not used for events
-            eventbookingid: bookedEvent.id
+            eventbookingid: bookedEventId
           };
 
           const verifyResult = await paymentService.verifyPayment(verifyReq);
           
           if (verifyResult.isvalid) {
+            const val = Number(booking.total_amount || 0);
+            track("payment_success", { value: val, currency: "INR", booking_type: "event" });
+            track("booking_completed", { value: val, currency: "INR", booking_type: "event", payment_mode: "online" });
             setBookingSuccess(true);
             toast({
               title: "Payment Successful!",
@@ -503,13 +535,14 @@ const EventBookingPage: React.FC = () => {
             });
           } else {
             toast({
-              title: "Payment Verification Failed",
+              title: (track("payment_failed", { step: "verify", reason: verifyResult.message || "invalid_signature", booking_type: "event" }), "Payment Verification Failed"),
               description: verifyResult.message || "Please contact support with your payment ID.",
               variant: "destructive"
             });
           }
         } catch (verifyError: any) {
-          console.error('Payment verification error:', verifyError);
+          console.error("Payment verification error:", verifyError);
+          track("payment_failed", { step: "verify", reason: extractErrorReason(verifyError, "verify_error"), booking_type: "event" });
           toast({
             title: "Payment Verification Error",
             description: "Payment was successful but verification failed. Please contact support.",
@@ -590,7 +623,7 @@ const EventBookingPage: React.FC = () => {
               </p>
               {event.entry_amount > 0 && (
                 <p className="text-green-700 mb-6">
-                  Total Amount: <strong>₹{(event.entry_amount * numberOfPeople).toLocaleString()}</strong>
+                  Total Amount: <strong>{formatAppointzaInr(event.entry_amount * numberOfPeople)}</strong>
                 </p>
               )}
               <div className="flex gap-3 justify-center">
@@ -668,11 +701,11 @@ const EventBookingPage: React.FC = () => {
               
               {event.entry_amount > 0 && (
                 <div className="flex items-start gap-2">
-                  <DollarSign className="h-5 w-5 text-muted-foreground mt-0.5" />
+                  <IndianRupee className="h-5 w-5 text-muted-foreground mt-0.5" />
                   <div>
                     <p className="text-sm font-medium">Entry Amount</p>
                     <p className="text-sm text-muted-foreground">
-                      ₹{event.entry_amount.toLocaleString()} per person
+                      {formatAppointzaInr(event.entry_amount)} per person
                     </p>
                   </div>
                 </div>
@@ -689,8 +722,8 @@ const EventBookingPage: React.FC = () => {
               </div>
 
               {event.payment_type && (
-                <div className="flex items-start gap-2">
-                  <DollarSign className="h-5 w-5 text-muted-foreground mt-0.5" />
+                <div data-clarity-mask="true" className="flex items-start gap-2">
+                  <IndianRupee className="h-5 w-5 text-muted-foreground mt-0.5" />
                   <div>
                     <p className="text-sm font-medium">Payment Type</p>
                     <p className="text-sm text-muted-foreground capitalize">
@@ -819,11 +852,11 @@ const EventBookingPage: React.FC = () => {
                 <div className="flex justify-between items-center">
                   <span className="text-sm font-medium">Total Amount:</span>
                   <span className="text-lg font-bold">
-                    ₹{(event.entry_amount * numberOfPeople).toLocaleString()}
+                    {formatAppointzaInr(event.entry_amount * numberOfPeople)}
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  ₹{event.entry_amount.toLocaleString()} × {numberOfPeople} person(s)
+                  {formatAppointzaInr(event.entry_amount)} × {numberOfPeople} person(s)
                 </p>
               </div>
             )}
@@ -865,7 +898,7 @@ const EventBookingPage: React.FC = () => {
                   <>
                     <BookOpen className="mr-2 h-4 w-4" />
                     {isPaymentRequired && hasPaymentCredentials && event.entry_amount > 0
-                      ? `Pay ₹${(event.entry_amount * numberOfPeople).toLocaleString()} & Book`
+                      ? `Pay ${formatAppointzaInr(event.entry_amount * numberOfPeople)} & Book`
                       : "Confirm Booking"}
                   </>
                 )}

@@ -261,7 +261,7 @@ export default function CrmWhatsAppAutomations() {
           <h2 className="text-[15px] font-semibold text-[#1a1a1a]">WhatsApp Automations</h2>
           <p className="mt-0.5 text-[12px] text-[#5b6572]">
             Trigger approved templates from bookings, payments, and events ·{" "}
-            <Link to="/organization/profile?tab=whatsapp" className="text-[#2a5af5] hover:underline">
+            <Link to="/organization/crm/whatsapp/settings" className="text-[#2a5af5] hover:underline">
               Connection settings
             </Link>
           </p>
@@ -415,8 +415,8 @@ export default function CrmWhatsAppAutomations() {
               {connections.length === 0 && (
                 <p className="rounded-md bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
                   No WhatsApp connection.{" "}
-                  <Link to="/organization/profile?tab=whatsapp" className="underline">
-                    Connect under Profile → WhatsApp
+                  <Link to="/organization/crm/whatsapp/settings" className="underline">
+                    Connect under CRM → WhatsApp Settings
                   </Link>
                 </p>
               )}

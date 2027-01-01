@@ -1,24 +1,27 @@
+import { crmFeatures } from "@/utils/crmFeatures.util";
+
 /** Trusted frontend screen map — never navigate to AI-invented routes. */
-export const ASSISTANT_SCREENS: Record<string, string> = {
+const ASSISTANT_SCREENS: Record<string, string> = {
   dashboard: "/organization/dashboard",
   bookings: "/organization/appointments",
   clients: "/organization/clients",
   services: "/organization/services",
-  crm: "/organization/crm",
+  ...(crmFeatures.enabled
+    ? { crm: "/organization/crm", leads: "/organization/leads" }
+    : {}),
   reports: "/organization/reports",
   profile: "/organization/profile",
   staff: "/organization/staff",
   assets: "/organization/assets",
   hospitality: "/organization/hospitality",
   timing: "/organization/timing",
-  leads: "/organization/leads",
   templates: "/organization/templates",
   payments: "/organization/payment-settings",
   locations: "/organization/locations",
 };
 
 /** Map current URL path → screenId for assistant context. */
-export const ROUTE_TO_SCREEN: Array<{ prefix: string; screenId: string }> = [
+const ROUTE_TO_SCREEN: Array<{ prefix: string; screenId: string }> = [
   { prefix: "/organization/clients", screenId: "clients" },
   { prefix: "/organization/appointments", screenId: "bookings" },
   { prefix: "/organization/services", screenId: "services" },

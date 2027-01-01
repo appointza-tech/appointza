@@ -17,13 +17,6 @@ interface NavItem {
 const UserBottomNav = () => {
   const location = useLocation();
 
-  // Campusza has its own product navigation.
-  const hideNav = location.pathname.startsWith("/campusza");
-  
-  if (hideNav) {
-    return null;
-  }
-
   const navItems: NavItem[] = [
     {
       to: '/explore',

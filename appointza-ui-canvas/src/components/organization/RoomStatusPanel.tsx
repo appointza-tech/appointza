@@ -20,7 +20,10 @@ import {
   statusClassName,
   statusLabel,
 } from "@/models/hospitality.model";
+import { OrganisationRoomStatusUpdateReq } from "@/models/hospitality.model";
 import { hospitalityService } from "@/services/hospitality.service";
+import { RoomPhotos } from "@/components/public/RoomPhotos";
+import { roomPhotoName } from "@/utils/roomPhotos.util";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
 
@@ -101,6 +104,14 @@ export function RoomStatusPanel({
     void loadBoard();
   }, [loadBoard]);
 
+  useEffect(() => {
+    const handleRoomsChanged = () => {
+      void loadBoard();
+    };
+    window.addEventListener("appointza:rooms-changed", handleRoomsChanged);
+    return () => window.removeEventListener("appointza:rooms-changed", handleRoomsChanged);
+  }, [loadBoard]);
+
   const runAction = async (action: () => Promise<boolean>, successMessage: string) => {
     setBusy(true);
     try {
@@ -123,6 +134,7 @@ export function RoomStatusPanel({
     void runAction(
       () =>
         hospitalityService.updateRoomStatus({
+          ...new OrganisationRoomStatusUpdateReq(),
           id: room.id,
           organisation_id: organisationId,
           status,
@@ -141,15 +153,6 @@ export function RoomStatusPanel({
         <p className="text-[13px] text-[#667085]">
           Select a business location above to view room status for that property.
         </p>
-      </div>
-    );
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center gap-2 py-12 text-[13px] text-[#667085]">
-        <Loader2 className="h-4 w-4 animate-spin text-[#2a5af5]" />
-        Loading status board…
       </div>
     );
   }
@@ -177,12 +180,22 @@ export function RoomStatusPanel({
           <Input
             type="date"
             value={asOfDate}
-            onChange={(e) => setAsOfDate(e.target.value || todayIsoLocal())}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val) setAsOfDate(val);
+            }}
             className={cn(org.input, "h-9 w-[160px]")}
             aria-label="Room status board date"
           />
         </div>
       </div>
+
+      {loading ? (
+        <div className="flex items-center gap-2 py-8 text-[13px] text-[#667085]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#2a5af5]" />
+          Loading status board…
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-2">
         {(board?.status_summary ?? []).map((item) => (
@@ -212,6 +225,7 @@ export function RoomStatusPanel({
                   selectedRoom?.id === room.id && "border-[#2a5af5] ring-1 ring-[#2a5af5]/30",
                 )}
               >
+                <RoomPhotos mainPhoto={room.main_photo} gallery={room.gallery_photos} name={roomPhotoName(room)} className="mb-3" />
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-[14px] font-semibold text-[#1a1a1a]">{room.room_number}</p>
                   <Badge
@@ -257,6 +271,8 @@ export function RoomStatusPanel({
               ) : null}
             </div>
           </div>
+
+          <RoomPhotos key={selectedRoom.id} mainPhoto={selectedRoom.main_photo} gallery={selectedRoom.gallery_photos} name={roomPhotoName(selectedRoom)} size="detail" swipe className="mb-4 max-w-md" />
 
           <div className="flex flex-wrap items-end gap-2.5">
             <div className="space-y-1">

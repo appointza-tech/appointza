@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -71,9 +72,13 @@ builder.Services.AddCors(options =>
                   "Authorization",
                   "Content-Type",
                   "Idempotency-Key",
+                  "If-None-Match",
+                  "If-Modified-Since",
                   "X-Organization-Id",
                   "X-Requested-With",
-                  "Accept")
+                  "Accept",
+                  "x-signalr-user-agent")
+              .WithExposedHeaders("ETag")
               .AllowCredentials()
               .SetPreflightMaxAge(TimeSpan.FromHours(1)));
 });
@@ -81,29 +86,9 @@ builder.Services.AddCors(options =>
 var healthChecks = builder.Services.AddHealthChecks()
     .AddNpgSql(appSettings.postgresqlconnection, name: "postgresql", tags: new[] { "ready" });
 
-if (!string.IsNullOrWhiteSpace(appSettings.campusza_postgresqlconnection))
-{
-    healthChecks.AddNpgSql(
-        appSettings.campusza_postgresqlconnection,
-        name: "campusza-postgresql",
-        tags: new[] { "optional" });
-}
-
-var redisCs = appSettings.redis?.connection_string;
-if (!string.IsNullOrWhiteSpace(redisCs))
-{
-    healthChecks.AddRedis(redisCs, name: "redis", tags: new[] { "optional" });
-}
-
 healthChecks.AddCheck<appointza.Services.WhatsAppCrmHealthCheck>(
     "whatsapp-crm",
     tags: new[] { "optional" });
-
-builder.Services.AddStackExchangeRedisCache(options =>
-{
-    options.Configuration = appSettings.redis?.connection_string ?? "localhost:6379";
-    options.InstanceName = appSettings.redis?.instance_name ?? "appointza";
-});
 
 builder.Services.AddResponseCompression(options =>
 {
@@ -119,17 +104,32 @@ builder.Services.AddResponseCompression(options =>
 });
 builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // nginx on this host proxies to Kestrel over loopback.
+    options.KnownProxies.Add(System.Net.IPAddress.Loopback);
+    options.KnownProxies.Add(System.Net.IPAddress.IPv6Loopback);
+});
 builder.Services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
 builder.Services.AddSingleton<AppState>();
 builder.Services.AddScoped<RequestState>();
 builder.Services.AddScoped<IDbProvider, PostgreSQLProvider>();
-builder.Services.AddScoped<ICampuszaDbProvider, CampuszaDbProvider>();
 builder.Services.AddCustomServices();
 builder.Services.AddHostedService<appointza.Services.HospitalityNoShowWorker>();
+if (appointza.Middlewares.AppointzaRateLimiting.IsEnabled(builder.Environment, builder.Configuration))
+{
+    builder.Services.AddAppointzaRateLimiter();
+}
 
 var app = builder.Build();
 
 CorsOriginChecker.Current = app.Services.GetRequiredService<CorsOriginChecker>();
+appointza.Services.HospitalitySchemaBootstrap.ConfigureLogging(
+    app.Services.GetRequiredService<ILoggerFactory>());
+
+// Must run before redirects and URL generation so /explore stays on https.
+app.UseForwardedHeaders();
 
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<ApiRequestTimingMiddleware>();
@@ -154,8 +154,8 @@ app.Use(async (context, next) =>
     await next();
 });
 
-// SWAGGER — Development only (or explicit Swagger:Enabled)
-if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Swagger:Enabled"))
+// SWAGGER is a development tool. Production keeps the API description off the public host.
+if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
@@ -197,6 +197,17 @@ app.Use(async (ctx, next) =>
 // BUG-64: compress before static files so JS/CSS responses can be gzip'd.
 app.UseResponseCompression();
 
+// COMMON MIDDLEWARE — routing, CORS, and unknown/inactive subdomain 404s MUST run before
+// UseMarketingHtml/UseDefaultFiles/UseStaticFiles so unknown subdomains never fall through to
+// wwwroot/index.html (200 homepage) and browser preflights pass on static/API endpoints.
+app.UseRouting();
+app.UseCors("app");
+app.UseSubdomainOrganization();
+
+// Serve prerendered marketing shells before UseDefaultFiles/UseStaticFiles so /plans etc.
+// return 200 directly without a trailing-slash 301 redirect.
+app.UseMarketingHtml(wwwrootPath, wwwrootProvider);
+
 app.UseDefaultFiles(new DefaultFilesOptions
 {
     FileProvider = wwwrootProvider,
@@ -206,6 +217,15 @@ app.UseDefaultFiles(new DefaultFilesOptions
 static void ApplyStaticCacheHeaders(Microsoft.AspNetCore.StaticFiles.StaticFileResponseContext ctx)
 {
     var path = ctx.Context.Request.Path.Value ?? "";
+    // Service workers must be revalidated on every load, otherwise browsers can keep a
+    // stale firebase-messaging-sw.js for up to a year and push stops working after a deploy.
+    var fileName = System.IO.Path.GetFileName(path);
+    if (fileName.Equals("firebase-messaging-sw.js", StringComparison.OrdinalIgnoreCase)
+        || fileName.Equals("sw.js", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Context.Response.Headers.CacheControl = "no-cache";
+        return;
+    }
     // Hashed Vite assets under /assets/ — long-lived immutable cache (BUG-64).
     if (path.Contains("/assets/", StringComparison.OrdinalIgnoreCase)
         || System.Text.RegularExpressions.Regex.IsMatch(
@@ -240,10 +260,10 @@ app.UseStaticFiles(new StaticFileOptions
     OnPrepareResponse = ApplyStaticCacheHeaders,
 });
 
-// Product UIs: /appointza, /campusza, /webzys
+// Product UIs: /appointza, /webzys
 // DefaultFiles so /webzys/ (trailing slash, no file) serves that SPA's index.html
 // instead of falling through to the root Appointza SPA.
-foreach (var spaSegment in new[] { "appointza", "campusza", "webzys" })
+foreach (var spaSegment in new[] { "appointza", "webzys" })
 {
     var spaPhysicalPath = Path.Combine(wwwrootPath, spaSegment);
     if (!Directory.Exists(spaPhysicalPath))
@@ -268,20 +288,17 @@ foreach (var spaSegment in new[] { "appointza", "campusza", "webzys" })
 
 Console.WriteLine($"✅ wwwroot: {wwwrootPath}");
 
-app.UseMarketingHtml(wwwrootPath, wwwrootProvider);
-
-// COMMON MIDDLEWARE
-app.UseRouting();
-app.UseCors("app");
-
-// ✅ SUBDOMAIN ORGANIZATION MIDDLEWARE - Must be early in the pipeline
-app.UseSubdomainOrganization();
-
 // ✅ MIDDLEWARE FOR /api/b2b
 app.UseMiddleware<ServerToServerAuthMiddleware>();
 
 // ✅ MIDDLEWARE FOR /api/user
 app.UseMiddleware<JwtMiddleware>();
+
+// Rate limit after JWT so dashboard partitions can key on the authenticated user id.
+if (appointza.Middlewares.AppointzaRateLimiting.IsEnabled(app.Environment, app.Configuration))
+{
+    app.UseRateLimiter();
+}
 
 // ERROR HANDLING — before endpoints so exceptions from controllers are caught
 app.UseMiddleware<ErrorHandlerMiddleware>();
@@ -299,7 +316,7 @@ static Task WriteSafeHealthJson(HttpContext ctx, HealthReport report)
 }
 
 // HEALTH — /health and /health/ready only require "ready" checks (postgresql).
-// Optional checks (redis, campusza, whatsapp) must not fail readiness.
+// Optional checks (whatsapp) must not fail readiness.
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
     Predicate = _ => false,
@@ -326,21 +343,28 @@ if (multiPortRootSpa)
 {
     // Multi-port deploy: Appointza UI at wwwroot root (e.g. http://localhost:5000/)
     // Must use the same FileProvider as UseStaticFiles — default WebRoot is not our build output.
-    app.MapFallbackToFile(
-        "index.html",
-        new StaticFileOptions
+    app.MapFallback(async context =>
+    {
+        if (!PublicSpaPaths.IsAllowed(context.Request.Path.Value))
         {
-            FileProvider = wwwrootProvider,
-            RequestPath = "",
-        });
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-store";
+            await context.Response.WriteAsync(PublicSpaPaths.NotFoundHtml);
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        await context.Response.SendFileAsync(Path.Combine(wwwrootPath, "index.html"));
+    });
     Console.WriteLine("✅ Multi-port SPA: Appointza UI at / (wwwroot/index.html)");
 }
 else
 {
-    // Combined path deploy: /appointza, /campusza, /webzys under one host
+    // Combined path deploy: /appointza, /webzys under one host
     app.MapGet("/", () => Results.Redirect("/appointza/"));
 
-    foreach (var spaSegment in new[] { "appointza", "campusza", "webzys" })
+    foreach (var spaSegment in new[] { "appointza", "webzys" })
     {
         var indexPhysical = Path.Combine(wwwrootPath, spaSegment, "index.html");
         if (!File.Exists(indexPhysical))

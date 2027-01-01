@@ -7,7 +7,7 @@ export const organisationServiceTimingsQueryKey = (
   locationId: number,
 ) => ["organisation-service-timings", organisationId, locationId] as const;
 
-export async function fetchOrganisationServiceTimings(
+async function fetchOrganisationServiceTimings(
   organisationId: number,
   locationId: number,
 ) {

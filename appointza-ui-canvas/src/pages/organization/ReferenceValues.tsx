@@ -39,6 +39,7 @@ import {
   CRM_REFERENCE_TYPE_IDENTIFIERS,
   ensureLeadReferenceTypes,
 } from "@/utils/leadReferenceTypes.util";
+import { crmFeatures } from "@/utils/crmFeatures.util";
 
 /** Dialog shell tuned for small screens (near full-width, scroll body, sticky footer). */
 const referenceValueDialogClassName = cn(
@@ -123,7 +124,7 @@ const ReferenceValuesPage = ({ embedded = false }: { embedded?: boolean }) => {
         }
       }
 
-      if (user?.organisationid) {
+      if (crmFeatures.enabled && user?.organisationid) {
         try {
           await ensureLeadReferenceTypes(
             referenceTypeService,
@@ -140,7 +141,7 @@ const ReferenceValuesPage = ({ embedded = false }: { embedded?: boolean }) => {
         "APPOINTMENTTASK",
         "APPOINTMENTSTATUS",
         "EVENTBOOKINGFORM",
-        ...CRM_REFERENCE_TYPE_IDENTIFIERS,
+        ...(crmFeatures.enabled ? CRM_REFERENCE_TYPE_IDENTIFIERS : []),
       ]);
       const filteredTypes = refreshed.filter((type) => allowed.has(type.identifier));
 
@@ -690,7 +691,9 @@ const ReferenceValuesPage = ({ embedded = false }: { embedded?: boolean }) => {
           description={
             setupBookingForm && selectedEvent
               ? `Set up booking questions for “${selectedEvent.event_name}”.`
-              : "Manage appointment tasks/statuses, event booking questions, and CRM lead type, source, and category."
+              : crmFeatures.enabled
+                ? "Manage appointment tasks/statuses, event booking questions, and CRM lead type, source, and category."
+                : "Manage appointment tasks/statuses and event booking questions."
           }
         />
       ) : null}

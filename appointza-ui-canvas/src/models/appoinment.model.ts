@@ -146,6 +146,7 @@ export class UpdateStatusReq {
   organisationid: number =0;
   organisationlocationid: number =0;
   cancellationreason: string = '';
+  isreschedule?: boolean;
 }
 
 export class UpdateStatusRes {

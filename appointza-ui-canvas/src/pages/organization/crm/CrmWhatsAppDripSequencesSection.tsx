@@ -16,8 +16,9 @@ import { OrganisationCommunicationIntegrationService } from "@/services/organisa
 import { WhatsAppTemplateService } from "@/services/whatsappTemplate.service";
 import { WhatsAppDripSequenceService } from "@/services/whatsappDripSequence.service";
 import type { WhatsAppTemplateDto } from "@/models/whatsappTemplate.model";
+import { collectPlaceholderIndexes } from "@/utils/whatsappTemplate.util";
+import { parseTemplateMappingKeys } from "@/utils/whatsappTemplateParams.util";
 import type { WhatsAppDripSequenceDto } from "@/models/whatsappDripSequence.model";
-import { CAMPAIGN_FIELD_OPTIONS } from "@/models/whatsappCampaign.model";
 
 const dripApi = new WhatsAppDripSequenceService();
 const integrationsApi = new OrganisationCommunicationIntegrationService();
@@ -132,26 +133,31 @@ export function CrmWhatsAppDripSequencesSection() {
     setBusy(true);
     setError(null);
     try {
-      const defaultMapping = CAMPAIGN_FIELD_OPTIONS.slice(0, 2).map((f, i) => ({
-        placeholder: `{{${i + 1}}}`,
-        source_type: "field" as const,
-        source_key: f.key,
-        fixed_value: "",
-        fallback_value: "",
-        allow_empty: false,
-      }));
       const created = await dripApi.create({
         whatsapp_connection_id: connectionId,
         name: name.trim(),
         status: "active",
         category: "marketing",
         daily_send_limit: dailyLimit,
-        steps: steps.map((s, idx) => ({
-          step_index: idx,
-          delay_days: s.delay_days,
-          message_template_id: s.message_template_id,
-          variable_mapping: defaultMapping,
-        })),
+        steps: steps.map((s, idx) => {
+          const tpl = templates.find((t) => t.id === s.message_template_id) || null;
+          const body = tpl?.content || "";
+          const indexes = collectPlaceholderIndexes(body);
+          const keys = parseTemplateMappingKeys(tpl?.variable_mappings_json, indexes, tpl?.category, body);
+          return {
+            step_index: idx,
+            delay_days: s.delay_days,
+            message_template_id: s.message_template_id,
+            variable_mapping: indexes.map((n) => ({
+              placeholder: `{{${n}}}`,
+              source_type: "field" as const,
+              source_key: keys[n] || (n === 1 ? "lead_name" : "business_name"),
+              fixed_value: "",
+              fallback_value: n === 1 ? "there" : "your property",
+              allow_empty: false,
+            })),
+          };
+        }),
       });
       await dripApi.enroll(created.id, {
         audience: { sources: ["lead"], search: "", limit: 2000 },
@@ -181,16 +187,15 @@ export function CrmWhatsAppDripSequencesSection() {
   };
 
   return (
-    <section className="mt-10 border-t border-[#e6eaf0] pt-8">
+    <section>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="flex items-center gap-2 text-[14px] font-semibold text-[#1a1a1a]">
+          <h3 className="flex items-center gap-2 text-[17px] font-semibold text-[#1a1a1a]">
             <Repeat className="h-4 w-4 text-[#2a5af5]" />
-            Drip follow-up sequences
+            Automatic follow-ups
           </h3>
-          <p className="mt-0.5 text-[12px] text-[#5b6572]">
-            Multi-step template sequences for leads. Any inbound reply (or STOP) cancels further sends for that
-            phone.
+          <p className="mt-0.5 text-[13px] text-[#5b6572]">
+            Send your leads a series of messages over several days. Follow-ups stop automatically when a person replies or opts out.
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => void loadList()}>
@@ -204,14 +209,14 @@ export function CrmWhatsAppDripSequencesSection() {
       )}
 
       <div className="mb-6 rounded-lg border border-[#e6eaf0] bg-[#f8fafc] p-4">
-        <p className="mb-3 text-[12px] font-medium text-[#1a1a1a]">New sequence</p>
+        <p className="mb-3 text-[14px] font-semibold text-[#1a1a1a]">Create a follow-up series</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label className="text-[11px] text-[#5b6572]">Name</Label>
             <Input value={name} onChange={(e) => setName(e.target.value)} className="mt-1 h-9 text-[13px]" />
           </div>
           <div>
-            <Label className="text-[11px] text-[#5b6572]">Connection</Label>
+            <Label className="text-[11px] text-[#5b6572]">Send from</Label>
             <Select
               value={connectionId ? String(connectionId) : undefined}
               onValueChange={(v) => setConnectionId(Number(v))}
@@ -249,7 +254,7 @@ export function CrmWhatsAppDripSequencesSection() {
             <thead>
               <tr className="text-[#8b95a5]">
                 <th className="pb-2 font-medium">Step</th>
-                <th className="pb-2 font-medium">Delay (days after previous)</th>
+                <th className="pb-2 font-medium">Days to wait</th>
                 <th className="pb-2 font-medium">Template</th>
               </tr>
             </thead>
@@ -304,7 +309,7 @@ export function CrmWhatsAppDripSequencesSection() {
         <div className="mt-3 flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={addStep}>
             <Plus className="h-3.5 w-3.5" />
-            Add step
+                Add message
           </Button>
           <Button
             type="button"
@@ -314,9 +319,13 @@ export function CrmWhatsAppDripSequencesSection() {
             onClick={() => void saveAndActivate()}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            Save & activate + enroll leads
+            Start follow-ups for all leads
           </Button>
         </div>
+        <p className="mt-3 text-[12px] text-[#5b6572]">
+          Starting this series adds up to 2,000 leads and begins sending according to the schedule above.
+          The first message waits the number of days set in step 1; each later message waits after the previous one.
+        </p>
       </div>
 
       {loading ? (
@@ -325,7 +334,7 @@ export function CrmWhatsAppDripSequencesSection() {
           Loading sequences…
         </div>
       ) : list.length === 0 ? (
-        <p className="text-[12px] text-[#5b6572]">No drip sequences yet.</p>
+        <p className="text-[12px] text-[#5b6572]">No automatic follow-ups yet.</p>
       ) : (
         <div className="space-y-2">
           {list.map((s) => (
@@ -336,14 +345,14 @@ export function CrmWhatsAppDripSequencesSection() {
               <div>
                 <p className="text-[13px] font-medium text-[#1a1a1a]">{s.name}</p>
                 <p className="text-[11px] text-[#8b95a5]">
-                  {s.steps?.length || 0} steps · {s.active_enrollment_count} active enrollments · limit{" "}
+                  {s.steps?.length || 0} messages · {s.active_enrollment_count} people receiving follow-ups · limit{" "}
                   {s.daily_send_limit}/day · {s.status}
                 </p>
               </div>
               <div className="flex gap-2">
                 {s.status === "active" && (
                   <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void enrollLeads(s)}>
-                    Enroll leads
+                    Add leads
                   </Button>
                 )}
                 {s.status === "active" ? (

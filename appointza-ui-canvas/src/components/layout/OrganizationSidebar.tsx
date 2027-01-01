@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import {
   ORG_SIDEBAR_WIDTH_CLASS,
 } from '@/utils/orgSidebar.util';
@@ -16,6 +17,7 @@ import {
   Building2,
   ShieldCheck,
   FileBarChart2,
+  // Share2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from "@/components/ui/button";
@@ -28,7 +30,9 @@ import {
   catalogServicesNavTo,
 } from '@/utils/organisationCatalogOfferings.util';
 import OrganizationBottomNav from './OrganizationBottomNav';
+import { AssistantNavButton } from '@/components/ai-assistant/AssistantNavButton';
 import { OrganizationSidebarLocation } from './OrganizationSidebarLocation';
+import { crmFeatures } from '@/utils/crmFeatures.util';
 
 const SidebarLink = ({ 
   to, 
@@ -123,7 +127,7 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
   
   const userContext = getUserContext();
   const userpermission = userContext?.userpermission || {};
-  const isStaff = userContext?.isStaff === true || (userContext?.organisationlocationid && userContext?.organisationlocationid > 0 && (!userContext?.organisationid || userContext?.organisationid === 0));
+  const isStaff = UserTypeUtil.isStaff(userContext);
   
   const hasDashboardAccess = !isStaff || userpermission?.editandviewDashboard === true;
   const hasAppointmentsAccess = !isStaff || userpermission?.editandviewAppointments === true;
@@ -131,6 +135,7 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
   const hasBookingsAccess = hasAppointmentsAccess || hasEventsAccess;
   const hasServicesAccess = !isStaff || (userpermission?.editandviewCreateService === true || userpermission?.editandviewCreateEvent === true);
   const hasClientsAccess = !isStaff || userpermission?.editandviewClients === true;
+  // const hasSocialAccess = !isStaff || userpermission?.editandviewSocial === true;
 
   const showBookingsNav = hasBookingsAccess && bookingsNavVisible(offerings);
   const showCatalogNav =
@@ -216,11 +221,16 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
               Customers
             </SidebarLink>
           )}
-          {hasClientsAccess && (
+          {hasClientsAccess && crmFeatures.enabled && (
             <SidebarLink to="/organization/crm/contacts" icon={ContactRound} collapsed={isCollapsed}>
               CRM
             </SidebarLink>
           )}
+          {/* {hasSocialAccess && (
+            <SidebarLink to="/organization/social/calendar" icon={Share2} collapsed={isCollapsed}>
+              Social
+            </SidebarLink>
+          )} */}
 
           <SidebarLink to="/organization/reports" icon={FileBarChart2} collapsed={isCollapsed}>
             Reports
@@ -240,6 +250,7 @@ const OrganizationSidebar = ({ collapsed, onCollapsedChange }: OrganizationSideb
         </div>
 
         <div className={cn("mt-auto shrink-0 border-t border-[#e6eaf0] p-2")}>
+          <AssistantNavButton collapsed={isCollapsed} />
           <SidebarLink to="/organization/profile" icon={Settings} collapsed={isCollapsed}>
             Account & Settings
           </SidebarLink>

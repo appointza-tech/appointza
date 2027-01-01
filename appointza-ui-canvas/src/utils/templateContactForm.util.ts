@@ -2,7 +2,7 @@
 
 const HANDLER_SCRIPT_ID = "appointza-contact-handler";
 
-export function upgradeContactFormsInHtml(html: string, organisationId: number): string {
+function upgradeContactFormsInHtml(html: string, organisationId: number): string {
   if (!html.includes("az-form") && !html.includes('id="contact"')) {
     return html;
   }
@@ -46,7 +46,7 @@ export function upgradeContactFormsInHtml(html: string, organisationId: number):
   if (out.includes('name="organisation_id"')) {
     out = out.replace(
       /(<input[^>]*name="organisation_id"[^>]*value=")[^"]*(")/gi,
-      `$1${orgId}$2`,
+      (_match, open: string, close: string) => `${open}${orgId}${close}`,
     );
   }
 
@@ -104,7 +104,7 @@ export function upgradeContactFormsInHtml(html: string, organisationId: number):
   return out;
 }
 
-export function buildContactFormHandlerScript(apiBase: string, organisationId = 0): string {
+function buildContactFormHandlerScript(apiBase: string, organisationId = 0): string {
   const base = (apiBase || "").replace(/\/+$/, "");
   const orgId = organisationId > 0 ? organisationId : 0;
   return `
@@ -157,6 +157,7 @@ export function buildContactFormHandlerScript(apiBase: string, organisationId = 
       .then(function(res) {
         if (res.ok && res.body && res.body.success) {
           setStatus(res.body.message || 'Thanks! We will get back to you soon.', true);
+          try { var okOrg = form.querySelector('input[name="organisation_id"]'); window.parent.postMessage({ type: 'appointza:analytics', event: 'contact_form_submit', params: { org_id: Number(okOrg ? okOrg.value : 0) || 0 } }, '*'); } catch (_) {}
           var subjectEl = form.querySelector('input[name="subject"]');
           var orgEl = form.querySelector('input[name="organisation_id"]');
           var subjectVal = subjectEl ? subjectEl.value : '';
@@ -170,6 +171,7 @@ export function buildContactFormHandlerScript(apiBase: string, organisationId = 
       })
       .catch(function(err) {
         setStatus(err && err.message ? err.message : 'Could not send message. Please try again.', false);
+        try { var errOrg = form.querySelector('input[name="organisation_id"]'); window.parent.postMessage({ type: 'appointza:analytics', event: 'contact_form_failed', params: { org_id: Number(errOrg ? errOrg.value : 0) || 0, reason: (err && err.message) ? String(err.message).slice(0, 80) : 'submit_failed' } }, '*'); } catch (_) {}
       })
       .finally(function() {
         if (btn) {

@@ -26,7 +26,7 @@ import { ReferenceTypeService } from "@/services/referencetype.service";
 import { createAppointmentTaskValue } from "@/utils/appointmentTaskValues.util";
 import { cn } from "@/lib/utils";
 
-export const createAppointmentTaskValueDialogClassName = cn(
+const createAppointmentTaskValueDialogClassName = cn(
   "flex max-h-[min(92dvh,880px)] w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg",
 );
 

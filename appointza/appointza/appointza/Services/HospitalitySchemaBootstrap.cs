@@ -1,12 +1,103 @@
 using appointza.Utils;
 using System.Data.Common;
+using System.Text.RegularExpressions;
+using Npgsql;
+
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("appointza.Tests")]
 
 namespace appointza.Services
 {
     static class HospitalitySchemaBootstrap
     {
         private static volatile bool _schemaEnsured;
+        private static bool _legacyEnsured;
+        private static DateTimeOffset? _retryAt;
+        private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(3);
         private static readonly SemaphoreSlim _schemaLock = new(1, 1);
+        private static int _savepointCounter;
+        private static ILogger? _logger;
+        internal static Func<DateTimeOffset> UtcNow = () => DateTimeOffset.UtcNow;
+        internal static volatile bool NearbyUnavailable;
+
+        internal static void ConfigureLogging(ILoggerFactory factory) =>
+            _logger = factory.CreateLogger("appointza.Services.HospitalitySchemaBootstrap");
+
+        static bool IsOptional(string sql) =>
+            sql.Contains("organisation_location_nearby_place", StringComparison.OrdinalIgnoreCase);
+
+        static bool IsNonFatalLegacyPrivilegeFailure(string sql, Exception ex)
+        {
+            if (FindPostgres(ex)?.SqlState != "42501")
+                return false;
+            var trimmed = sql.TrimStart();
+            return trimmed.StartsWith("ALTER TABLE ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("CREATE INDEX ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("CREATE UNIQUE INDEX ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("DROP INDEX ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("UPDATE ", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("INSERT ", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static PostgresException? FindPostgres(Exception ex)
+        {
+            for (Exception? e = ex; e != null; e = e.InnerException)
+                if (e is PostgresException pg)
+                    return pg;
+            return null;
+        }
+
+        internal static void Log(string message, Exception? ex = null)
+        {
+            try
+            {
+                if (_logger != null)
+                    _logger.LogError(ex, "{Message}", message);
+                else
+                    Console.Error.WriteLine(message);
+            }
+            catch
+            {
+                // Logging must not break the caller.
+            }
+        }
+
+        internal static string Describe(Exception ex)
+        {
+            var pg = FindPostgres(ex);
+            return pg != null
+                ? $"SQLSTATE {pg.SqlState}: {pg.MessageText}" + (string.IsNullOrEmpty(pg.Detail) ? "" : $" Detail: {pg.Detail}")
+                : $"{ex.GetType().Name}: {ex.Message}";
+        }
+
+        internal static async Task<string?> BeginSavepoint(IDb db)
+        {
+            bool active;
+            using (var probe = db.GetCommand(""))
+            {
+                active = probe.Transaction != null;
+                if (active && probe.Transaction is NpgsqlTransaction npgsql)
+                    active = npgsql.Connection != null;
+            }
+            if (!active)
+                return null;
+            var name = "hospitality_sp_" + Interlocked.Increment(ref _savepointCounter);
+            await db.ExecuteNonQuery(db.GetCommand("SAVEPOINT " + name));
+            return name;
+        }
+
+        internal static async Task ReleaseSavepoint(IDb db, string? name)
+        {
+            if (name != null)
+                await db.ExecuteNonQuery(db.GetCommand("RELEASE SAVEPOINT " + name));
+        }
+
+        internal static async Task RollbackSavepoint(IDb db, string? name)
+        {
+            if (name == null)
+                return;
+            await db.ExecuteNonQuery(db.GetCommand("ROLLBACK TO SAVEPOINT " + name));
+            await ReleaseSavepoint(db, name);
+        }
 
         public static async Task EnsureSchemaTransaction(IDb db)
         {
@@ -17,6 +108,8 @@ namespace appointza.Services
             try
             {
                 if (_schemaEnsured)
+                    return;
+                if (_retryAt.HasValue && UtcNow() < _retryAt.Value)
                     return;
 
                 string[] statements =
@@ -405,15 +498,100 @@ namespace appointza.Services
                         AND LEFT(s->>'check_out', 10)::date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date
                   )
                 """,
+                """
+                CREATE TABLE IF NOT EXISTS organisation_location_nearby_place (
+                    id                        BIGSERIAL PRIMARY KEY,
+                    organisationid            BIGINT       NOT NULL,
+                    organisationlocationid    BIGINT       NOT NULL,
+                    name                      VARCHAR(200) NOT NULL,
+                    category                  VARCHAR(40)  NOT NULL DEFAULT 'other',
+                    distance_text             VARCHAR(80)  NOT NULL DEFAULT '',
+                    distance_km               NUMERIC(8,2),
+                    travel_time_text          VARCHAR(80),
+                    note                      VARCHAR(500),
+                    sort_order                INT          NOT NULL DEFAULT 0,
+                    is_visible                BOOLEAN      NOT NULL DEFAULT TRUE,
+                    isactive                  BOOLEAN      NOT NULL DEFAULT TRUE,
+                    createdby                 BIGINT       NOT NULL DEFAULT 0,
+                    createdon                 TIMESTAMP    NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC'),
+                    modifiedby                BIGINT       NOT NULL DEFAULT 0,
+                    modifiedon                TIMESTAMP    NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC')
+                )
+                """,
+                """
+                CREATE INDEX IF NOT EXISTS idx_org_loc_nearby_place_location
+                    ON organisation_location_nearby_place (organisationid, organisationlocationid, sort_order)
+                    WHERE isactive = TRUE
+                """,
+                """
+                ALTER TABLE organisation_location_nearby_place
+                    ADD COLUMN IF NOT EXISTS image_url TEXT NULL
+                """,
             ];
 
+                var optionalFailed = false;
                 foreach (var sql in statements)
                 {
-                    DbCommand cmd = db.GetCommand(sql);
-                    await db.ExecuteNonQuery(cmd);
+                    var optional = IsOptional(sql);
+                    if (!optional && _legacyEnsured)
+                        continue;
+
+                    string? savepoint = null;
+                    try
+                    {
+                        if (optional && optionalFailed && sql.TrimStart().StartsWith("CREATE INDEX", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        savepoint = await BeginSavepoint(db);
+                        DbCommand cmd = db.GetCommand(sql);
+                        await db.ExecuteNonQuery(cmd);
+                        await ReleaseSavepoint(db, savepoint);
+                    }
+                    catch (Exception ex)
+                    {
+                        var statement = Regex.Replace(sql, @"\s+", " ").Trim();
+                        Log($"Hospitality schema bootstrap failed. SQL: {statement} | Error: {Describe(ex)}", ex);
+                        try
+                        {
+                            await RollbackSavepoint(db, savepoint);
+                        }
+                        catch (Exception rollbackEx)
+                        {
+                            Log($"Hospitality schema bootstrap could not roll back its savepoint. Error: {Describe(rollbackEx)}", rollbackEx);
+                            if (optional)
+                            {
+                                optionalFailed = true;
+                                _retryAt = UtcNow() + RetryDelay;
+                                NearbyUnavailable = true;
+                            }
+                            throw;
+                        }
+
+                        // Keep existing failures for the original hospitality schema,
+                        // except 42501 ownership/privilege errors on idempotent ALTER/INDEX/backfill statements
+                        // (e.g. tables created by postgres in pgAdmin while the app runs as another role).
+                        if (!optional)
+                        {
+                            if (IsNonFatalLegacyPrivilegeFailure(sql, ex))
+                                continue;
+                            throw;
+                        }
+
+                        optionalFailed = true;
+                    }
                 }
 
-                _schemaEnsured = true;
+                _legacyEnsured = true;
+                if (optionalFailed)
+                {
+                    NearbyUnavailable = true;
+                    _retryAt = UtcNow() + RetryDelay;
+                }
+                else
+                {
+                    NearbyUnavailable = false;
+                    _retryAt = null;
+                    _schemaEnsured = true;
+                }
             }
             finally
             {

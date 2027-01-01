@@ -3,7 +3,7 @@ import { environment } from "@/utils/environment";
 import { ActionRes } from "@/models/actionres.model";
 import { formatPublicHtmlEtag } from "@/utils/publicSiteCache.util";
 
-export type PublicHtmlPayload = {
+type PublicHtmlPayload = {
   organisationid?: number;
   organisationlocationid?: number;
   orgloctempid?: string;

@@ -77,6 +77,8 @@ namespace appointza.Models
         public bool editandviewTemplates { get; set; } = false;
         public bool editandviewPaymentSettings { get; set; } = false;
         public bool editandviewBusinessvalues { get; set; } = false;
+        /// <summary>Salespilot social composer, calendar, and account health (OAuth connect remains owner-only).</summary>
+        public bool editandviewSocial { get; set; } = false;
     }
     public class UsersPermissionGroupData
     {

@@ -78,8 +78,8 @@ const RegisterBusinessWebsite = () => {
 
         // Prefer existing subdomain; otherwise derive from organisation name.
         let slug = normalizeCustomUrlSlug(location.customurl);
-        if (!slug && organisation?.organisationname) {
-          slug = toSlug(organisation.organisationname);
+        if (!slug && organisation?.name) {
+          slug = toSlug(organisation.name);
         }
         if (slug && slug !== normalizeCustomUrlSlug(location.customurl)) {
           try {
@@ -122,7 +122,7 @@ const RegisterBusinessWebsite = () => {
     organizationId,
     locationsLoading,
     locationsData,
-    organisation?.organisationname,
+    organisation?.name,
     navigate,
     onboardingService,
     locationService,

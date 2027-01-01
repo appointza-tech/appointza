@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,7 +18,8 @@ import { FilesService } from "@/services/files.service";
 import { useToast } from "@/hooks/use-toast";
 import { PublicBrowseShell } from "@/components/layout/PublicBrowseShell";
 import { useAuth } from "@/contexts/AuthContext";
-import { formatEventDateOnly } from "@/utils/eventDate.util";
+import { formatEventDateOnly, formatEventTimeRange } from "@/utils/eventDate.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 function formatEventLine(event: Event): string {
   const loc = event.location?.trim();
@@ -29,7 +31,8 @@ function formatEventLine(event: Event): string {
   } else if (event.event_type === "daily") {
     when = "Daily";
   }
-  return [when, loc].filter(Boolean).join(" • ");
+  const timeRange = formatEventTimeRange(event);
+  return [when, timeRange, loc].filter(Boolean).join(" • ");
 }
 
 /**
@@ -120,6 +123,7 @@ const PublicBrowseEventsPage: React.FC = () => {
   }, [events, searchTerm, paymentTypeFilter, eventTypeFilter]);
 
   const openBookingForm = (eventId: number) => {
+    track("event_register_start", { event_id: eventId, booking_type: "event" });
     const dest = `/user/events/${eventId}/book`;
     if (isAuthenticated) {
       navigate(dest);
@@ -282,7 +286,7 @@ const PublicBrowseEventsPage: React.FC = () => {
                           </span>
                           {event.entry_amount > 0 && (
                             <span className="text-sm bg-emerald-50 text-emerald-800 px-3 py-1 rounded-full border border-emerald-200 shrink-0">
-                              ₹{event.entry_amount.toLocaleString("en-IN")}
+                              {formatAppointzaInr(event.entry_amount)}
                             </span>
                           )}
                         </div>

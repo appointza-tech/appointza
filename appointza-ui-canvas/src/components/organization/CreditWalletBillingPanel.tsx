@@ -18,6 +18,7 @@ import { useWalletRecharge } from "@/hooks/useWalletRecharge";
 import { Loader2, Star, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 type CreditWalletBillingPanelProps = {
   organisationId?: number;
@@ -91,7 +92,7 @@ export function CreditWalletBillingPanel({ organisationId: organisationIdProp }:
 
   const packMeta = (pack: CreditWalletPack) => {
     const bookingCount = bookingsFromCredits(pack.credits);
-    const price = pack.price_label || `₹${pack.price_inr.toLocaleString("en-IN")}`;
+    const price = pack.price_label || `${formatAppointzaInr(pack.price_inr)}`;
     const busy = payingPackId !== null;
     const thisPackPaying = payingPackId === pack.id;
     return { bookingCount, price, busy, thisPackPaying };
@@ -100,7 +101,7 @@ export function CreditWalletBillingPanel({ organisationId: organisationIdProp }:
   const defaultOpenPack = packs.find((p) => p.highlighted)?.id ?? packs[0]?.id;
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5 sm:space-y-6">
+    <div data-clarity-mask="true" className="mx-auto w-full max-w-4xl space-y-5 sm:space-y-6">
       {/* Balance */}
       <section className="rounded-2xl border border-stone-200 bg-gradient-to-br from-blue-50 to-white p-4 sm:rounded-3xl sm:p-6">
         <div className="flex items-start gap-3">
@@ -156,7 +157,7 @@ export function CreditWalletBillingPanel({ organisationId: organisationIdProp }:
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base font-semibold text-appointza-navy">{pack.name}</h3>
                         {pack.highlighted ? (
-                          <Badge className="gap-0.5 bg-blue-600 hover:bg-blue-600">
+                          <Badge className="gap-0.5 border-transparent bg-blue-600 text-white hover:bg-blue-600">
                             <Star className="h-3 w-3 fill-current" />
                             Best value
                           </Badge>
@@ -215,7 +216,7 @@ export function CreditWalletBillingPanel({ organisationId: organisationIdProp }:
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-appointza-navy">{pack.name}</span>
                           {pack.highlighted ? (
-                            <Badge className="gap-0.5 bg-blue-600 hover:bg-blue-600">
+                            <Badge className="gap-0.5 border-transparent bg-blue-600 text-white hover:bg-blue-600">
                               <Star className="h-3 w-3 fill-current" />
                               Best value
                             </Badge>

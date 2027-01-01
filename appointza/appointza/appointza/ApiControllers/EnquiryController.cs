@@ -1,5 +1,7 @@
+using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using appointza.Utils;
 
@@ -7,20 +9,24 @@ namespace appointza.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authenticate]
     public class EnquiryController : ControllerBase
     {
         ILogger<EnquiryController> logger;
         EnquiryService enquiryService;
         BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService;
+        TenantAccessService tenantAccess;
         
         public EnquiryController(
             ILogger<EnquiryController> logger,
             EnquiryService enquiryService,
-            BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService)
+            BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService,
+            TenantAccessService tenantAccess)
         {
             this.logger = logger;
             this.enquiryService = enquiryService;
             this.bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
+            this.tenantAccess = tenantAccess;
         }
 
         [HttpGet("Entity")]
@@ -38,24 +44,28 @@ namespace appointza.Controllers
         public async Task<ActionResult<ActionRes<List<Enquiry>>>> Select(ActionReq<EnquirySelectReq> req)
         {
             ActionRes<List<Enquiry>> result = new ActionRes<List<Enquiry>>();
+            var item = req?.item ?? new EnquirySelectReq();
+            var scope = await tenantAccess.GetAsync();
+            scope.ApplyEnquiryRead(item);
 
-            if (req.item != null && req.item.organisation_id > 0)
+            if (item.organisation_id > 0)
             {
-                await bookingCrmEnquiryLinkService.EnsureAppointmentCustomersAsLeadsAsync(req.item.organisation_id);
+                await bookingCrmEnquiryLinkService.EnsureAppointmentCustomersAsLeadsAsync(item.organisation_id);
             }
 
-            result.item = await enquiryService.Select(req.item);
+            result.item = await enquiryService.Select(item);
 
-            if (req.item != null && req.item.organisation_id > 0 && result.item != null && result.item.Count > 0)
+            if (result.item != null && result.item.Count > 0 && item.organisation_id > 0)
             {
                 await bookingCrmEnquiryLinkService.EnrichWithCustomerBookingInfoAsync(
-                    req.item.organisation_id,
+                    item.organisation_id,
                     result.item);
             }
 
             return Ok(result);
         }
 
+        [AllowAnonymous]
         [HttpPost("Insert")]
         public async Task<ActionResult<ActionRes<Enquiry>>> Insert(ActionReq<Enquiry> req)
         {
@@ -63,8 +73,7 @@ namespace appointza.Controllers
 
             try
             {
-                logger.LogInformation("Enquiry Insert request received: Name={Name}, Email={Email}, Source={Source}", 
-                    req.item?.name, req.item?.email, req.item?.source);
+                logger.LogInformation("Enquiry Insert request received: Source={Source}", req.item?.source);
                 
                 result.item = await enquiryService.Insert(req.item);
                 
@@ -89,6 +98,7 @@ namespace appointza.Controllers
             return Ok(result);
         }
 
+        [AllowAnonymous]
         [HttpPost("Save")]
         public async Task<ActionResult<ActionRes<Enquiry>>> Save(ActionReq<Enquiry> req)
         {
@@ -132,14 +142,13 @@ namespace appointza.Controllers
                 return BadRequest(new { message = "You can import up to 500 contacts at a time" });
             }
 
-            if (request.organisation_id <= 0)
-            {
-                return BadRequest(new { message = "Organisation is required" });
-            }
-
             try
             {
                 result.item = await enquiryService.BulkImport(request);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -151,4 +160,3 @@ namespace appointza.Controllers
         }
     }
 }
-

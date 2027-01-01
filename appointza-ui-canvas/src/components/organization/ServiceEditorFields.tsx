@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -5,6 +7,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import { OrganisationServices } from "@/models/organisationservices.model";
 import { ServicePricingFields } from "@/components/organization/ServicePricingFields";
 import { OrgImageAssetField } from "@/components/organization/OrgImageAssetField";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   serviceFormInputClass,
   serviceFormLabelClass,
@@ -26,6 +29,8 @@ export function ServiceEditorFields({
   onServiceImagesChange,
 }: ServiceEditorFieldsProps) {
   const prefix = idPrefix ? `${idPrefix}-` : "";
+  const [nameTouched, setNameTouched] = useState(false);
+  const nameError = nameTouched && !service.Servicename.trim() ? "Service name is required." : "";
 
   return (
     <>
@@ -37,9 +42,12 @@ export function ServiceEditorFields({
           id={`${prefix}name`}
           value={service.Servicename}
           onChange={(e) => onChange({ ...service, Servicename: e.target.value })}
-          className={serviceFormInputClass}
+          onBlur={() => setNameTouched(true)}
+          aria-invalid={Boolean(nameError)}
+          className={cn(serviceFormInputClass, nameError && "border-red-500 focus-visible:ring-red-200")}
           placeholder="Enter service name"
         />
+        {nameError ? <p className="text-xs text-red-600">{nameError}</p> : null}
       </div>
 
       {!service.Iscombo && (
@@ -171,7 +179,7 @@ export function ComboEditorFields({
                     <span className="font-medium text-appointza-navy">{serviceItem.Servicename}</span>
                     {serviceItem.show_price !== false && (
                       <span className="text-sm text-stone-500">
-                        ₹{serviceItem.prize.toLocaleString("en-IN")}
+                        {formatAppointzaInr(serviceItem.prize)}
                       </span>
                     )}
                   </div>
@@ -182,8 +190,8 @@ export function ComboEditorFields({
         </div>
         {selectedComboServices.length > 0 ? (
           <p className="text-xs text-stone-500">
-            {selectedComboServices.length} selected · list price ₹
-            {selectedComboServices.reduce((sum, item) => sum + item.prize, 0).toLocaleString("en-IN")}
+            {selectedComboServices.length} selected · list price
+            {formatAppointzaInr(selectedComboServices.reduce((sum, item) => sum + item.prize, 0))}
           </p>
         ) : (
           <p className="text-xs text-stone-500">Choose at least 2 services.</p>

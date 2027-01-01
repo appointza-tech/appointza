@@ -55,8 +55,8 @@ namespace appointza.Services
 
             if (!ReportSqlParameterParser.MentionsOrgParameter(query))
             {
-                result.warnings.Add(
-                    "Query does not reference @OrgId / @organisation_id. Tenant isolation must still filter by organisation.");
+                result.errors.Add(
+                    "Query must reference @OrgId or @organisation_id so results stay inside one organisation.");
             }
 
             result.detected_parameters = ReportSqlParameterParser.DetectParameters(query);

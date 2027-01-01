@@ -5,7 +5,7 @@ const IST = "Asia/Kolkata";
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** Parse a calendar yyyy-MM-dd without timezone shift (never `new Date("yyyy-MM-dd")`). */
-export function parseAppointzaDateOnlyParts(
+function parseAppointzaDateOnlyParts(
   value: string | null | undefined,
 ): { year: number; month: number; day: number } | null {
   if (value == null || value === "") return null;

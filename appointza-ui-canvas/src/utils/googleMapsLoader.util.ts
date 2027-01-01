@@ -21,7 +21,7 @@ export type GoogleMarkerInstance = {
   addListener: (event: string, handler: () => void) => void;
 };
 
-export type GoogleLatLngBounds = {
+type GoogleLatLngBounds = {
   extend: (c: { lat: number; lng: number }) => void;
   isEmpty: () => boolean;
 };

@@ -21,6 +21,8 @@ namespace appointza.Models.Hospitality
         public string checkout_time { get; set; } = "11:00";
         public string overnight_time_mode { get; set; } = "fixed";
         public string cancellation_policy { get; set; } = "";
+        public int? free_cancellation_hours { get; set; }
+        public bool? is_non_refundable { get; set; }
         public string payment_policy { get; set; } = "";
         public List<HospitalityPackage> packages { get; set; } = [];
         public List<HospitalityFoodItem> food_menu { get; set; } = [];
@@ -47,7 +49,7 @@ namespace appointza.Models.Hospitality
         public string nearby_places_json
         {
             get => JsonSerializer.Serialize(nearby_places ?? []);
-            set => nearby_places = DeserializeJsonList<HospitalityNearbyPlace>(value);
+            set => nearby_places = DeserializeLegacyNearby(value);
         }
 
         [JsonIgnore]
@@ -55,6 +57,58 @@ namespace appointza.Models.Hospitality
         {
             get => JsonSerializer.Serialize(guest_services ?? []);
             set => guest_services = DeserializeJsonList<HospitalityGuestService>(value);
+        }
+
+        static List<HospitalityNearbyPlace> DeserializeLegacyNearby(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return [];
+            try
+            {
+                using var doc = JsonDocument.Parse(value);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array) return [];
+                var result = new List<HospitalityNearbyPlace>();
+                foreach (var item in doc.RootElement.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    try
+                    {
+                        var place = item.Deserialize<HospitalityNearbyPlace>();
+                        if (place != null) result.Add(place);
+                    }
+                    catch (JsonException)
+                    {
+                        // Older entries may store numeric distances or other unexpected values.
+                        static string? Read(JsonElement obj, string key)
+                        {
+                            if (!obj.TryGetProperty(key, out var v)) return null;
+                            return v.ValueKind switch
+                            {
+                                JsonValueKind.String => v.GetString(),
+                                JsonValueKind.Number => v.GetRawText(),
+                                _ => null,
+                            };
+                        }
+                        var name = Read(item, "name");
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+                        result.Add(new HospitalityNearbyPlace
+                        {
+                            name = name,
+                            distance = Read(item, "distance") ?? "",
+                            travel_time = Read(item, "travel_time"),
+                            icon = Read(item, "icon"),
+                            image_url = Read(item, "image_url"),
+                            map_url = Read(item, "map_url"),
+                            category = Read(item, "category"),
+                            note = Read(item, "note"),
+                        });
+                    }
+                }
+                return result;
+            }
+            catch (JsonException)
+            {
+                return [];
+            }
         }
 
         static List<T> DeserializeJsonList<T>(string? value)
@@ -116,6 +170,10 @@ namespace appointza.Models.Hospitality
         public string valid_from { get; set; } = "";
         public string valid_to { get; set; } = "";
         public int minimum_nights { get; set; } = 1;
+        /// <summary>Nights covered by the package price. 0 = infer from the description, then minimum_nights.</summary>
+        public int included_nights { get; set; }
+        /// <summary>Optional stay cap. 0 = no package-specific maximum.</summary>
+        public int maximum_nights { get; set; }
         public int max_guests { get; set; } = 2;
         public int included_guests { get; set; }
         public decimal extra_guest_charge { get; set; }
@@ -128,6 +186,8 @@ namespace appointza.Models.Hospitality
         public string title { get; set; } = "";
         public string description { get; set; } = "";
         public List<string> cuisines { get; set; } = [];
+        /// <summary>Optional photo, e.g. /api/Files/Get?id=113. Stored in the food_menu JSONB.</summary>
+        public string? image_url { get; set; }
     }
 
     public class HospitalityNearbyPlace
@@ -138,6 +198,9 @@ namespace appointza.Models.Hospitality
         public string? icon { get; set; }
         public string? image_url { get; set; }
         public string? map_url { get; set; }
+        /// <summary>Set for location nearby places (organisation_location_nearby_place).</summary>
+        public string? category { get; set; }
+        public string? note { get; set; }
     }
 
     public class HospitalityGuestService
@@ -148,6 +211,7 @@ namespace appointza.Models.Hospitality
         public string description { get; set; } = "";
         public string category { get; set; } = "other";
         public string icon { get; set; } = "";
+        public string? image_url { get; set; }
         public bool is_active { get; set; } = true;
         public int sort_order { get; set; }
     }
@@ -183,11 +247,13 @@ namespace appointza.Models.Hospitality
         public bool has_active_booking { get; set; }
         /// <summary>True when the org UI should show guest/stay actions for the requested date. Not stored.</summary>
         public bool can_manage { get; set; }
+        /// <summary>True when this create was the organisation's first service, event, or room. Not stored; analytics only.</summary>
+        public bool is_first_catalog_item { get; set; }
 
         [JsonIgnore] public string capacity_json { get => JsonSerializer.Serialize(capacity ?? new()); set => capacity = DeserializeObject(value, new RoomCapacityData()); }
         [JsonIgnore] public string pricing_json { get => JsonSerializer.Serialize(pricing ?? new()); set => pricing = DeserializeObject(value, new RoomPricingData()); }
         [JsonIgnore] public string amenities_json { get => JsonSerializer.Serialize(amenities ?? []); set => amenities = DeserializeStringList(value); }
-        [JsonIgnore] public string gallery_photos_json { get => JsonSerializer.Serialize(gallery_photos ?? []); set => gallery_photos = DeserializeStringList(value); }
+        [JsonIgnore] public string gallery_photos_json { get => JsonSerializer.Serialize(gallery_photos ?? []); set => gallery_photos = DeserializeGallery(value); }
         [JsonIgnore] public string booking_rules_json { get => JsonSerializer.Serialize(booking_rules ?? new()); set => booking_rules = DeserializeObject(value, new RoomBookingRulesData()); }
         [JsonIgnore] public string guest_json { get => guest == null ? "null" : JsonSerializer.Serialize(guest); set => guest = string.IsNullOrWhiteSpace(value) || value == "null" ? null : DeserializeObject(value, new RoomGuestData()); }
         [JsonIgnore] public string booking_json { get => booking == null ? "null" : JsonSerializer.Serialize(booking); set => booking = string.IsNullOrWhiteSpace(value) || value == "null" ? null : DeserializeObject(value, new RoomBookingData()); }
@@ -199,6 +265,56 @@ namespace appointza.Models.Hospitality
             if (string.IsNullOrWhiteSpace(value) || value == "null") return fallback;
             try { return JsonSerializer.Deserialize<T>(value) ?? fallback; }
             catch { return fallback; }
+        }
+
+        static List<string> DeserializeGallery(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return [];
+            try
+            {
+                using var doc = JsonDocument.Parse(value);
+                var root = doc.RootElement;
+                var result = new List<string>();
+                void Add(JsonElement item, bool nested = false)
+                {
+                    string? photo = item.ValueKind switch
+                    {
+                        JsonValueKind.String => item.GetString(),
+                        JsonValueKind.Number => item.GetRawText(),
+                        _ => null,
+                    };
+                    if (item.ValueKind == JsonValueKind.Object && !nested)
+                    {
+                        foreach (var key in new[] { "url", "image_url", "src", "id", "file_id", "fileId" })
+                        {
+                            if (item.TryGetProperty(key, out var child) &&
+                                child.ValueKind is JsonValueKind.String or JsonValueKind.Number)
+                            {
+                                var before = result.Count;
+                                Add(child, true);
+                                if (result.Count > before) break;
+                            }
+                        }
+                        return;
+                    }
+                    photo = photo?.Trim();
+                    if (!string.IsNullOrEmpty(photo) && photo != "0")
+                        result.Add(photo);
+                }
+                if (root.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in root.EnumerateArray()) Add(item);
+                }
+                else
+                {
+                    Add(root);
+                }
+                return result;
+            }
+            catch (JsonException)
+            {
+                return [];
+            }
         }
 
         static List<string> DeserializeStringList(string? value)
@@ -229,6 +345,7 @@ namespace appointza.Models.Hospitality
     public class RoomBookingRulesData
     {
         public string room_code { get; set; } = "";
+        public string description { get; set; } = "";
         public string video_url { get; set; } = "";
         public string check_in_time { get; set; } = "14:00";
         public string check_out_time { get; set; } = "11:00";

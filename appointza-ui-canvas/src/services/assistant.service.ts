@@ -7,7 +7,7 @@ import {
 import { AxiosHelperUtils } from "../utils/axioshelper.utils";
 import { environment } from "../utils/environment";
 
-export class AssistantService {
+class AssistantService {
   private http = new AxiosHelperUtils();
 
   get baseurl(): string {

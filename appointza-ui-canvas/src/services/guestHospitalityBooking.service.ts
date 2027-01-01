@@ -84,7 +84,7 @@ export type GuestHospitalityBookingMineItem = {
   modify_request_note?: string;
 };
 
-export type GuestHospitalityBookingResult = {
+type GuestHospitalityBookingResult = {
   booking_code: string;
   booking_id: string;
   room_number: string;

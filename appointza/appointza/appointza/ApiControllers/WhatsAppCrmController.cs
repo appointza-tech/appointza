@@ -30,6 +30,10 @@ namespace appointza.ApiControllers
             {
                 return Ok(new ActionRes<WhatsAppWebhookSetupDto> { item = _service.GetWebhookSetup() });
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiErrorResponse.FromCaught(ex, "Access denied.", HttpContext));
+            }
             catch (Exception ex)
             {
                 return BadRequest(ApiErrorResponse.FromCaught(ex, "Request failed.", HttpContext));

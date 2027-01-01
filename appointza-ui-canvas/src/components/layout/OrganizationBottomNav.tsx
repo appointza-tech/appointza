@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import { Link, useLocation } from 'react-router-dom';
 import {
   CalendarDays,
@@ -7,8 +8,10 @@ import {
   ContactRound,
   ConciergeBell,
   Users,
+  // Share2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { AssistantNavButton } from '@/components/ai-assistant/AssistantNavButton';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrganisationCatalogOfferings } from '@/hooks/useOrganisationCatalogOfferings';
 import {
@@ -17,6 +20,7 @@ import {
   catalogNavShortLabel,
   catalogServicesNavTo,
 } from '@/utils/organisationCatalogOfferings.util';
+import { crmFeatures } from '@/utils/crmFeatures.util';
 
 interface NavItem {
   id: string;
@@ -47,11 +51,7 @@ const OrganizationBottomNav = () => {
 
   const userContext = getUserContext();
   const userpermission = userContext?.userpermission || {};
-  const isStaff =
-    userContext?.isStaff === true ||
-    (userContext?.organisationlocationid &&
-      userContext?.organisationlocationid > 0 &&
-      (!userContext?.organisationid || userContext?.organisationid === 0));
+  const isStaff = UserTypeUtil.isStaff(userContext);
 
   const hasDashboardAccess = !isStaff || userpermission?.editandviewDashboard === true;
   const hasAppointmentsAccess = !isStaff || userpermission?.editandviewAppointments === true;
@@ -62,6 +62,7 @@ const OrganizationBottomNav = () => {
     (userpermission?.editandviewCreateService === true ||
       userpermission?.editandviewCreateEvent === true);
   const hasClientsAccess = !isStaff || userpermission?.editandviewClients === true;
+  // const hasSocialAccess = !isStaff || userpermission?.editandviewSocial === true;
 
   const showBookingsNav = hasBookingsAccess && bookingsNavVisible(offerings);
   const showCatalogNav =
@@ -106,8 +107,18 @@ const OrganizationBottomNav = () => {
       icon: ContactRound,
       label: 'CRM',
       shortLabel: 'CRM',
-      hasAccess: hasClientsAccess,
+      hasAccess: hasClientsAccess && crmFeatures.enabled,
     },
+    /*
+    {
+      id: 'social',
+      to: '/organization/social/calendar',
+      icon: Share2,
+      label: 'Social',
+      shortLabel: 'Social',
+      hasAccess: hasSocialAccess,
+    },
+    */
     {
       id: 'hospitality',
       to: '/organization/hospitality?section=room-status',
@@ -133,7 +144,8 @@ const OrganizationBottomNav = () => {
       className="fixed bottom-0 left-0 right-0 z-50 border-t border-stone-200 bg-white shadow-none safe-area-sides lg:hidden"
       aria-label="Organization navigation"
     >
-      <div className="flex min-h-[3.75rem] w-full overflow-x-auto pb-[env(safe-area-inset-bottom,0px)] pt-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex w-full pb-[env(safe-area-inset-bottom,0px)]">
+      <div className="flex min-h-[3.75rem] min-w-0 flex-1 items-stretch pt-1">
         {visibleNavItems.map((item) => {
           const Icon = item.icon;
           const pathOnly = item.to.split('?')[0];
@@ -151,7 +163,7 @@ const OrganizationBottomNav = () => {
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
               className={cn(
-                'flex w-[4.5rem] shrink-0 flex-col items-center justify-center gap-0.5 px-1 py-1.5 touch-manipulation transition-colors sm:w-[5.25rem]',
+                'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 touch-manipulation transition-colors',
                 isActive ? 'text-blue-600' : 'text-slate-400 active:text-slate-700'
               )}
             >
@@ -175,6 +187,10 @@ const OrganizationBottomNav = () => {
             </Link>
           );
         })}
+      </div>
+      <div className="flex shrink-0 pt-1">
+        <AssistantNavButton mobile />
+      </div>
       </div>
     </nav>
   );

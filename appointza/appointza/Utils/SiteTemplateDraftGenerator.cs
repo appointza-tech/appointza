@@ -30,94 +30,52 @@ namespace appointza.Utils
     /// </summary>
     public static class SiteTemplateDraftGenerator
     {
-        static readonly Dictionary<string, string[]> ChipBlocks = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["rooms"] = ["appointza-rooms", "appointza-hospitality-packages", "appointza-hospitality-policies"],
-            ["gallery"] = ["appointza-location-images"],
-            ["maps"] = ["appointza-location"],
-            ["packages"] = ["appointza-hospitality-packages"],
-            ["events"] = ["appointza-events"],
-            ["colours"] = [],
-        };
-
         public static SiteTemplateDraftResult Generate(SiteTemplateDraftRequest req)
         {
             var description = (req.description ?? "").Trim();
             var chips = (req.chips ?? []).Select(c => c.Trim().ToLowerInvariant()).Where(c => c.Length > 0).Distinct().ToList();
-            var text = $"{description} {string.Join(' ', chips)} {req.theme}".ToLowerInvariant();
             var seed = Math.Abs(HashCode.Combine(description, string.Join(',', chips), req.organisation_id));
 
             var blocks = new List<Dictionary<string, object?>>
             {
                 Block("hero-1", "hero", seed, new Dictionary<string, object?>
                 {
-                    ["title"] = string.IsNullOrWhiteSpace(req.organisation_name) ? "Welcome" : req.organisation_name,
-                    ["subtitle"] = string.IsNullOrWhiteSpace(req.theme) ? "Book online with Appointza" : req.theme,
-                    ["ctaLabel"] = "Book now",
-                    ["ctaAction"] = "book",
+                    ["variant"] = chips.Contains("colours") ? 2 : 1,
+                    ["title"] = "{{organisationdetail.name}}",
+                    ["subtitle"] = string.IsNullOrWhiteSpace(req.theme) ? "{{organisationdetail.tagline}}" : req.theme,
+                    ["buttonText"] = "Book appointment",
+                    ["useLiveBookUrl"] = true,
                 }),
-                Block("appointza-services-1", "appointza-services", seed + 1, new Dictionary<string, object?>
-                {
-                    ["title"] = "Our services",
-                    ["source"] = "live",
-                }),
-                Block("appointza-hours-1", "appointza-hours", seed + 2, new Dictionary<string, object?>
-                {
-                    ["title"] = "Hours",
-                    ["source"] = "live",
-                }),
-                Block("appointza-booking-1", "appointza-booking-button", seed + 3, new Dictionary<string, object?>
-                {
-                    ["label"] = "Book an appointment",
-                    ["source"] = "live",
-                }),
-                Block("about-1", "about", seed + 4, new Dictionary<string, object?>
+                Block("about-1", "about", seed + 1, new Dictionary<string, object?>
                 {
                     ["title"] = string.IsNullOrWhiteSpace(req.organisation_name)
                         ? "About us"
                         : $"About {req.organisation_name}",
                     ["content"] = string.IsNullOrWhiteSpace(description)
-                        ? "Tell visitors what makes your business special."
+                        ? "{{#organisationnotes}}{{organisationdetail.notes}}{{/organisationnotes}}"
                         : description,
                 }),
+                Block("appointza-services-1", "appointza-services", seed + 2, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-rooms-1", "appointza-rooms", seed + 3, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-events-1", "appointza-events", seed + 4, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-hospitality-packages-1", "appointza-hospitality-packages", seed + 5, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-guest-services-1", "appointza-guest-services", seed + 6, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-food-menu-1", "appointza-food-menu", seed + 7, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-facilities-1", "appointza-facilities", seed + 8, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-timings-1", "appointza-timings", seed + 9, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-hospitality-policies-1", "appointza-hospitality-policies", seed + 10, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-nearby-places-1", "appointza-nearby-places", seed + 11, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-location-images-1", "appointza-location-images", seed + 12, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-location-videos-1", "appointza-location-videos", seed + 13, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("appointza-reviews-1", "appointza-reviews", seed + 14, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("form-1", "form", seed + 15, new Dictionary<string, object?> { ["variant"] = 1, ["title"] = "Contact us" }),
+                Block("appointza-location-1", "appointza-location", seed + 16, new Dictionary<string, object?> { ["variant"] = 1 }),
+                Block("footer-1", "footer", seed + 17, new Dictionary<string, object?> { ["variant"] = 1, ["tagline"] = "{{organisationdetail.tagline}}" }),
             };
 
-            void EnsureChip(string chip)
-            {
-                if (!ChipBlocks.TryGetValue(chip, out var types)) return;
-                foreach (var type in types)
-                {
-                    if (blocks.Any(b => string.Equals(Convert.ToString(b["type"]), type, StringComparison.OrdinalIgnoreCase)))
-                        continue;
-                    blocks.Add(Block($"{type}-{seed}", type, seed + type.Length, new Dictionary<string, object?>
-                    {
-                        ["source"] = "live",
-                        ["title"] = type.Replace("appointza-", "").Replace('-', ' '),
-                    }));
-                }
-            }
-
-            if (req.has_rooms || RegexContains(text, "room|resort|hotel|stay|hospitality|lodge") || chips.Contains("rooms"))
-                EnsureChip("rooms");
-            if (RegexContains(text, "galler|photo|portfolio|image") || chips.Contains("gallery"))
-                EnsureChip("gallery");
-            if (RegexContains(text, "map|location|direction|google") || chips.Contains("maps"))
-                EnsureChip("maps");
-            if (RegexContains(text, "package|offer|combo") || chips.Contains("packages"))
-                EnsureChip("packages");
-            if (req.has_events || RegexContains(text, "event|tournament|workshop|class") || chips.Contains("events"))
-                EnsureChip("events");
-            if (chips.Contains("colours"))
-            {
-                var hero = blocks.FirstOrDefault(b => Convert.ToString(b["type"])?.StartsWith("hero") == true);
-                if (hero?["data"] is Dictionary<string, object?> data)
-                    data["variant"] = 2;
-            }
-
-            if (req.has_services == false && !blocks.Any(b => Convert.ToString(b["type"]) == "appointza-services"))
-            {
-                // keep services block anyway — live source will render empty gracefully
-            }
+            var themeColors = chips.Contains("colours")
+                ? new Dictionary<string, string> { ["primary"] = "#059669", ["accent"] = "#0d9488" }
+                : new Dictionary<string, string> { ["primary"] = "#2563eb", ["accent"] = "#4f46e5" };
 
             var liveBlocks = blocks
                 .Select(b => Convert.ToString(b["type"]) ?? "")
@@ -133,6 +91,7 @@ namespace appointza.Utils
                     : $"{req.organisation_name} site",
                 ["slug"] = "home",
                 ["blocks"] = blocks,
+                ["themeColors"] = themeColors,
                 ["generatedBy"] = "SiteTemplateDraftGenerator",
                 ["liveData"] = true,
             };
@@ -154,8 +113,5 @@ namespace appointza.Utils
                 ["seed"] = seed,
                 ["data"] = data,
             };
-
-        static bool RegexContains(string text, string pattern) =>
-            System.Text.RegularExpressions.Regex.IsMatch(text, pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 }

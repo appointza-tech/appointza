@@ -123,7 +123,8 @@ public class ApiRequestTimingMiddlewareTests
             Assert.Contains("status=200", content);
             Assert.Contains("timing_ms=", content);
             Assert.Contains("endpoint=appointza.Authentication.Controllers.AuthController.Login", content);
-            Assert.Contains("\"mobile\":\"9999999999\"", content);
+            Assert.Contains("\"mobile\":\"***\"", content);
+            Assert.DoesNotContain("9999999999", content);
             Assert.Contains("\"otp\":\"***\"", content);
             Assert.DoesNotContain("123456", content);
             Assert.Contains("\"accesstoken\":\"***\"", content);

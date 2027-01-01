@@ -19,6 +19,8 @@ import {
 } from "@/utils/templateBookingNav.util";
 import { nextHtmlIfChanged, preparePublicSiteIframeHtml } from "@/utils/publicTemplateHtml.util";
 import { getPublicHtmlByGuid } from "@/services/publicHtml.service";
+import { setAnalyticsContext, track } from "@/lib/analytics";
+import { setClarityIds } from "@/lib/clarity";
 
 const LOAD_TIMEOUT_MS = 20_000;
 
@@ -45,20 +47,21 @@ const DynamicTemplatePage = () => {
   const navigate = useNavigate();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const titleSetRef = useRef(false);
+  const siteViewTrackedRef = useRef("");
   const token = decodeURIComponent(templateId?.trim() || "");
 
   const mapped =
     isOrgLocTempId(token) && !shouldForcePublicSiteRefresh()
       ? readPublicSiteGuidMap(token)
       : null;
-  const cachedHtml =
+  const cachedEntry =
     mapped?.locationId && !isPublicSiteCacheStale(mapped.locationId)
-      ? readPublicSiteCache(mapped.locationId)?.renderedHtml
-      : "";
+      ? readPublicSiteCache(mapped.locationId)
+      : null;
 
-  const [html, setHtml] = useState(cachedHtml || "");
-  const [organisationId, setOrganisationId] = useState(0);
-  const [loading, setLoading] = useState(!cachedHtml);
+  const [html, setHtml] = useState(cachedEntry?.renderedHtml || "");
+  const [organisationId, setOrganisationId] = useState(cachedEntry?.organisationId || 0);
+  const [loading, setLoading] = useState(!cachedEntry?.renderedHtml);
   const [error, setError] = useState("");
   const [retryToken, setRetryToken] = useState(0);
 
@@ -117,9 +120,10 @@ const DynamicTemplatePage = () => {
           ? readFreshPublicSiteCache(existingMap.locationId)
           : null;
 
-      if (cachedFromMap?.renderedHtml) {
-        if (!cancelled) setLoading(false);
-        return;
+      // Paint cached HTML immediately if present, then always revalidate via ETag so
+      // subdomain origins (e.g. *.appointza.com) never stay stuck on stale localStorage HTML.
+      if (cachedFromMap?.renderedHtml && !cancelled) {
+        setLoading(false);
       }
 
       const staleCache =
@@ -136,7 +140,16 @@ const DynamicTemplatePage = () => {
         setBusinessTitle(result?.organisationname);
 
         if (result.notModified && staleCache?.renderedHtml) {
+          const resolvedOrgId = result?.organisationid || staleCache.organisationId || 0;
+          if (resolvedOrgId > 0) {
+            setOrganisationId(resolvedOrgId);
+          }
+          setClarityIds({
+            org_id: resolvedOrgId || undefined,
+            location_id: result?.organisationlocationid || existingMap?.locationId || undefined,
+          });
           writePublicSiteCache(existingMap!.locationId, {
+            organisationId: resolvedOrgId || staleCache.organisationId,
             versionKey: staleCache.versionKey,
             renderedHtml: staleCache.renderedHtml,
           });
@@ -151,6 +164,12 @@ const DynamicTemplatePage = () => {
 
         if (orgId > 0) {
           setOrganisationId(orgId);
+          setAnalyticsContext({ org_id: orgId, location_id: locationId || undefined });
+          const viewKey = orgId + ":" + locationId;
+          if (siteViewTrackedRef.current !== viewKey) {
+            siteViewTrackedRef.current = viewKey;
+            track("site_view", { org_id: orgId, location_id: locationId || undefined });
+          }
         }
 
         if (locationId > 0) {
@@ -169,10 +188,15 @@ const DynamicTemplatePage = () => {
         if (changed || !previous?.renderedHtml) {
           setHtml((prev) => nextHtmlIfChanged(prev, renderedHtml));
           if (locationId > 0) {
-            writePublicSiteCache(locationId, { versionKey, renderedHtml });
+            writePublicSiteCache(locationId, {
+              organisationId: orgId || undefined,
+              versionKey,
+              renderedHtml,
+            });
           }
         } else if (locationId > 0) {
           writePublicSiteCache(locationId, {
+            organisationId: orgId || previous.organisationId,
             versionKey,
             renderedHtml: previous.renderedHtml,
           });

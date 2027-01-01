@@ -77,7 +77,7 @@ function formatStayDate(value?: string | null) {
   return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
-export function OrganizationCalendarRoomsView({
+function OrganizationCalendarRoomsView({
   selectedDate,
   locationLabel,
   rooms,

@@ -1,11 +1,15 @@
+using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
+using appointza.Utils;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace appointza.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authenticate]
     public class FilesController : ControllerBase
     {
         ILogger<FilesController> logger;
@@ -25,12 +29,13 @@ namespace appointza.Controllers
 
             return Ok(result);
         }
+        [Authenticate]
         [HttpPost("Select")]
         public async Task<ActionResult<ActionRes<List<Files>>>> Select(ActionReq<FilesSelectReq> req)
         {
             ActionRes<List<Files>> result = new ActionRes<List<Files>>();
 
-            result.item = await filesService.Select(req.item);
+            result.item = await filesService.Select(req?.item);
 
             return Ok(result);
         }
@@ -81,11 +86,36 @@ namespace appointza.Controllers
             response.item = await filesService.Upload(files);
             return Ok(response);
         }
+        [AllowAnonymous]
         [HttpGet("Get")]
-        public async Task<IActionResult> Get(int id)
+        public async Task<IActionResult> Get(int id, int? w = null, bool raw = false)
         {
             Files file = await filesService.Get(id);
-            var etag = $"\"file-{file.id}-v{file.version}\"";
+            var content = file.content ?? Array.Empty<byte>();
+            if (content.Length == 0)
+            {
+                return NotFound();
+            }
+
+            var fileType = file.type;
+            var resized = false;
+            var variant = "";
+            if (FileThumbnail.IsResizable(file.type)
+                && ((w.HasValue && w.Value > 0) || (!raw && content.Length > FileThumbnail.AutoOptimizeThresholdBytes)))
+            {
+                var requested = w is > 0 ? w.Value : FileThumbnail.DetailWidth;
+                var width = FileThumbnail.NormalizeWidth(requested);
+                variant = $"-w{width}";
+                var thumbnail = await FileThumbnail.GetAsync(file.id, file.version, file.type, content, width);
+                if (thumbnail != null)
+                {
+                    content = thumbnail;
+                    fileType = "jpg";
+                    resized = true;
+                }
+            }
+
+            var etag = $"\"file-{file.id}-v{file.version}-b{content.Length}{variant}\"";
             var ifNoneMatch = Request.Headers.IfNoneMatch.ToString();
             if (!string.IsNullOrWhiteSpace(ifNoneMatch)
                 && ifNoneMatch.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -96,10 +126,12 @@ namespace appointza.Controllers
                 return StatusCode(StatusCodes.Status304NotModified);
             }
 
-            Stream stream = new MemoryStream(file.content);
-            var contentType = ResolveContentType(file.type);
+            Stream stream = new MemoryStream(content);
+            var contentType = ResolveContentType(fileType);
             Response.Headers.ETag = etag;
             Response.Headers.CacheControl = "public, max-age=86400";
+            if (resized)
+                return File(stream, contentType, enableRangeProcessing: true);
             return File(stream, contentType, $"{file.id}.{file.type}", enableRangeProcessing: true);
         }
 

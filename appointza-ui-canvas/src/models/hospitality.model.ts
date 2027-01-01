@@ -59,6 +59,8 @@ export class HospitalityPackage {
   valid_from: string = "";
   valid_to: string = "";
   minimum_nights: number = 1;
+  included_nights?: number;
+  maximum_nights?: number;
   max_guests: number = 2;
   included_guests: number = 0;
   extra_guest_charge: number = 0;
@@ -70,6 +72,7 @@ export class HospitalityFoodItem {
   title: string = "";
   description: string = "";
   cuisines: string[] = [];
+  image_url?: string;
 }
 
 export class HospitalityNearbyPlace {
@@ -88,11 +91,14 @@ export class HospitalityGuestService {
   description: string = "";
   category: string = "other";
   icon: string = "";
+  image_url?: string;
   is_active: boolean = true;
   sort_order: number = 0;
 }
 
 export class OrganisationRoom {
+  /** Server flag: this create was the organisation's first service, event, or room. */
+  is_first_catalog_item?: boolean;
   id: number = 0;
   organisation_id: number = 0;
   organisation_location_id: number = 0;
@@ -135,6 +141,7 @@ export class RoomPricingData {
 
 export class RoomBookingRulesData {
   room_code: string = "";
+  description: string = "";
   video_url: string = "";
   check_in_time: string = "14:00";
   check_out_time: string = "11:00";
@@ -199,16 +206,6 @@ export class OrganisationRoomStayActionReq {
   guest_email?: string;
   persons?: number;
 }
-
-export const BOOKING_STAY_STATUSES = [
-  { value: "reserved", label: "Reserved" },
-  { value: "confirmed", label: "Confirmed" },
-  { value: "checked_in", label: "Checked in" },
-  { value: "checked_out", label: "Completed" },
-  { value: "cancelled", label: "Cancelled" },
-  { value: "no_show", label: "No-show" },
-  { value: "modification_requested", label: "Modification requested" },
-] as const;
 
 export class OrganisationRoomAdminCreateStayReq {
   organisation_id: number = 0;

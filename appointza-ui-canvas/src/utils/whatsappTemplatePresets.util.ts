@@ -1,5 +1,6 @@
 import type { WhatsAppTemplateCreateReq } from "@/models/whatsappTemplate.model";
 import { TEMPLATE_VARIABLE_OPTIONS } from "@/models/whatsappTemplate.model";
+// Preset mappings stay appointment/utility fields; custom CRM templates default to contact + business.
 
 export type WhatsAppTemplatePreset = {
   id: string;
@@ -71,13 +72,19 @@ export function templatePresetCreateBody(
 ): WhatsAppTemplateCreateReq {
   const indexes = [...preset.draft.body_text.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1]));
   const unique = [...new Set(indexes)].sort((a, b) => a - b);
+  const presetKeys =
+    preset.id === "appointment_reminder"
+      ? ["customer_name", "booking_datetime"]
+      : preset.id === "payment_received"
+        ? ["customer_name", "booking_reference"]
+        : ["customer_name", "organisation_name", "booking_datetime"];
   const mappings = unique.map((index) => {
-    const opt =
-      TEMPLATE_VARIABLE_OPTIONS[Math.min(index - 1, TEMPLATE_VARIABLE_OPTIONS.length - 1)];
+    const key = presetKeys[index - 1] || "customer_name";
+    const opt = TEMPLATE_VARIABLE_OPTIONS.find((o) => o.key === key);
     return {
       index,
       placeholder: `{{${index}}}`,
-      mapping_key: opt?.key || "customer_name",
+      mapping_key: key,
       label: opt?.label || `Variable ${index}`,
     };
   });

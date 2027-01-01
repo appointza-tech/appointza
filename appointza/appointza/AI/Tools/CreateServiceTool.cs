@@ -72,6 +72,13 @@ namespace appointza.AI.Tools
             var saved = await _services.Insert(item);
             return new AssistantToolResult
             {
+                businessActivation = new appointza.AI.Models.BusinessActivationDto
+                {
+                    is_first_catalog_item = saved.is_first_catalog_item,
+                    first_item_type = "service",
+                    org_id = saved.organisationid,
+                    location_id = saved.organisationlocationid,
+                },
                 success = true,
                 actionId = Name,
                 message = $"Service \"{saved.Servicename}\" created successfully (id {saved.id}).",

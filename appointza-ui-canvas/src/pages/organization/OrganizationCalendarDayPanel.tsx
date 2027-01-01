@@ -22,6 +22,10 @@ import {
   normalizeAppointmentStatusCode,
 } from "@/utils/appointmentStatus.util";
 import { canRescheduleAppointmentStatus } from "@/utils/walkInBooking.util";
+import {
+  countDaySlotStats,
+  isTimeSlotInPastForTodayIst,
+} from "@/utils/appointmentBookingTime.util";
 
 export type TimingSlot = AppoinmentFinal & {
   statuscode?: string;
@@ -43,7 +47,7 @@ type OrganizationCalendarDayPanelProps = {
   onSlotClick?: (slot: TimingSlot) => void;
 };
 
-export function OrganizationCalendarDayPanel({
+function OrganizationCalendarDayPanel({
   selectedDate,
   timeSlots,
   isLoadingSlots,
@@ -57,13 +61,22 @@ export function OrganizationCalendarDayPanel({
   onStatusChange,
   onSlotClick,
 }: OrganizationCalendarDayPanelProps) {
-  const availableSeats = timeSlots.reduce((sum, s) => sum + Math.max(0, s.remaining ?? 0), 0);
-  const totalCapacity = timeSlots.reduce((sum, s) => sum + Math.max(0, s.capacity ?? 0), 0);
-  const bookedSeats = Math.max(0, totalCapacity - availableSeats);
+  const isSlotPast = (s: TimingSlot) =>
+    isTimeSlotInPastForTodayIst(selectedDate, typeof s.fromtime === "string" ? s.fromtime : undefined);
+  const { availableSeats, bookedSeats } = countDaySlotStats(timeSlots, selectedDate);
 
   const activeBookings = selectedDayBookings.filter(
     (b) => normalizeAppointmentStatusCode(b.statuscode) !== "CANCELLED",
   );
+  const cancelledBookingsCount = selectedDayBookings.length - activeBookings.length;
+  const bookingCountLabel =
+    activeBookings.length > 0
+      ? `${activeBookings.length} booking${activeBookings.length === 1 ? "" : "s"}${
+          cancelledBookingsCount > 0 ? ` · ${cancelledBookingsCount} cancelled` : ""
+        }`
+      : cancelledBookingsCount > 0
+        ? `${cancelledBookingsCount} cancelled`
+        : "0 bookings";
 
   const sortedBookings = [...selectedDayBookings].sort((a, b) => {
     const ta = parseDotNetTimeSpanToMilliseconds(a.fromtime) ?? 0;
@@ -91,8 +104,7 @@ export function OrganizationCalendarDayPanel({
               variant="outline"
               className="rounded-md border-[#e6eaf0] font-medium text-[#667085]"
             >
-              {activeBookings.length} booking
-              {activeBookings.length === 1 ? "" : "s"}
+              {bookingCountLabel}
             </Badge>
           </div>
         </div>
@@ -116,7 +128,8 @@ export function OrganizationCalendarDayPanel({
               {timeSlots.map((slot, index) => {
                 const remaining = Math.max(0, slot.remaining ?? 0);
                 const capacity = Math.max(0, slot.capacity ?? 0);
-                const isAvailable = remaining > 0;
+                const pastSlot = isSlotPast(slot);
+                const isAvailable = remaining > 0 && !pastSlot;
                 const SlotTag = onSlotClick && isAvailable ? "button" : "div";
                 return (
                   <SlotTag
@@ -143,7 +156,9 @@ export function OrganizationCalendarDayPanel({
                     <div className="mt-0.5 text-[11px] font-medium">
                       {isAvailable
                         ? `${remaining} of ${capacity || remaining} left`
-                        : slot.notes || "Fully booked"}
+                        : pastSlot
+                          ? "Past slot"
+                          : slot.notes || "Fully booked"}
                     </div>
                     {onSlotClick && isAvailable ? (
                       <div className="mt-0.5 text-[10px] font-medium text-[#2a5af5]">

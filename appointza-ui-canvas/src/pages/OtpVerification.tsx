@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { UsersService } from "@/services/users.service";
+import { extractErrorReason, track } from "@/lib/analytics";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -88,6 +89,7 @@ const OtpVerification = () => {
       const userTypeValue: "user" | "organization" =
         isOrgUser || pendingBusiness || isDraftOrg ? "organization" : "user";
 
+      track("otp_verified", { flow: isRegistration ? "register" : "login" });
       // Registration must not open the app — verify OTP then require an explicit login.
       if (isRegistration) {
         if (isDraftOrg || pendingBusiness || (isOrgUser && pendingBusiness)) {
@@ -137,7 +139,7 @@ const OtpVerification = () => {
       refreshAuth();
 
       toast({
-        title: "Login Successful",
+        title: (track("login", { method: "otp" }), "Login Successful"),
         description: "Login successful! Welcome back!",
       });
 
@@ -157,6 +159,13 @@ const OtpVerification = () => {
     } catch (error: unknown) {
       const err = error as { response?: { data?: { message?: string } }; message?: string };
       const message = err?.response?.data?.message || err?.message || "OTP verification failed";
+      const reason = extractErrorReason(error, "otp_verify_failed");
+      track("otp_failed", { step: "verify", reason });
+      if (isRegistration) {
+        track("signup_failed", { step: "otp_verify", reason });
+      } else {
+        track("login_failed", { method: "otp", reason });
+      }
       toast({
         title: "Verification Failed",
         description: message,
@@ -172,6 +181,7 @@ const OtpVerification = () => {
     try {
       const usersService = new UsersService();
       await usersService.getotp({ mobile });
+      track("otp_requested", { flow: "resend" });
       toast({
         title: "OTP Resent",
         description: `We've sent a new verification code to ${mobile}`,
@@ -253,7 +263,7 @@ const OtpVerification = () => {
               </CardDescription>
             </CardHeader>
 
-            <CardContent className="space-y-6 p-5 md:p-6">
+            <CardContent data-clarity-mask="true" className="space-y-6 p-5 md:p-6">
               <div className="rounded-2xl border border-stone-100 bg-white px-4 py-3 text-center">
                 <p className="text-sm text-stone-600">
                   Code sent to{" "}

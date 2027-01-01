@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import { Link } from "react-router-dom";
 import { ArrowRight, CheckCircle2, Circle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -13,7 +14,10 @@ import {
   filterVisibleOfferings,
 } from "@/components/onboarding/BusinessOfferingsCards";
 import { businessOnboardingRouteForStep } from "@/utils/businessOnboarding.util";
-import { onboardingOfferingCreateRoute } from "@/utils/organizationOnboarding.util";
+import {
+  firstIncompleteSetupStep,
+  onboardingOfferingCreateRoute,
+} from "@/utils/organizationOnboarding.util";
 import {
   onboardingOfferingInCatalog,
   parseCatalogOfferings,
@@ -46,7 +50,7 @@ export function OnboardingChecklist({ className }: { className?: string }) {
   const { data: fetchedState } = useQuery({
     queryKey: ["organisation-onboarding-state", organizationId],
     queryFn: () => new OrganisationOnboardingService().getStatus(),
-    enabled: organizationId > 0 && user?.isStaff !== true && !isLoading && !hookBackendState,
+    enabled: organizationId > 0 && !UserTypeUtil.isStaff(user) && !isLoading && !hookBackendState,
     staleTime: 60_000,
     retry: false,
   });
@@ -71,24 +75,39 @@ export function OnboardingChecklist({ className }: { className?: string }) {
   if (isLoading || (isComplete && pendingOfferings.length === 0)) return null;
 
   const derived = backendState?.derived;
+  const firstPendingOffering = pendingOfferings[0];
+  const firstPendingOfferingRoute = firstPendingOffering
+    ? onboardingOfferingCreateRoute(firstPendingOffering) ?? businessOnboardingRouteForStep("create_items")
+    : businessOnboardingRouteForStep("create_items");
   const rows = backendState
     ? [
-        { label: "Choose what you offer", done: backendState.selected_offerings.length > 0 },
-        { label: "Add your offerings", done: pendingOfferings.length === 0 && backendState.selected_offerings.length > 0 },
+        {
+          label: "Choose what you offer",
+          done: backendState.selected_offerings.length > 0,
+          route: businessOnboardingRouteForStep("offerings"),
+        },
+        {
+          label: "Add your offerings",
+          done: pendingOfferings.length === 0 && backendState.selected_offerings.length > 0,
+          route: firstPendingOfferingRoute,
+        },
         {
           label: "Website address",
-          done: !!derived?.has_custom_domain || backendState.website_skipped,
+          done: !!derived?.has_custom_domain,
+          route: "/organization/custom-domain",
         },
-        { label: "Website design", done: !!derived?.has_website },
-        { label: "Business hours", done: !!derived?.has_timing },
+        { label: "Website design", done: !!derived?.has_website, route: "/organization/templates" },
+        { label: "Business hours", done: !!derived?.has_timing, route: "/organization/timing" },
       ]
     : [
-        { label: "Add a service", done: hasServices },
-        { label: "Custom domain", done: hasCustomDomain },
-        { label: "Booking website", done: hasWebsite },
-        { label: "Business hours", done: hasTiming },
+        { label: "Add a service", done: hasServices, route: "/organization/services?kind=services" },
+        { label: "Custom domain", done: hasCustomDomain, route: "/organization/custom-domain" },
+        { label: "Booking website", done: hasWebsite, route: "/organization/templates" },
+        { label: "Business hours", done: hasTiming, route: "/organization/timing" },
       ];
   const doneCount = rows.filter((row) => row.done).length;
+  const nextStep = firstIncompleteSetupStep(rows);
+  const resumeRoute = nextStep?.route ?? businessOnboardingRouteForStep("offerings");
 
   return (
     <div className={cn("rounded-lg border border-[#e6eaf0] bg-white p-4 sm:p-5", className)}>
@@ -114,28 +133,19 @@ export function OnboardingChecklist({ className }: { className?: string }) {
               </li>
             ))}
           </ul>
-          {pendingOfferings.length > 0 ? (
+          {nextStep ? (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-stone-600">
               <span>Still to set up:</span>
-              {pendingOfferings.map((offering) => {
-                const route = onboardingOfferingCreateRoute(offering);
-                return route ? (
-                  <Link key={offering} to={route} className="font-medium text-[#E85D4C] hover:underline">
-                    {BUSINESS_OFFERING_LABELS[offering]}
-                  </Link>
-                ) : (
-                  <span key={offering}>{BUSINESS_OFFERING_LABELS[offering]}</span>
-                );
-              })}
+              <Link to={nextStep.route} className="font-medium text-[#E85D4C] hover:underline">
+                {nextStep.label === "Add your offerings" && firstPendingOffering
+                  ? BUSINESS_OFFERING_LABELS[firstPendingOffering]
+                  : nextStep.label}
+              </Link>
             </div>
           ) : null}
         </div>
         <Button asChild className={cn(org.btnPrimary, "shrink-0")}>
-          <Link
-            to={businessOnboardingRouteForStep(
-              backendState?.current_step || "offerings",
-            )}
-          >
+          <Link to={resumeRoute}>
             Resume setup
             <ArrowRight className="h-4 w-4" />
           </Link>

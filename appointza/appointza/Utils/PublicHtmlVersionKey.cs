@@ -14,10 +14,13 @@ namespace appointza.Utils
         {
             var locUpdated = site.locationdetail?.modifiedon ?? site.locationdetail?.createdon ?? DateTime.MinValue;
             var orgUpdated = site.organisationdetail?.modifiedon ?? site.organisationdetail?.createdon ?? DateTime.MinValue;
-            var eventStamp = events?
+            var eventList = events ?? new List<Event>();
+            var eventCount = eventList.Count;
+            var eventIds = string.Join(",", eventList.Select(e => e.id).OrderBy(id => id));
+            var eventStamp = eventList
                 .Select(e => e.updated_at)
                 .DefaultIfEmpty(DateTime.MinValue)
-                .Max() ?? DateTime.MinValue;
+                .Max();
 
             var services = site.orgnaisatinservice ?? new List<OrganisationServices>();
             var rooms = site.hospitality_rooms ?? new List<OrganisationRoom>();
@@ -35,6 +38,9 @@ namespace appointza.Utils
             var roomIds = string.Join(",", rooms.Select(r => r.id).OrderBy(id => id));
             var templateId = site.locationdetail?.templateid ?? 0;
             var htmlHash = ShortHash(templateHtml ?? site.template_html ?? "");
+            var hospHash = site.hospitality_profile != null
+                ? ShortHash(System.Text.Json.JsonSerializer.Serialize(site.hospitality_profile))
+                : "0";
 
             return string.Join(':',
                 site.locationdetail?.id ?? 0,
@@ -45,10 +51,14 @@ namespace appointza.Utils
                 $"r{roomCount}",
                 serviceStamp.ToString("O"),
                 roomStamp.ToString("O"),
+                $"e{eventCount}",
+                $"eid[{eventIds}]",
                 $"sid[{serviceIds}]",
                 $"rid[{roomIds}]",
                 $"t{templateId}",
-                $"h{htmlHash}");
+                $"h{htmlHash}",
+                $"hc{hospHash}",
+                "roomphotos1");
         }
 
         public static string ShortHash(string value)

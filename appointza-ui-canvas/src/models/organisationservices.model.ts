@@ -1,4 +1,6 @@
 export class OrganisationServices {
+  /** Server flag: this create was the organisation's first service, event, or room. */
+  is_first_catalog_item?: boolean
   id: number = 0
   prize: number = 0
   weekday_price: number = 0
@@ -41,7 +43,7 @@ export namespace OrganisationServices {
                 
 }
 
-export class comboids{
+class comboids{
   id:number=0;
   servicename:string=""
 }

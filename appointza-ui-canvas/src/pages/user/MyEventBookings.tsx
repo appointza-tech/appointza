@@ -29,9 +29,10 @@ import { Review, ReviewSelectReq } from "@/models/review.model";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
+import { track } from "@/lib/analytics";
 import { decodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
 import { formatEventDateLong, compareDateOnly, todayDateOnlyString } from "@/utils/eventDate.util";
-import { formatAppointzaDate, formatRoomStayStatus } from "@/utils/appointzaFormatters";
+import { formatAppointzaDate, formatAppointzaInr, formatRoomStayStatus } from "@/utils/appointzaFormatters";
 import { resolveNormalizedRoomStayState, todayIstIso } from "@/utils/customerDashboardStats.util";
 import { paymentLabel } from "@/utils/paymentLabel.util";
 import { cn } from "@/lib/utils";
@@ -101,7 +102,12 @@ const MyEventBookings: React.FC = () => {
         user_id: user.id,
         payment_status: "",
         check_in_status: "",
-        confirmation_status: ""
+        confirmation_status: "",
+        organisation_id: 0,
+        organisation_location_id: 0,
+        search: "",
+        skip: 0,
+        take: 0,
       };
 
       if (isRoomsPage) {
@@ -126,7 +132,8 @@ const MyEventBookings: React.FC = () => {
               organisation_id: 0,
               organisation_location_id: 0,
               status: "",
-              is_public: true
+              is_public: true,
+              include_past: true,
             };
             const eventData = await eventService.select(eventReq);
             if (eventData && eventData.length > 0) {
@@ -386,6 +393,7 @@ const MyEventBookings: React.FC = () => {
           };
         }),
       );
+      track("booking_cancelled", { booking_type: "room", org_id: cancelling.organisation_id || undefined });
       toast({ title: "Booking cancelled" });
       setRoomToCancel(null);
       setRoomCancelReason("");
@@ -482,7 +490,7 @@ const MyEventBookings: React.FC = () => {
       
       toast({
         title: "Booking Cancelled",
-        description: "Your event booking has been cancelled successfully.",
+        description: (track("booking_cancelled", { booking_type: "event" }), "Your event booking has been cancelled successfully."),
       });
       
       // Refresh bookings list
@@ -808,7 +816,7 @@ const MyEventBookings: React.FC = () => {
                               {room.total > 0 ? (
                                 <div>
                                   <span className="font-semibold text-gray-900">Amount:</span>{" "}
-                                  ₹{room.total.toLocaleString()}
+                                  {formatAppointzaInr(room.total)}
   
                               </div>
                               ) : null}
@@ -938,7 +946,7 @@ const MyEventBookings: React.FC = () => {
                             {booking.total_amount != null && booking.total_amount > 0 ? (
                               <div>
                                 <span className="font-semibold text-gray-900">Amount:</span>{" "}
-                                ₹{booking.total_amount.toLocaleString()}
+                                {formatAppointzaInr(booking.total_amount)}
 
                               </div>
                             ) : null}
@@ -1194,9 +1202,9 @@ const MyEventBookings: React.FC = () => {
                     {roomDetails.pay_at_property
                       ? "Pay at property"
                       : roomDetails.total > 0
-                        ? `₹${roomDetails.total.toLocaleString("en-IN")}${
+                        ? `${formatAppointzaInr(roomDetails.total)}${
                             roomDetails.balance > 0
-                              ? ` · ₹${roomDetails.balance.toLocaleString("en-IN")} due`
+                              ? ` · ${formatAppointzaInr(roomDetails.balance)} due`
                               : " · Paid"
                           }`
                         : "—"}

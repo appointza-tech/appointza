@@ -32,6 +32,7 @@ namespace appointza.Models
         public string template_html { get; set; } = "";
         public OrganisationHospitalityProfile? hospitality_profile { get; set; }
         public List<OrganisationRoom> hospitality_rooms { get; set; } = [];
+        public List<Review> public_reviews { get; set; } = [];
         /// <summary>Resolved facility display labels for {{#facilities}} template loops.</summary>
         public List<string> facilities { get; set; } = [];
     }

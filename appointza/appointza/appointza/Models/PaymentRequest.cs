@@ -10,6 +10,7 @@ namespace appointza.Models
         public string receipt { get; set; }
         public string? appointmentid { get; set; } // Optional: for existing appointments
         public long? eventid { get; set; } // Optional: for event bookings
+        public int? number_of_people { get; set; } // Optional: attendee count for event bookings (defaults to 1)
         public DateTime? appointmentdate { get; set; } // Required for weekend/weekday price calculation
         public List<SelectedService>? servicelist { get; set; } // Required for service-based pricing
     }

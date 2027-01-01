@@ -9,11 +9,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { OrganisationRoom, emptyRoom, normalizeOrganisationRoom } from "@/models/hospitality.model";
 import { hospitalityService } from "@/services/hospitality.service";
 import { organisationRoomsQueryKey } from "@/hooks/useOrganisationRooms";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   ROOM_PAGE_SIZE,
   useOrganisationRoomsInfinite,
 } from "@/hooks/useOrganisationRoomsInfinite";
 import { RoomEditorForm } from "@/components/organization/RoomEditorForm";
+import { RoomPhotos } from "@/components/public/RoomPhotos";
+import { roomPhotoName } from "@/utils/roomPhotos.util";
 import { ResponsiveEditSheet } from "@/components/organization/ResponsiveEditSheet";
 import { cloneRoom, defaultRoomCode, formatRoomTypeLabel } from "@/utils/roomAmenities.util";
 import {
@@ -264,6 +267,7 @@ export function RoomDefinitionsPanel({
       toast({ title: "Saved", description: "Room saved successfully." });
       setSaving(false);
       void queryClient.invalidateQueries({ queryKey: roomKey });
+      window.dispatchEvent(new CustomEvent("appointza:rooms-changed"));
 
       if (wasCreate && isRegisterCreateFlow()) {
         const returnTo = readRegisterCreateReturn() || BUSINESS_CREATE_PATH;
@@ -300,6 +304,7 @@ export function RoomDefinitionsPanel({
       const roomKey = organisationRoomsQueryKey(organisationId, locationId);
       await queryClient.invalidateQueries({ queryKey: roomKey });
       await queryClient.refetchQueries({ queryKey: roomKey });
+      window.dispatchEvent(new CustomEvent("appointza:rooms-changed"));
     } catch (error) {
       toast({
         title: "Delete failed",
@@ -394,6 +399,7 @@ export function RoomDefinitionsPanel({
                   if (e.key === "Enter" || e.key === " ") openEdit(room);
                 }}
               >
+                <RoomPhotos mainPhoto={room.main_photo} gallery={room.gallery_photos} name={roomPhotoName(room)} swipe className="mb-3" />
                 <p className="text-[14px] font-semibold text-[#1a1a1a]">Room {room.room_number}</p>
                 <p className="mt-0.5 text-[12px] capitalize text-[#667085]">
                   {room.room_name || formatRoomTypeLabel(room.room_type)} · Floor {room.floor_number}
@@ -413,8 +419,8 @@ export function RoomDefinitionsPanel({
                 ) : null}
                 <p className="mt-2 text-[13px] text-[#344054]">
                   {room.pricing.weekend_price > 0
-                    ? `Weekday ₹${room.pricing.price_per_night.toLocaleString("en-IN")} · Weekend ₹${room.pricing.weekend_price.toLocaleString("en-IN")}/night`
-                    : `₹${room.pricing.price_per_night.toLocaleString("en-IN")}/night`}{" "}
+                    ? `Weekday ${formatAppointzaInr(room.pricing.price_per_night)} · Weekend ${formatAppointzaInr(room.pricing.weekend_price)}/night`
+                    : `${formatAppointzaInr(room.pricing.price_per_night)}/night`}{" "}
                   · up to {room.capacity.total_guests} guests
                 </p>
                 <span className={cn(org.btnOutline, "mt-3 pointer-events-none")}>Edit room</span>

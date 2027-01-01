@@ -3,10 +3,10 @@ import { Staff, StaffSelectReq, StaffDeleteReq, StaffUser } from '@/models/staff
 import { StaffService } from '@/services/staff.service';
 import { useToast } from '@/hooks/use-toast';
 
-export const staffQueryKey = (organizationId?: number) =>
+const staffQueryKey = (organizationId?: number) =>
   ['staff', organizationId ?? 0] as const;
 
-export async function fetchOrganisationStaff(organizationId: number): Promise<StaffUser[]> {
+async function fetchOrganisationStaff(organizationId: number): Promise<StaffUser[]> {
   if (!organizationId) return [];
   const staffService = new StaffService();
   const req = new StaffSelectReq();

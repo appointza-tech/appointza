@@ -32,11 +32,11 @@ public class ReportSqlQueryValidatorTests
     }
 
     [Fact]
-    public void Validate_warns_when_org_filter_missing()
+    public void Validate_rejects_when_org_filter_missing()
     {
         var result = ReportSqlQueryValidator.Validate("SELECT id FROM organisation");
-        Assert.True(result.is_valid);
-        Assert.NotEmpty(result.warnings);
+        Assert.False(result.is_valid);
+        Assert.Contains(result.errors, error => error.Contains("@OrgId", StringComparison.Ordinal));
     }
 
     [Fact]

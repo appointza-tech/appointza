@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
 import UserSidebar from "./UserSidebar";
 import UserBottomNav from "./UserBottomNav";
 import { Seo } from "@/components/Seo";
@@ -16,7 +15,6 @@ const UserLayout: React.FC<UserLayoutProps> = ({ children }) => {
   const isMobile = useIsMobile();
   const insets = useSafeArea();
   const isNative = Capacitor.isNativePlatform();
-  const location = useLocation();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
@@ -31,14 +29,7 @@ const UserLayout: React.FC<UserLayoutProps> = ({ children }) => {
     window.addEventListener("user-sidebar-toggle", handler as EventListener);
     return () => window.removeEventListener("user-sidebar-toggle", handler as EventListener);
   }, []);
-  
-  // Campusza has its own product layout.
-  const hideLayout = location.pathname.startsWith("/campusza");
-  
-  if (hideLayout) {
-    return <>{children}</>;
-  }
-  
+
   return (
     <div className="app-shell min-h-screen bg-[#f5f7f9] safe-area-sides">
       <Seo title="My account" description="Appointza customer workspace." noindex />

@@ -1,9 +1,20 @@
 import axios, { AxiosRequestHeaders } from 'axios';
 import { isUnauthorizedApiError } from '@/utils/apiAuth.util';
 import { getAuthToken } from '@/utils/authSession.util';
+import { trackApiError } from '@/lib/analytics';
+
+function reportApiErrorIfNeeded(url: string, error: unknown) {
+  if (axios.isCancel(error)) return;
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  if (typeof status === 'number' && status >= 400) {
+    trackApiError(url, status);
+  }
+}
 
 function notifySessionExpiredIfNeeded(error: unknown) {
   if (!isUnauthorizedApiError(error)) return;
+  // Anonymous visitors have no session to expire; a 401 on a public read must not bounce them to login.
+  if (!getAuthToken()) return;
   window.dispatchEvent(
     new CustomEvent<{ returnPath: string }>('appointza:session-expired', {
       detail: { returnPath: window.location.pathname + window.location.search },
@@ -30,7 +41,7 @@ export class AxiosHelperUtils {
   async get<T>(
     url: string,
     skipAuthorization: boolean = false,
-    headers: AxiosRequestHeaders = {},
+    headers: Record<string, string> = {},
     config?: { signal?: AbortSignal; timeout?: number },
   ) {
     headers = this.createAuthorizationHeader(headers, skipAuthorization);
@@ -42,6 +53,7 @@ export class AxiosHelperUtils {
       });
       return response.data;
     } catch (error) {
+      reportApiErrorIfNeeded(url, error);
       notifySessionExpiredIfNeeded(error);
       throw error;
     }
@@ -50,7 +62,7 @@ export class AxiosHelperUtils {
   async delete<T>(
     url: string,
     skipAuthorization: boolean = false,
-    headers: AxiosRequestHeaders = {},
+    headers: Record<string, string> = {},
   ) {
     headers = this.createAuthorizationHeader(headers, skipAuthorization);
     try {
@@ -59,6 +71,7 @@ export class AxiosHelperUtils {
       });
       return response.data;
     } catch (error) {
+      reportApiErrorIfNeeded(url, error);
       notifySessionExpiredIfNeeded(error);
       throw error;
     }
@@ -68,7 +81,7 @@ export class AxiosHelperUtils {
     url: string,
     data: any,
     skipAuthorization: boolean = false,
-    headers: AxiosRequestHeaders = {},
+    headers: Record<string, string> = {},
     config?: { timeout?: number },
   ) {
     // If data is FormData, don't set Content-Type - let axios set it automatically
@@ -87,6 +100,7 @@ export class AxiosHelperUtils {
       });
       return response.data;
     } catch (error) {
+      reportApiErrorIfNeeded(url, error);
       notifySessionExpiredIfNeeded(error);
       throw error;
     }
@@ -96,7 +110,7 @@ export class AxiosHelperUtils {
     url: string,
     data: any,
     skipAuthorization: boolean = false,
-    headers: AxiosRequestHeaders = {},
+    headers: Record<string, string> = {},
   ) {
     headers = this.createAuthorizationHeader(headers, skipAuthorization);
     try {
@@ -105,6 +119,7 @@ export class AxiosHelperUtils {
       });
       return response.data;
     } catch (error) {
+      reportApiErrorIfNeeded(url, error);
       notifySessionExpiredIfNeeded(error);
       throw error;
     }
@@ -114,7 +129,7 @@ export class AxiosHelperUtils {
     url: string,
     data: any,
     skipAuthorization: boolean = false,
-    headers: AxiosRequestHeaders = {},
+    headers: Record<string, string> = {},
   ) {
     headers = this.createAuthorizationHeader(headers, skipAuthorization);
     try {
@@ -123,6 +138,7 @@ export class AxiosHelperUtils {
       });
       return response.data;
     } catch (error) {
+      reportApiErrorIfNeeded(url, error);
       notifySessionExpiredIfNeeded(error);
       throw error;
     }

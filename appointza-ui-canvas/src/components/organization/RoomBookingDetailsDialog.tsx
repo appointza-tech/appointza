@@ -41,6 +41,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import {
   formatAppointzaDate,
   formatAppointzaDateTime,
+  formatAppointzaInr,
   formatAppointzaTime,
   formatRoomStayStatus,
   parseAppointzaDateTime,
@@ -66,7 +67,7 @@ type RoomBookingDetailsDialogProps = {
 };
 
 function formatInr(amount: number) {
-  return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  return `${formatAppointzaInr(amount)}`;
 }
 
 function formatEventTime(value?: string) {
@@ -325,10 +326,13 @@ export default function RoomBookingDetailsDialog({
 
         <div className="space-y-5 text-sm">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge className={statusClassName(room.status)}>{statusLabel(room.status)}</Badge>
-            <Badge variant="outline">
-              {activeStay?.status ? `Stay: ${formatRoomStayStatus(activeStay.status, activeStay.closed)}` : "Room stay"}
-            </Badge>
+            {activeStay?.status ? (
+              <Badge className={statusClassName(activeStay.status)}>
+                {formatRoomStayStatus(activeStay.status, activeStay.closed)}
+              </Badge>
+            ) : (
+              <Badge className={statusClassName(room.status)}>{statusLabel(room.status)}</Badge>
+            )}
             {effectiveBookingId ? (
               <Badge variant="secondary">Ref {roomBookingReference(displayRoom)}</Badge>
             ) : null}

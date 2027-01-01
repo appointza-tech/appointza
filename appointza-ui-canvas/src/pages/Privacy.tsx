@@ -7,286 +7,246 @@ const Privacy = () => {
     <div className="min-h-screen bg-gray-50">
       <Seo
         title="Privacy Policy"
-        description="Appointza privacy policy."
+        description="How Appointza Technology (OPC) Private Limited collects, uses, and protects personal data."
         canonical="https://appointza.com/privacy"
       />
-      
+
       <Header />
-      
+
       <main className="pt-24 pb-16 px-4">
         <div className="container mx-auto max-w-4xl">
           <div className="bg-white rounded-lg shadow-lg p-8">
-            <h1 className="text-3xl font-bold text-appointza-navy mb-2">Privacy Policy for Appointza</h1>
-            <p className="text-gray-600 mb-8">Effective Date: January 15, 2025 | Last Updated: September 27, 2026</p>
-            
-            <div className="space-y-8">
+            <h1 className="text-3xl font-bold text-appointza-navy mb-2">Privacy Policy</h1>
+            <p className="text-gray-600 mb-8">
+              Effective Date: 1 January 2027 | Last Updated: 1 January 2027
+            </p>
+
+            <div className="space-y-8 text-gray-700 leading-relaxed">
               <section>
-                <p className="text-gray-700 leading-relaxed mb-6">
-                  This Privacy Policy explains how Appointza Technology (OPC) Private Limited ("Appointza", "we", "our", or "us") collects, uses, discloses, and protects your information when you use our website, mobile application, and related services (collectively, the "Services"). By using our Services, you agree to the collection and use of information in accordance with this policy.
+                <p>
+                  This Privacy Policy explains how Appointza Technology (OPC) Private Limited
+                  (“Appointza”, “we”, “our”, or “us”) collects, uses, shares, and protects personal
+                  data when businesses and customers use https://appointza.com, our Android/iOS apps,
+                  organisation booking websites, and related services (together, the “Services”).
+                </p>
+                <p className="mt-4">
+                  Appointza is an appointment, event, and room-stay booking platform for businesses in
+                  India. We process personal data in accordance with the Digital Personal Data
+                  Protection Act, 2023, the Information Technology Act, 2000, and other applicable
+                  Indian law.
+                </p>
+                <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                  Owner review: confirm the grievance officer name, email, and postal address in
+                  section 14 before publishing. Those fields are marked as placeholders.
                 </p>
               </section>
 
               <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">1. Information We Collect</h2>
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">Personal Information</h3>
-                    <p className="text-gray-700 leading-relaxed mb-2">
-                      We collect information you provide directly to us, including:
-                    </p>
-                    <ul className="list-disc list-inside text-gray-700 space-y-1 ml-4">
-                      <li>Name, email address, phone number, and contact information</li>
-                      <li>Business details (for service providers)</li>
-                      <li>Appointment booking information and preferences</li>
-                      <li>Payment information (processed securely through third-party providers)</li>
-                      <li>Account credentials and profile information</li>
-                    </ul>
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">Usage Information</h3>
-                    <p className="text-gray-700 leading-relaxed mb-2">
-                      We automatically collect information about how you use our Services:
-                    </p>
-                    <ul className="list-disc list-inside text-gray-700 space-y-1 ml-4">
-                      <li>Appointment booking history and patterns</li>
-                      <li>Service preferences and interactions</li>
-                      <li>Device information and browser type</li>
-                      <li>IP address and location data</li>
-                      <li>App usage statistics and performance data</li>
-                    </ul>
-                  </div>
-                </div>
-              </section>
-
-              <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">2. How We Use Your Information</h2>
-                <p className="text-gray-700 leading-relaxed mb-4">We use the collected information to:</p>
-                <ul className="list-disc list-inside text-gray-700 space-y-2">
-                  <li>Provide, maintain, and improve our Services</li>
-                  <li>Process appointments, bookings, and payments</li>
-                  <li>Send appointment confirmations, reminders, and notifications</li>
-                  <li>Provide customer support and respond to inquiries</li>
-                  <li>Personalize your experience and recommend relevant services</li>
-                  <li>Analyze usage patterns to improve our platform</li>
-                  <li>Comply with legal obligations and prevent fraud</li>
-                  <li>Communicate important updates about our Services</li>
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">1. Who this policy covers</h2>
+                <ul className="list-disc list-inside space-y-2">
+                  <li>Customers who browse, book, pay, or manage appointments, events, or stays.</li>
+                  <li>Organisation owners and staff who run a business on Appointza.</li>
+                  <li>Visitors to Appointza marketing pages and public organisation websites.</li>
                 </ul>
               </section>
 
               <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">3. Information Sharing and Disclosure</h2>
-                <p className="text-gray-700 leading-relaxed mb-4">We may share your information in the following circumstances:</p>
-                <ul className="list-disc list-inside text-gray-700 space-y-2">
-                  <li><strong>With Service Providers:</strong> When you book appointments, we share necessary information with the business/service provider</li>
-                  <li><strong>With Third-Party Partners:</strong> Payment processors, analytics providers, and other service providers who assist in operating our platform</li>
-                  <li><strong>Legal Requirements:</strong> When required by law, court order, or to protect our rights and safety</li>
-                  <li><strong>Business Transfers:</strong> In connection with mergers, acquisitions, or sale of assets</li>
-                  <li><strong>With Your Consent:</strong> For any other purpose with your explicit permission</li>
-                </ul>
-              </section>
-
-              <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">4. Data Security</h2>
-                <p className="text-gray-700 leading-relaxed mb-4">
-                  We implement comprehensive security measures to protect your personal information:
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">2. Data we collect</h2>
+                <h3 className="text-lg font-medium text-gray-900 mb-2">Account and contact data</h3>
+                <p>
+                  Name, mobile number, email address, login credentials or OTP verification records,
+                  profile photo, and organisation or staff role.
                 </p>
-                <ul className="list-disc list-inside text-gray-700 space-y-2">
-                  <li>End-to-end encryption for sensitive data transmission</li>
-                  <li>Secure servers with regular security audits</li>
-                  <li>Access controls and authentication protocols</li>
-                  <li>Regular security assessments and updates</li>
-                  <li>Employee training on data protection practices</li>
-                </ul>
-              </section>
-
-              <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">5. Data Retention</h2>
-                <p className="text-gray-700 leading-relaxed">
-                  We retain your personal information for as long as necessary to provide our Services and fulfill the purposes outlined in this policy. 
-                  We may retain certain information for longer periods as required by law, for legitimate business purposes, or to resolve disputes. 
-                  When we no longer need your information, we will securely delete or anonymize it.
+                <h3 className="text-lg font-medium text-gray-900 mb-2 mt-4">Booking and business data</h3>
+                <p>
+                  Service, event, and room booking details; dates and slots; guest counts; notes;
+                  invoices; loyalty activity; and support messages.
+                </p>
+                <h3 className="text-lg font-medium text-gray-900 mb-2 mt-4">Customer data of businesses</h3>
+                <p>
+                  When a business uses Appointza, it may store its own customer records, enquiry
+                  details, visit history, and communication preferences. For that customer data the
+                  business is the data fiduciary / controller, and Appointza processes the data on
+                  the business’s instructions to provide the Services.
+                </p>
+                <h3 className="text-lg font-medium text-gray-900 mb-2 mt-4">Payment data</h3>
+                <p>
+                  Online payments are processed by Razorpay. Appointza receives payment status,
+                  amount, currency (INR), and Razorpay payment or order identifiers. We do not store
+                  full card numbers, CVV, UPI PIN, or net-banking passwords.
+                </p>
+                <h3 className="text-lg font-medium text-gray-900 mb-2 mt-4">Messages</h3>
+                <p>
+                  We send transactional WhatsApp, SMS, email, and push messages such as OTPs, booking
+                  confirmations, reminders, and cancellation notices. If a business enables campaigns,
+                  we process the audience list and delivery status needed to send those messages.
+                </p>
+                <h3 className="text-lg font-medium text-gray-900 mb-2 mt-4">Device, cookie, and analytics data</h3>
+                <p>
+                  IP address, browser or device type, pages viewed, referring URL, and approximate
+                  location derived from IP. We use cookies and similar technologies for login,
+                  security, preferences, and analytics.
                 </p>
               </section>
 
               <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">6. Your Rights and Choices</h2>
-                <p className="text-gray-700 leading-relaxed mb-4">You have the following rights regarding your personal information:</p>
-                <ul className="list-disc list-inside text-gray-700 space-y-2">
-                  <li><strong>Access:</strong> Request a copy of the personal information we hold about you</li>
-                  <li><strong>Correction:</strong> Update or correct inaccurate personal information</li>
-                  <li><strong>Deletion:</strong> Request deletion of your personal information (subject to legal requirements)</li>
-                  <li><strong>Portability:</strong> Request transfer of your data to another service provider</li>
-                  <li><strong>Opt-out:</strong> Unsubscribe from marketing communications</li>
-                  <li><strong>Objection:</strong> Object to processing of your personal information for certain purposes</li>
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">3. Why we use personal data</h2>
+                <ul className="list-disc list-inside space-y-2">
+                  <li>To create and secure accounts, and to verify mobile numbers.</li>
+                  <li>To show availability and complete appointments, events, and stays.</li>
+                  <li>To process payments, refunds, credits, and subscription billing.</li>
+                  <li>To send transactional WhatsApp, SMS, email, and push notifications.</li>
+                  <li>To provide dashboards, reports, CRM, and staff access for the organisation.</li>
+                  <li>To prevent fraud, abuse, and security incidents.</li>
+                  <li>To measure product usage and improve the Services.</li>
+                  <li>To comply with law, tax, accounting, and lawful requests.</li>
                 </ul>
-                <p className="text-gray-700 leading-relaxed mt-4">
-                  To exercise these rights, please contact us using the information provided in the "Contact Us" section.
-                  To delete your Appointza account and request removal of associated personal data, visit{" "}
+              </section>
+
+              <section>
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">4. Legal bases</h2>
+                <p>
+                  We process personal data with consent where required, to perform a contract or
+                  booking, to comply with law, and for legitimate uses permitted under Indian law,
+                  such as securing the platform and preventing fraud.
+                </p>
+              </section>
+
+              <section>
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">5. How we share data</h2>
+                <ul className="list-disc list-inside space-y-2">
+                  <li>With the business you book with, so they can fulfil the appointment, event, or stay.</li>
+                  <li>With Razorpay and banks or UPI apps involved in a payment you start.</li>
+                  <li>With WhatsApp/Meta, SMS, email, Firebase, and push providers that deliver messages.</li>
+                  <li>With analytics providers such as Google Analytics and Microsoft Clarity, where enabled.</li>
+                  <li>With hosting, storage, and infrastructure providers that operate the Services.</li>
+                  <li>When required by law, court order, or to protect rights, safety, and security.</li>
+                  <li>In a merger, financing, or sale of assets, subject to this policy.</li>
+                </ul>
+                <p className="mt-4">We do not sell personal data.</p>
+              </section>
+
+              <section>
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">6. Cookies and analytics</h2>
+                <p>
+                  Essential cookies keep you signed in and protect forms. Analytics cookies and
+                  similar tools help us understand which pages are used. Marketing tags, including
+                  Google Ads conversion tags, fire only after a real completed action such as a
+                  successful registration. You can control cookies in your browser. Blocking some
+                  cookies may limit login or booking features.
+                </p>
+              </section>
+
+              <section>
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">7. Retention</h2>
+                <p>
+                  We keep account and booking records for as long as the account is active and as
+                  needed to provide the Services, resolve disputes, prevent fraud, and meet tax or
+                  legal retention duties. Payment references are kept for reconciliation. Message
+                  delivery logs are kept for a limited operational period. When data is no longer
+                  required, we delete or anonymise it, unless law requires a longer hold.
+                </p>
+              </section>
+
+              <section>
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">8. Security</h2>
+                <p>
+                  We use HTTPS, access controls, and role checks for owner, staff, and customer
+                  screens. Staff access is limited by the organisation’s permission flags. No method
+                  of transmission or storage is completely secure, and we will notify affected users
+                  and authorities where Indian law requires it.
+                </p>
+              </section>
+
+              <section>
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">9. Your rights</h2>
+                <p>Subject to Indian law, you may request to:</p>
+                <ul className="list-disc list-inside space-y-2 mt-2">
+                  <li>Access a summary of personal data we hold about you.</li>
+                  <li>Correct inaccurate or incomplete data.</li>
+                  <li>Withdraw consent for optional processing, such as marketing messages.</li>
+                  <li>Delete your account and associated personal data, subject to legal retention.</li>
+                  <li>Nominate another person to exercise rights in the event of death or incapacity.</li>
+                  <li>Raise a grievance about our handling of your data.</li>
+                </ul>
+                <p className="mt-4">
+                  To delete your Appointza account, visit{" "}
                   <a href="https://appointza.com/delete-account" className="font-medium text-appointza-teal underline">
                     appointza.com/delete-account
                   </a>
-                  .
+                  . If a business holds your booking record, you may also contact that business.
                 </p>
               </section>
 
               <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">7. Cookies and Tracking Technologies</h2>
-                <p className="text-gray-700 leading-relaxed mb-4">
-                  We use cookies and similar tracking technologies to enhance your experience:
-                </p>
-                <ul className="list-disc list-inside text-gray-700 space-y-2">
-                  <li><strong>Essential Cookies:</strong> Required for basic functionality of our Services</li>
-                  <li><strong>Analytics Cookies:</strong> Help us understand how you use our platform</li>
-                  <li><strong>Preference Cookies:</strong> Remember your settings and preferences</li>
-                  <li><strong>Marketing Cookies:</strong> Used to deliver relevant advertisements</li>
-                </ul>
-                <p className="text-gray-700 leading-relaxed mt-4">
-                  You can control cookie settings through your browser preferences, though some features may not function properly if cookies are disabled.
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">10. Children</h2>
+                <p>
+                  The Services are intended for users aged 18 or older. We do not knowingly collect
+                  personal data from children. If you believe a child has provided data, contact us
+                  and we will delete it where required.
                 </p>
               </section>
 
               <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">8. Third-Party Services</h2>
-                <p className="text-gray-700 leading-relaxed">
-                  Our Services may integrate with third-party services such as payment processors, calendar applications, and analytics providers. 
-                  These services have their own privacy policies and data practices. We encourage you to review their privacy policies to understand how they handle your information. 
-                  We are not responsible for the privacy practices of these third-party services.
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">11. Cross-border processing</h2>
+                <p>
+                  Some processors, such as cloud, analytics, or messaging providers, may process data
+                  outside India. Where that happens, we use providers that offer contractual and
+                  security safeguards appropriate to the data.
                 </p>
               </section>
 
               <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">9. Children's Privacy</h2>
-                <p className="text-gray-700 leading-relaxed">
-                  Our Services are not intended for children under 18 years of age. We do not knowingly collect personal information from children under 18. 
-                  If you are a parent or guardian and believe your child has provided us with personal information, please contact us immediately. 
-                  If we discover that we have collected information from a child under 18, we will take steps to delete such information promptly.
-                </p>
-              </section>
-
-              <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">10. International Data Transfers</h2>
-                <p className="text-gray-700 leading-relaxed">
-                  Your information may be transferred to and processed in countries other than your country of residence. 
-                  We ensure that such transfers comply with applicable data protection laws and implement appropriate safeguards, 
-                  including standard contractual clauses and adequacy decisions, to protect your personal information during international transfers.
-                </p>
-              </section>
-
-              <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">11. Changes to This Privacy Policy</h2>
-                <p className="text-gray-700 leading-relaxed">
-                  We may update this Privacy Policy from time to time to reflect changes in our practices or applicable laws. 
-                  We will notify you of any material changes by posting the updated policy on our website and updating the "Last Updated" date. 
-                  We encourage you to review this Privacy Policy periodically to stay informed about how we protect your information.
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">12. Changes</h2>
+                <p>
+                  We may update this policy. The “Last Updated” date will change when we do. Material
+                  changes will be posted on this page.
                 </p>
               </section>
 
               <section>
                 <h2 className="text-2xl font-semibold text-appointza-navy mb-4">
-                  12. Napz Destination Alarm (com.wakemethere)
+                  13. Napz Destination Alarm (com.wakemethere)
                 </h2>
-                <div className="space-y-4 text-gray-700 leading-relaxed">
-                  <p>
-                    Napz is a destination arrival-alarm application published by Appointza Technology
-                    (OPC) Private Limited under the Android package name <strong>com.wakemethere</strong>.
-                    The following terms describe how Napz handles location and account information.
-                  </p>
-
-                  <div>
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">Location data and purpose</h3>
-                    <p>
-                      Napz collects and uses precise location data to determine your current location,
-                      calculate your distance from a destination you select, show your position on the
-                      map, save a current place when requested, and trigger your destination arrival
-                      alarm when you enter the selected alert radius.
-                    </p>
-                  </div>
-
-                  <div>
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">Background location</h3>
-                    <p>
-                      During an active trip, Napz continues collecting precise location in the
-                      background, including when the app is minimized, the screen is off, or the app is
-                      closed where Android allows. Background collection is used to calculate distance
-                      and trigger the arrival alarm, and stops when you stop the trip or the trip ends.
-                    </p>
-                  </div>
-
-                  <div>
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">
-                      On-device processing and map providers
-                    </h3>
-                    <p>
-                      Continuous trip GPS used for distance checks and arrival alarms is processed on
-                      your device and is not uploaded to Napz servers. When you use map, place-search,
-                      or place-name features, Napz may transmit your search text, current location,
-                      selected map coordinates, or search-location bias to Google Maps, Google Places,
-                      Google Geocoding, or OpenStreetMap Nominatim to provide the feature you requested.
-                      Napz does not use location data for advertising or marketing.
-                    </p>
-                  </div>
-
-                  <div>
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">Permissions and consent</h3>
-                    <p>
-                      Napz presents an in-app location disclosure and requires an affirmative
-                      “Agree &amp; Continue” action before requesting Android location permission.
-                      Foreground permission is requested when you use a location feature. A separate
-                      background-location disclosure is shown before background permission is requested
-                      for an active trip. You may deny or revoke permissions in Android Settings.
-                    </p>
-                  </div>
-
-                  <div id="napz-account-deletion">
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">
-                      Account information, retention, and deletion
-                    </h3>
-                    <p>
-                      If you sign in with Google, Napz may store your name, email address, profile photo,
-                      and optional profile fields through Firebase Authentication and Firestore. Saved
-                      places and active-trip state are stored on your device until you delete them, stop
-                      the trip, clear app data, or uninstall Napz. Napz does not store the continuous
-                      trip GPS stream in Firebase.
-                    </p>
-                    <p className="mt-2">
-                      You can request account deletion from the Napz Account screen. This stops active
-                      tracking and permanently deletes the Firebase account, Firestore profile and
-                      login records controlled by Napz, and local app data. You may also
-                      request deletion outside the app by emailing <strong>appointza@gmail.com</strong>
-                      with the subject “Napz Account Deletion” and the email address associated with the
-                      account. Information may be retained only where required for security, fraud
-                      prevention, dispute resolution, or legal obligations.
-                    </p>
-                  </div>
-
-                  <div>
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">Napz privacy contact</h3>
-                    <p>
-                      For Napz privacy questions, data-access requests, or deletion requests, email
-                      <strong> appointza@gmail.com</strong> or use the company contact details below.
-                    </p>
-                  </div>
-                </div>
+                <p>
+                  Napz is a separate destination arrival-alarm app published by Appointza Technology
+                  (OPC) Private Limited. Precise trip location used for arrival alarms is processed
+                  on the device. Map search may send the query and coordinates to Google Maps,
+                  Places, Geocoding, or OpenStreetMap Nominatim. Napz account deletion is available
+                  in the Napz Account screen or by emailing appointza@gmail.com with the subject
+                  “Napz Account Deletion”.
+                </p>
               </section>
 
               <section>
-                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">13. Contact Us</h2>
-                <p className="text-gray-700 leading-relaxed">
-                  If you have any questions, concerns, or requests regarding this Privacy Policy or our data practices, please contact us:
-                  <br /><br />
-                  <strong>APPOINTZA TECHNOLOGY (OPC) PRIVATE LIMITED</strong><br />
-                  83A/7, CUDDALORE MAIN ROAD OPP.TO AISWARIYA HOME NEEDS, 2ND FLOOR, PANRUTI, Panruti, Panruti,<br />
-                  Cuddalore- 607106, Tamil Nadu<br /><br />
-                  📧 Email: appointza@gmail.com<br />
-                  📞 Phone: +91-9080539126<br />
-                  🌐 Website: www.appointza.com
+                <h2 className="text-2xl font-semibold text-appointza-navy mb-4">14. Grievance contact</h2>
+                <p>
+                  For privacy questions, access or deletion requests, or complaints, contact:
+                </p>
+                <p className="mt-4">
+                  <strong>APPOINTZA TECHNOLOGY (OPC) PRIVATE LIMITED</strong>
+                  <br />
+                  83A/7, Cuddalore Main Road, Opp. Aiswariya Home Needs, 2nd Floor, Panruti,
+                  Cuddalore 607106, Tamil Nadu, India
+                  <br />
+                  Email: appointza@gmail.com
+                  <br />
+                  Phone: +91-9080539126
+                </p>
+                <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                  [PLACEHOLDER — owner to confirm] Grievance Officer name: _______________________
+                  <br />
+                  [PLACEHOLDER — owner to confirm] Grievance Officer email: _______________________
+                  <br />
+                  We will acknowledge grievances and respond within the timelines required by Indian
+                  law.
                 </p>
               </section>
             </div>
           </div>
         </div>
       </main>
-      
+
       <Footer />
     </div>
   );

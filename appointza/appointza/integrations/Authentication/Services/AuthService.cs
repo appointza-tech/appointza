@@ -4,6 +4,7 @@ using appointza.Services;
 using appointza.Authentication.Models;
 using appointza.Sms.Services;
 using appointza.Sms.Models;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -30,6 +31,7 @@ namespace appointza.Authentication.Services
         private readonly OrganisationReferralService organisationReferralService;
         private readonly UserProductProfileService productProfileService;
         private readonly NapzService napzService;
+        private readonly IMemoryCache otpCache;
 
         public AuthService(
             IDbProvider dbprovider,
@@ -45,7 +47,8 @@ namespace appointza.Authentication.Services
             UsersService usersService,
             OrganisationReferralService organisationReferralService,
             UserProductProfileService productProfileService,
-            NapzService napzService)
+            NapzService napzService,
+            IMemoryCache otpCache)
         {
             this.dbprovider = dbprovider;
             this.querybuilderprovider = querybuilderprovider;
@@ -61,6 +64,7 @@ namespace appointza.Authentication.Services
             this.organisationReferralService = organisationReferralService;
             this.productProfileService = productProfileService;
             this.napzService = napzService;
+            this.otpCache = otpCache;
         }
 
         public UsersContext JwtTokenToUserContext(string token)
@@ -97,6 +101,8 @@ namespace appointza.Authentication.Services
                     // Absent on tokens issued before the claim existed.
                     issuperadmin = string.Equals(jwtToken.Claims.FirstOrDefault(x => x.Type == "issuperadmin")?.Value, "true", StringComparison.OrdinalIgnoreCase),
                 };
+                usercontext.isStaff = string.Equals(jwtToken.Claims.FirstOrDefault(x => x.Type == "isstaff")?.Value, "true", StringComparison.OrdinalIgnoreCase)
+                    || (usercontext.organisationid <= 0 && usercontext.organisationlocationid > 0);
             }
             catch (SecurityTokenExpiredException)
             {
@@ -131,6 +137,7 @@ namespace appointza.Authentication.Services
                 new Claim("organisationlocationid", req.organisationlocationid.ToString()),
                 new Claim("organisationlocationname", ClaimVal(req.organisationlocationname)),
                 new Claim("issuperadmin", req.issuperadmin ? "true" : "false"),
+                new Claim("isstaff", req.isstaff ? "true" : "false"),
             };
 
             var token = new JwtSecurityToken(
@@ -158,6 +165,7 @@ namespace appointza.Authentication.Services
             binary.Append(req.editandviewTemplates ? "1" : "0");
             binary.Append(req.editandviewPaymentSettings ? "1" : "0");
             binary.Append(req.editandviewBusinessvalues ? "1" : "0");
+            binary.Append(req.editandviewSocial ? "1" : "0");
             var hex = BinaryToHex(binary.ToString());
             return hex;
         }
@@ -181,6 +189,7 @@ namespace appointza.Authentication.Services
             result.editandviewTemplates = queue.Dequeue().ToString() == "1";
             result.editandviewPaymentSettings = queue.Dequeue().ToString() == "1";
             result.editandviewBusinessvalues = queue.Dequeue().ToString() == "1";
+            result.editandviewSocial = queue.Count > 0 && queue.Dequeue().ToString() == "1";
 
             return result;
         }
@@ -229,9 +238,15 @@ namespace appointza.Authentication.Services
 
         public string GenerateRandomNumber()
         {
-            Random random = new Random();
-            int randomNumber = random.Next(100000, 1000000);
-            return randomNumber.ToString();
+            return OtpGuard.CreateCode();
+        }
+
+        async Task ClearUserOtp(IDb db, long userId)
+        {
+            var command = db.GetCommand("UPDATE Users SET otp = '', otpexpirationtime = @now WHERE id = @id");
+            db.AddParameter(command, "now", DbTypes.Types.DateTime).Value = DateTime.UtcNow;
+            db.AddParameter(command, "id", DbTypes.Types.Long).Value = userId;
+            await db.ExecuteNonQuery(command);
         }
 
         /// <summary>Digits only, last 10 (strips leading 91 / country code for Indian numbers).</summary>
@@ -332,6 +347,10 @@ namespace appointza.Authentication.Services
             if (normalizedMobile.Length != 10)
             {
                 throw new AppException(AppException.ErrorCodes.BadRequest, "Enter a valid 10-digit mobile number.");
+            }
+            if (!OtpGuard.TryBeginSend(otpCache, normalizedMobile, requeststate.RemoteIp, DateTime.UtcNow))
+            {
+                throw new AppException(AppException.ErrorCodes.BadRequest, "Too many OTP requests. Try again later.");
             }
             req.usermobile = normalizedMobile;
 
@@ -574,6 +593,11 @@ namespace appointza.Authentication.Services
                 throw new AppException(AppException.ErrorCodes.BadRequest, "Enter a valid 10-digit mobile number.");
             }
 
+            if (!OtpGuard.TryBeginSend(otpCache, mobile, requeststate.RemoteIp, DateTime.UtcNow))
+            {
+                throw new AppException(AppException.ErrorCodes.BadRequest, "Too many OTP requests. Try again later.");
+            }
+
             var user = await FindUserByMobileTransaction(db, mobile);
 
             if (user == null)
@@ -655,14 +679,21 @@ namespace appointza.Authentication.Services
             {
                 throw new AppException(AppException.ErrorCodes.UsersNotFound);
             }
-            if (user.otpexpirationtime.CompareTo(DateTime.UtcNow) < 0)
+            if (user.otpexpirationtime.CompareTo(DateTime.UtcNow) < 0 || OtpGuard.IsLocked(otpCache, mobile))
             {
                 throw new AppException(AppException.ErrorCodes.OtpExpired);
             }
-            if (user.otp != req.otp)
+            if (!B2BClientAuthenticator.FixedEquals(user.otp, req.otp))
             {
+                if (OtpGuard.RegisterFailure(otpCache, mobile, DateTime.UtcNow))
+                {
+                    await ClearUserOtp(db, user.id);
+                }
                 throw new AppException(AppException.ErrorCodes.OtpInvalid);
             }
+
+            OtpGuard.Clear(otpCache, mobile);
+            await ClearUserOtp(db, user.id);
 
             var organisation = new Organisation();
             if (user.organisationid > 0)
@@ -750,7 +781,8 @@ namespace appointza.Authentication.Services
                 organisationname = organisation?.name ?? "",
                 organisationlocationid = organisationlocation?.id ?? 0,
                 organisationlocationname = organisationlocation?.name ?? "",
-                issuperadmin = user.isfactory
+                issuperadmin = user.isfactory,
+                isstaff = isStaff
             });
 
             return result;
@@ -838,13 +870,15 @@ namespace appointza.Authentication.Services
                 throw new AppException(AppException.ErrorCodes.BadRequest, "Organisation location not found");
             }
 
+            var refreshIsStaff = user.locationid > 0 && user.organisationid == 0;
             result.userid = user.id;
             result.usermobile = user.mobile;
             result.username = user.name;
             result.useremail = user.email;
             result.profileimage = user.profileimage;
             result.userpermission = user.attributes.permission;
-            result.organisationid = organisation.id;
+            result.isStaff = refreshIsStaff;
+            result.organisationid = refreshIsStaff ? 0 : organisation.id;
             result.organisationlocationid = organisationlocation.id;
             result.organisationlocationname = organisationlocation.name;
             result.issuperadmin = user.isfactory;
@@ -857,11 +891,12 @@ namespace appointza.Authentication.Services
                 username = user.name,
                 profileimage = user.profileimage,
                 permissionhex = PermissionToHex(user.attributes.permission),
-                organisationid = organisation.id,
+                organisationid = refreshIsStaff ? 0 : organisation.id,
                 organisationname = organisation.name,
                 organisationlocationid = organisationlocation.id,
                 organisationlocationname = organisationlocation.name,
-                issuperadmin = user.isfactory
+                issuperadmin = user.isfactory,
+                isstaff = refreshIsStaff
             });
             return result;
         }

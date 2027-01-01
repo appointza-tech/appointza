@@ -192,6 +192,8 @@ public string notes { get; set; }
         public long userid { get; set; }
          
         public DateTime? appointmentdate {  get; set; }
+        public int? page { get; set; }
+        public int? pageSize { get; set; }
     }
     public class AppoinmentDeleteReq
     {
@@ -271,6 +273,8 @@ public string notes { get; set; }
         public long organisationlocationid { get; set; }
         /// <summary>Optional reason saved with the booking when status is Cancelled.</summary>
         public string cancellationreason { get; set; }
+        /// <summary>True when cancelling the prior slot as part of a customer reschedule.</summary>
+        public bool isreschedule { get; set; }
     }
 
     public class UpdateStatusRes

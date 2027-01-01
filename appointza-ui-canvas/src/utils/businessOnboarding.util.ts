@@ -1,3 +1,4 @@
+import { isStaffUser } from "@/utils/userType.util";
 export const BUSINESS_ONBOARDING_RETURN_PATH = "/register/business";
 export const BUSINESS_LOCATION_PATH = "/register/location";
 export const BUSINESS_OFFERINGS_PATH = "/register/offerings";
@@ -24,6 +25,7 @@ export type BusinessOnboardingStep =
   | "create_items"
   | "website"
   | "domain"
+  | "timing"
   | "complete";
 
 export function markPendingBusinessOnboarding(): void {
@@ -123,14 +125,6 @@ export function setBusinessOnboardingStep(step: BusinessOnboardingStep): void {
   }
 }
 
-export function getBusinessOnboardingStep(): BusinessOnboardingStep {
-  try {
-    return (sessionStorage.getItem(STEP_KEY) as BusinessOnboardingStep) || "profile";
-  } catch {
-    return "profile";
-  }
-}
-
 /** Map backend wizard step → register Screen route (Screens 4–7). */
 export function businessOnboardingRouteForStep(
   step: string | null | undefined,
@@ -221,10 +215,22 @@ export function isDraftOrganisationName(name?: string | null): boolean {
   return String(name || "").trim().startsWith("Pending setup");
 }
 
+export function isStaffUserContext(ctx: {
+  organisationid?: number | null;
+  organisationlocationid?: number | null;
+  locationid?: number | null;
+  isStaff?: boolean | null;
+}): boolean {
+  return isStaffUser(ctx);
+}
+
 export function isOrganizationUserContext(ctx: {
   organisationid?: number | null;
+  organisationlocationid?: number | null;
+  locationid?: number | null;
+  isStaff?: boolean | null;
 }): boolean {
-  return (Number(ctx?.organisationid) || 0) > 0;
+  return (Number(ctx?.organisationid) || 0) > 0 || isStaffUserContext(ctx);
 }
 
 /**
@@ -245,12 +251,16 @@ export function resolveOrganizationAuthPath(
   }
 
   const orgId = Number(ctx.organisationid) || 0;
-  if (orgId <= 0) {
+  const staff = isStaffUserContext(ctx);
+  if (orgId <= 0 && !staff) {
     return (preferredFrom || "").trim() || "/explore";
   }
 
   const locId =
     Number(ctx.organisationlocationid) || Number(ctx.locationid) || 0;
+  if (staff) {
+    return "/organization/dashboard";
+  }
   if (locId <= 0) {
     return BUSINESS_LOCATION_PATH;
   }

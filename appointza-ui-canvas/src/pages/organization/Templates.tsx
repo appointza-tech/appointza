@@ -5,7 +5,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Template, TemplateType } from "@/models/TemplateModels";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Loader2,
   Copy,
@@ -13,7 +12,6 @@ import {
   ExternalLink,
   MapPin,
   CheckCircle,
-  AlertCircle,
   Wand2,
   PencilLine,
   FileText,
@@ -70,6 +68,9 @@ import { formatAppointzaDateTime } from "@/utils/appointzaFormatters";
 
 const templatesSectionIconWrap =
   "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600";
+
+const isHtmlTemplate = (content?: string | null): boolean =>
+  Boolean(content && /<!doctype\s+html|<html\b/i.test(content));
 
 const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => {
   const { toast } = useToast();
@@ -183,14 +184,23 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
   }, [cachedLocations, isAuthenticated]);
 
   useEffect(() => {
-    if (fetchedTemplates.length > 0) {
-      setSelectedTemplate((current) => current || (fetchedTemplates[0].id as TemplateType));
+    if (fetchedTemplates.length === 0) return;
+    const selectedLoc = locations.find((loc) => loc.id === selectedLocationId);
+    const assignedId = selectedLoc?.templateid ? String(selectedLoc.templateid) : "";
+    if (assignedId && fetchedTemplates.some((t) => t.id === assignedId)) {
+      setSelectedTemplate(assignedId as TemplateType);
+      return;
     }
-  }, [fetchedTemplates]);
+    setSelectedTemplate((current) =>
+      current && fetchedTemplates.some((t) => t.id === current)
+        ? current
+        : (fetchedTemplates[0].id as TemplateType),
+    );
+  }, [fetchedTemplates, locations, selectedLocationId]);
 
   const renderTemplatePreviewHtml = useCallback(
     (templateContent: string) => {
-      if (!templateContent?.includes("<!DOCTYPE html")) {
+      if (!isHtmlTemplate(templateContent)) {
         return templateContent;
       }
       if (!previewSiteData) {
@@ -597,6 +607,7 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
             organisation_location_id: siteData.locationdetail?.id || selectedLocationId,
             status: "",
             is_public: true,
+            include_past: false,
           });
           publicEvents = (eventsResponse || []).filter(
             (event: { is_public?: boolean }) => event?.is_public === true,
@@ -624,7 +635,6 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
       cancelled = true;
     };
   }, [selectedLocationId, siteDetailsService, eventService, organizationId]);
-
 
   const TemplatePreviews = () => {
     if (isLoadingTemplates) {
@@ -664,7 +674,7 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
             onClick={() => selectAndAssignTemplate(template.id)}
           >
             <div className="aspect-video bg-stone-100 overflow-hidden">
-              {template.content && template.content.includes("<!DOCTYPE html>") ? (
+              {isHtmlTemplate(template.content) ? (
                 previewLoading && selectedLocationId ? (
                   <div className="flex h-full items-center justify-center">
                     <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
@@ -693,6 +703,8 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
                     type="button"
                     variant="ghost"
                     size="icon"
+                    aria-label={`Delete template ${template.name}`}
+                    title={`Delete ${template.name}`}
                     className="h-8 w-8 shrink-0 rounded-lg text-stone-500 hover:bg-red-50 hover:text-red-600"
                     onClick={(e) => refValue && requestDeleteTemplate(refValue, e)}
                   >
@@ -794,7 +806,6 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
     );
   };
 
-
   const TemplatePreview = () => {
     const selectedTemplateData = availableTemplates.find((t) => t.id === selectedTemplate);
 
@@ -823,10 +834,7 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
       );
     }
 
-    if (
-      selectedTemplateData.content &&
-      selectedTemplateData.content.includes("<!DOCTYPE html>")
-    ) {
+    if (isHtmlTemplate(selectedTemplateData.content)) {
       return (
         <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
           <iframe
@@ -930,9 +938,10 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
                     const assigned = availableTemplates.find(
                       (t) => t.id === String(loc?.templateid ?? ""),
                     );
-                    return assigned
-                      ? `Uses ${assigned.name}`
-                      : "No template yet — pick one below";
+                    if (isLoadingTemplates) return "Loading template…";
+                    if (assigned) return `Uses ${assigned.name}`;
+                    if (loc?.templateid) return "Template assigned";
+                    return "No template yet — pick one below";
                   })()}
                 </p>
               ) : null}
@@ -1017,7 +1026,9 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
                   Live template preview
                 </CardTitle>
                 <CardDescription className="text-stone-500">
-                  Matches the public subdomain page — uses your selected location&apos;s real data.
+                  {existingTemplate && String(existingTemplate.id) === String(selectedTemplate)
+                    ? "Live preview using your selected location's current data — matches your public booking page and subdomain."
+                    : `Previewing ${availableTemplates.find((t) => t.id === selectedTemplate)?.name || "selected template"} (not yet live — click Select to assign it to this location).`}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -1036,10 +1047,8 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
                   Your booking link
                 </CardTitle>
                 <CardDescription className="text-stone-500">
-                  Share link for bookings at{" "}
+                  Direct booking link for customers at{" "}
                   {locations.find((loc) => loc.id === selectedLocationId)?.city || "your location"}
-                  {" "}
-                  (uses location GUID)
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -1052,7 +1061,7 @@ const OrganizationTemplates = ({ embedded = false }: { embedded?: boolean }) => 
                         <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-stone-400" />
                       )}
                       <span className="flex-1 break-all font-mono text-xs text-stone-700 sm:text-sm">
-                        {bookingUrl || (isGeneratingUrl ? "Generating URL…" : "No booking GUID for this location")}
+                        {bookingUrl || (isGeneratingUrl ? "Generating URL…" : "Booking link not available yet for this location")}
                       </span>
                     </div>
                   </div>

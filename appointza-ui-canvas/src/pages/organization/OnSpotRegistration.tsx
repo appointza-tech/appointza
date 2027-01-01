@@ -30,8 +30,7 @@ import { OrganisationServicesService } from "@/services/organisationservices.ser
 import { OrganisationServices, OrganisationServicesSelectReq } from "@/models/organisationservices.model";
 import { EventService } from "@/services/event.service";
 import { Event, EventSelectReq } from "@/models/event.model";
-import { OrganisationServiceTimingService } from "@/services/organisationservicetiming.service";
-import { AppoinmentFinal } from "@/models/appoinment.model";
+
 import { format } from "date-fns";
 
 const OnSpotRegistration = () => {
@@ -44,7 +43,6 @@ const OnSpotRegistration = () => {
   const usersService = useMemo(() => new UsersService(), []);
   const organisationServicesService = useMemo(() => new OrganisationServicesService(), []);
   const eventService = useMemo(() => new EventService(), []);
-  const organisationServiceTimingService = useMemo(() => new OrganisationServiceTimingService(), []);
 
   // Registration states
   const [step, setStep] = useState<"form" | "otp" | "booking">("form");
@@ -165,7 +163,8 @@ const OnSpotRegistration = () => {
         organisation_id: organisationId,
         organisation_location_id: organisationLocationId,
         status: "active",
-        is_public: true
+        is_public: true,
+        include_past: false,
       });
       
       const req: EventSelectReq = {
@@ -173,7 +172,8 @@ const OnSpotRegistration = () => {
         organisation_id: organisationId,
         organisation_location_id: organisationLocationId,
         status: "active",
-        is_public: true
+        is_public: true,
+        include_past: false,
       };
       
       const response = await eventService.select(req);
@@ -245,7 +245,6 @@ const OnSpotRegistration = () => {
       registerReq.usermobile = formData.mobile.trim();
       registerReq.useremail = formData.email.trim() || "";
       registerReq.usermobilecountrycode = "+91";
-      registerReq.organisationid = 0;
       registerReq.organisationname = "";
       registerReq.primarytype = 0;
       registerReq.secondarytype = 0;
@@ -452,7 +451,7 @@ const OnSpotRegistration = () => {
                     <li>3) Book service or event</li>
                   </ul>
                   <p className="mt-4 text-xs text-stone-500">
-                    This is a UI helper only—no data changes.
+                    Verify the customer by phone OTP, then pick a service or event to complete the walk-in booking.
                   </p>
                 </div>
               </div>
@@ -671,7 +670,7 @@ const OnSpotRegistration = () => {
                           >
                              <div className="flex items-center justify-between">
                                <div>
-                                 <p className="font-semibold">{service.Servicename || service.servicename || 'Service'}</p>
+                                 <p className="font-semibold">{service.Servicename || 'Service'}</p>
                                  <p className="text-sm text-muted-foreground">
                                    Duration: {service.timetaken || 0} min | 
                                    Price: ₹{service.prize || service.offerprize || 0}

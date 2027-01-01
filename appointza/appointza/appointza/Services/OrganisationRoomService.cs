@@ -146,9 +146,16 @@ namespace appointza.Services
             // BUG-68: EnsureSchema on Save (Select already does). First insert after restart
             // must not fail when a bootstrap column/table is still missing.
             await HospitalitySchemaBootstrap.EnsureSchemaTransaction(db);
-            return room.id > 0
-                ? await UpdateTransaction(db, room)
-                : await InsertTransaction(db, room);
+            if (room.id > 0)
+            {
+                var updated = await UpdateTransaction(db, room);
+                updated.is_first_catalog_item = false;
+                return updated;
+            }
+            var isFirst = await BusinessActivationCatalog.IsCatalogEmptyTransaction(db, room.organisation_id);
+            var inserted = await InsertTransaction(db, room);
+            inserted.is_first_catalog_item = isFirst;
+            return inserted;
         }
 
         public async Task<OrganisationRoom> InsertTransaction(IDb db, OrganisationRoom room)
@@ -604,6 +611,26 @@ namespace appointza.Services
                         throw new ArgumentException("Check-out date must be after check-in date.");
                     if (RoomStayHistory.OverlapsOtherStays(stays, stay, editInDate, editOutDate))
                         throw new InvalidOperationException("Updated dates overlap another booking on this room.");
+                    decimal preservedAddons = 0m;
+                    if (stay.payment != null && stay.payment.total > 0
+                        && RoomStayHistory.TryParseDate(stay.check_in, out var prevInDate)
+                        && RoomStayHistory.TryParseDate(stay.check_out, out var prevOutDate)
+                        && prevOutDate > prevInDate)
+                    {
+                        var priorQuote = HospitalityBookingCalculator.Compute(
+                            prevInDate,
+                            prevOutDate,
+                            Math.Max(1, stay.persons > 0 ? stay.persons : 1),
+                            extraBeds: 0,
+                            room: room,
+                            packages: [],
+                            packageIds: stay.package_ids,
+                            guestServices: [],
+                            guestServiceIds: null,
+                            checkInTime: stay.check_in_time,
+                            checkOutTime: stay.check_out_time);
+                        preservedAddons = Math.Max(0m, stay.payment.total - priorQuote.room_total);
+                    }
                     stay.check_in = nextCheckIn;
                     stay.check_out = nextCheckOut;
                     if (req.persons is > 0)
@@ -629,7 +656,7 @@ namespace appointza.Services
                         checkInTime: stay.check_in_time,
                         checkOutTime: stay.check_out_time);
                     stay.payment ??= new RoomPaymentData();
-                    stay.payment.total = editQuote.room_total;
+                    stay.payment.total = editQuote.room_total + preservedAddons;
                     stay.payment.balance = Math.Max(0, stay.payment.total - stay.payment.paid);
                     break;
 
@@ -637,6 +664,7 @@ namespace appointza.Services
                     throw new ArgumentException("Unsupported booking action.");
             }
 
+            RoomStayHistory.EnsureNoOverlappingOccupyingStays(stays);
             RoomStayHistory.ApplyToRoom(room, stays, ResolveOrgToday());
             await UpdateTransactionWithoutStatusLog(db, room);
 
@@ -850,6 +878,8 @@ namespace appointza.Services
                 || !HospitalityBookingCalculator.TryParseDate(req.check_out, out var outDate)
                 || outDate <= inDate)
                 throw new ArgumentException("Check-out date must be after check-in date.");
+            if (inDate < ResolveOrgToday())
+                throw new ArgumentException("Check-in date cannot be in the past.");
 
             using IDb db = await dbprovider.GetDb();
             await db.Connect();
@@ -939,6 +969,7 @@ namespace appointza.Services
                 var previousRoomStatus = (room.status ?? "available").Trim().ToLowerInvariant();
                 var stays = RoomStayHistory.Collect(room);
                 stays.Add(stay);
+                RoomStayHistory.EnsureNoOverlappingOccupyingStays(stays);
                 RoomStayHistory.ApplyToRoom(room, stays, ResolveOrgToday());
                 if (previousRoomStatus is "available" or "")
                     room.status = "reserved";

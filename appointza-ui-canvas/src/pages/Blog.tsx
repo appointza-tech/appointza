@@ -5,7 +5,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar, User, ArrowRight, TrendingUp } from "lucide-react";
-import { Link } from "react-router-dom";
 
 interface BlogPostProps {
   title: string;

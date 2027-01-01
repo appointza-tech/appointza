@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Images, Loader2, Upload, X } from "lucide-react";
+import { useState } from "react";
+import { Images, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
@@ -30,11 +30,9 @@ export function OrgImageAssetField({
   className,
   disabled = false,
 }: OrgImageAssetFieldProps) {
-  const { getImageUrl, uploadFiles, isSaving } = useOrgTemplateAssets();
+  const { getImageUrl } = useOrgTemplateAssets();
   const { toast } = useToast();
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const uploadInputRef = useRef<HTMLInputElement>(null);
 
   const limit = multiple ? maxImages : 1;
   const atLimit = limit != null && imageIds.length >= limit;
@@ -56,53 +54,19 @@ export function OrgImageAssetField({
     onChange(limit != null ? merged.slice(0, limit) : merged);
   };
 
-  const handleDirectUpload = async (fileList: FileList | null) => {
-    if (!fileList?.length || !canAdd) return;
-    const files = Array.from(fileList).filter((file) => file.type.startsWith("image/"));
-    if (files.length === 0) {
-      toast({
-        title: "Invalid file",
-        description: "Choose image files only (JPG, PNG, WebP, etc.).",
-        variant: "destructive",
-      });
-      return;
-    }
-    if (files.some((file) => file.size > 5 * 1024 * 1024)) {
-      toast({
-        title: "File too large",
-        description: "Each image must be under 5 MB.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setUploading(true);
-    try {
-      const ids = await uploadFiles(files);
-      addIds(ids ?? []);
-      toast({
-        title: "Uploaded",
-        description: `${files.length} image${files.length === 1 ? "" : "s"} added.`,
-      });
-    } catch {
-      toast({
-        title: "Upload failed",
-        description: "Could not upload images. Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setUploading(false);
-    }
-  };
-
   const removeId = (id: number) => {
-    onChange(imageIds.filter((item) => item !== id));
+    if (disabled) return;
+    onChange(imageIds.filter((value) => value !== id));
   };
 
   return (
-    <div className={cn("grid gap-2", className)}>
-      {label ? <Label className={org.label}>{label}</Label> : null}
-      {description ? <p className="text-xs text-stone-500">{description}</p> : null}
+    <div className={cn("space-y-3", className)}>
+      {label ? (
+        <div className="space-y-0.5">
+          <Label className="text-sm font-medium text-appointza-navy">{label}</Label>
+          {description ? <p className="text-xs text-stone-500">{description}</p> : null}
+        </div>
+      ) : null}
 
       {imageIds.length > 0 ? (
         <div
@@ -118,7 +82,7 @@ export function OrgImageAssetField({
             >
               <img
                 src={getImageUrl(id)}
-                alt={`Image ${id}`}
+                alt={"Image " + id}
                 className="h-full w-full object-cover"
               />
               {!disabled ? (
@@ -128,14 +92,12 @@ export function OrgImageAssetField({
                   size="sm"
                   className="absolute right-2 top-2 h-7 w-7 p-0 opacity-0 transition-opacity group-hover:opacity-100"
                   onClick={() => removeId(id)}
-                  aria-label={`Remove image ${id}`}
+                  aria-label={"Remove image " + id}
                 >
                   <X className="h-3.5 w-3.5" />
                 </Button>
               ) : null}
-              <span className="absolute bottom-2 left-2 rounded bg-black/55 px-1.5 py-0.5 font-mono text-[10px] text-white">
-                id: {id}
-              </span>
+
             </div>
           ))}
         </div>
@@ -143,39 +105,15 @@ export function OrgImageAssetField({
 
       {canAdd ? (
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={uploadInputRef}
-            type="file"
-            accept="image/*"
-            multiple={multiple}
-            className="hidden"
-            onChange={(event) => {
-              void handleDirectUpload(event.target.files);
-              event.target.value = "";
-            }}
-          />
-          <Button
-            type="button"
-            className="min-h-10 rounded-md border border-[#528ff0] bg-[#528ff0] text-white hover:bg-[#3d7ae8]"
-            disabled={disabled || uploading || isSaving}
-            onClick={() => uploadInputRef.current?.click()}
-          >
-            {uploading ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Upload className="mr-2 h-4 w-4" />
-            )}
-            Upload new images
-          </Button>
           <Button
             type="button"
             variant="outline"
-            disabled={disabled || uploading}
+            disabled={disabled}
             className={cn(org.btnOutline, "min-h-10")}
             onClick={() => setPickerOpen(true)}
           >
             <Images className="mr-2 h-4 w-4" />
-            Choose from assets
+            {multiple ? "Choose images from assets" : "Choose image from assets"}
           </Button>
           {limit != null ? (
             <span className="text-xs text-stone-500">
@@ -191,7 +129,7 @@ export function OrgImageAssetField({
         title={multiple ? "Choose images from assets" : "Choose image from assets"}
         onSelect={(id) => {
           if (multiple && imageIds.includes(id)) {
-            toast({ title: "Already added", description: `Image ${id} is already selected.` });
+            toast({ title: "Already added", description: "Image " + id + " is already selected." });
             return;
           }
           addIds([id]);

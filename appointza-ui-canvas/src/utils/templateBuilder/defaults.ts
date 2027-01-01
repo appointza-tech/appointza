@@ -58,7 +58,7 @@ export function getDefaultBlockData(blockType: string): Record<string, unknown> 
       links: [
         { label: "About", href: "#about" },
         { label: "Services", href: "#services" },
-        { label: "Book", href: "#booking" },
+        { label: "Book", href: "{{BOOKNOWURL}}" },
         { label: "Contact", href: "#contact" },
       ],
       ctaText: "Book now",
@@ -215,11 +215,6 @@ export function getDefaultBlockData(blockType: string): Record<string, unknown> 
       title: "About us",
       content: "",
       eyebrow: "About us",
-    },
-    about: {
-      variant: 1,
-      title: "About us",
-      content: "",
     },
     "cta-booking": {
       variant: 1,

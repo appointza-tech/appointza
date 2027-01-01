@@ -1,5 +1,6 @@
 import { SubscriptionPlan } from "@/models/subscription.model";
 import { resolveFreeBookings } from "@/utils/subscriptionPlanQuota";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 /**
  * Canonical plan list used as a frontend fallback when /Subscription/SelectPlans
@@ -87,12 +88,8 @@ const FALLBACK_PLANS: SubscriptionPlan[] = [
   },
 ];
 
-export const getFallbackPlans = (): SubscriptionPlan[] =>
+const getFallbackPlans = (): SubscriptionPlan[] =>
   FALLBACK_PLANS.map((plan) => ({ ...plan }));
-
-/** Paid tiers shown on billing / pricing (excludes Free signup tier). */
-export const getPaidFallbackPlans = (): SubscriptionPlan[] =>
-  getFallbackPlans().filter((p) => p.plan_code !== "free");
 
 export const ensurePlansForDisplay = (
   plans: SubscriptionPlan[] | undefined | null,
@@ -103,7 +100,7 @@ export const ensurePlansForDisplay = (
   return { plans: getFallbackPlans(), usedFallback: true };
 };
 
-export const SHARED_PLAN_FEATURES: string[] = [
+const SHARED_PLAN_FEATURES: string[] = [
   "Online scheduling & bookings",
   "Appointments, events & service catalog",
   "Staff, calendars & multi-location",
@@ -137,18 +134,18 @@ const formatPercent = (value: number) => {
   return value.toFixed(value % 1 === 0 ? 0 : 1);
 };
 
-export const getEffectiveCostPerBooking = (plan: SubscriptionPlan): number | null => {
+const getEffectiveCostPerBooking = (plan: SubscriptionPlan): number | null => {
   const price = Number(plan.monthly_price_inr ?? 0);
   const included = resolveFreeBookings(plan);
   if (price <= 0 || included <= 0) return null;
   return price / included;
 };
 
-export const formatEffectiveCostPerBooking = (plan: SubscriptionPlan): string => {
+const formatEffectiveCostPerBooking = (plan: SubscriptionPlan): string => {
   const cost = getEffectiveCostPerBooking(plan);
   if (cost == null) return "—";
   const rounded = Math.round(cost * 100) / 100;
-  return `₹${rounded.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  return `${formatAppointzaInr(rounded)}`;
 };
 
 export const getPlanPresentation = (plan: SubscriptionPlan): PlanPresentation => {
@@ -161,9 +158,9 @@ export const getPlanPresentation = (plan: SubscriptionPlan): PlanPresentation =>
       ? `${allowance.toLocaleString("en-IN")} included bookings`
       : "Unlimited";
 
-  const bookingFeeFormula = `₹${Number(plan.booking_fee_inr).toLocaleString("en-IN")} per booking or ${formatPercent(Number(plan.booking_fee_percent))}% of booking value — whichever is higher`;
+  const bookingFeeFormula = `${formatAppointzaInr(Number(plan.booking_fee_inr))} per booking or ${formatPercent(Number(plan.booking_fee_percent))}% of booking value — whichever is higher`;
 
-  const monthlyPriceLabel = `₹${Number(plan.monthly_price_inr).toLocaleString("en-IN")}`;
+  const monthlyPriceLabel = `${formatAppointzaInr(Number(plan.monthly_price_inr))}`;
 
   return {
     bestFor: meta?.bestFor ?? "Tailored for your organization",

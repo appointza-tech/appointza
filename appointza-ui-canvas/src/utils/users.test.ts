@@ -60,21 +60,41 @@ describe("User utilities", () => {
       expect(UserTypeUtil.getDetailedUserType(orgUser)).toBe("Organization User (Aura Salon - Location: Adyar)");
       expect(UserTypeUtil.getUserType(null)).toBe("Unknown");
     });
+
+    it("recognises staff without the isStaff flag and always gives owners full access", () => {
+      const staffWithoutFlag = Object.assign(new UsersContext(), { organisationid: 0, organisationlocationid: 29 });
+      expect(UserTypeUtil.isStaff(staffWithoutFlag)).toBe(true);
+      expect(UserTypeUtil.getUserType(staffWithoutFlag)).toBe("Staff Member");
+      expect(UserTypeUtil.isStaff({ organisationid: 0, organisationlocationid: 29, isStaff: false })).toBe(true);
+      expect(UserTypeUtil.isStaff({ organisationid: 0, locationid: 29 })).toBe(true);
+      expect(UserTypeUtil.isStaff({ organisationid: 0, isStaff: true })).toBe(true);
+
+      const owner = Object.assign(new UsersContext(), { organisationid: 26, organisationlocationid: 29 });
+      expect(UserTypeUtil.isStaff({ organisationid: 26, organisationlocationid: 29, isStaff: true })).toBe(false);
+      expect(UserTypeUtil.isStaff({ organisationid: 26, locationid: 29, isStaff: true })).toBe(false);
+      expect(UserTypeUtil.isStaff(owner)).toBe(false);
+      expect(UserTypeUtil.getUserType(owner)).toBe("Organization User");
+
+      expect(UserTypeUtil.isStaff({ organisationid: 0, organisationlocationid: 0 })).toBe(false);
+      expect(UserTypeUtil.isStaff(null)).toBe(false);
+      expect(UserTypeUtil.isStaff(undefined)).toBe(false);
+    });
   });
 
   describe("PrivilegeUtil", () => {
-    it("checks view/manage permissions and maps organisation routes", () => {
-      const perms = {
-        dashboard: { view: true, manage: false },
-        approveappoinment: { view: true, manage: true },
-        manageservices: { view: false, manage: false },
-        createstaff: { view: false, manage: true },
-        managelocations: { view: true, manage: false },
-      } as unknown as UsersPermissionData;
+    it("checks editandview flags and maps organisation routes", () => {
+      const perms = Object.assign(new UsersPermissionData(), {
+        editandviewDashboard: true,
+        editandviewAppointments: true,
+        editandviewCreateService: false,
+        editandviewBusinessHours: false,
+        editandviewStaffManagement: true,
+        editandviewLocationManagement: true,
+      });
 
       expect(PrivilegeUtil.hasDashboardAccess(perms)).toBe(true);
       expect(PrivilegeUtil.canAccessRoute(perms, "/organization/dashboard", false)).toBe(true);
-      expect(PrivilegeUtil.canAccessRoute(perms, "/organization/dashboard", true)).toBe(false);
+      expect(PrivilegeUtil.canAccessRoute(perms, "/organization/dashboard", true)).toBe(true);
 
       expect(PrivilegeUtil.hasAppointmentAccess(perms, true)).toBe(true);
       expect(PrivilegeUtil.hasServiceAccess(perms)).toBe(false);
@@ -82,7 +102,7 @@ describe("User utilities", () => {
 
       expect(PrivilegeUtil.hasStaffManagementAccess(perms, true)).toBe(true);
       expect(PrivilegeUtil.hasLocationAccess(perms, false)).toBe(true);
-      expect(PrivilegeUtil.hasLocationAccess(perms, true)).toBe(false);
+      expect(PrivilegeUtil.hasLocationAccess(perms, true)).toBe(true);
 
       expect(PrivilegeUtil.canAccessRoute(perms, "/organization/unmapped-screen")).toBe(true);
       expect(PrivilegeUtil.canAccessRoute(null, "/organization/dashboard")).toBe(false);

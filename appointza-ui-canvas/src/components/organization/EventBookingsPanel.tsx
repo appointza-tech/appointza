@@ -1,4 +1,4 @@
-import React, {
+import {
   forwardRef,
   useEffect,
   useState,
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Calendar, Users, DollarSign, CheckCircle2, XCircle, Clock, Search, RefreshCw, ThumbsUp, ThumbsDown, Phone, LayoutGrid, List, Columns, X } from "lucide-react";
+import { Loader2, Calendar, Users, IndianRupee, CheckCircle2, XCircle, Clock, Search, RefreshCw, ThumbsUp, ThumbsDown, Phone, LayoutGrid, List, Columns, X } from "lucide-react";
 import { EventBookingService } from "@/services/eventbooking.service";
 import { EventBooking, EventBookingSelectReq } from "@/models/eventbooking.model";
 import { EventService } from "@/services/event.service";
@@ -27,6 +27,7 @@ import { org } from "@/lib/orgTheme";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { decodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
 import { formatEventDateLong } from "@/utils/eventDate.util";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 export type EventBookingsPanelHandle = {
   refresh: () => Promise<void>;
@@ -706,7 +707,7 @@ const EventBookingsPanel = forwardRef<EventBookingsPanelHandle, EventBookingsPan
                           {booking.total_amount != null && booking.total_amount > 0 ?
                             <div>
                               <span className="font-semibold text-[#1a1a1a]">Amount:</span>{" "}
-                              ₹{booking.total_amount.toLocaleString()}
+                              {formatAppointzaInr(booking.total_amount)}
                             </div>
                           : null}
 
@@ -788,7 +789,7 @@ const EventBookingsPanel = forwardRef<EventBookingsPanelHandle, EventBookingsPan
                               {booking.number_of_people} {booking.number_of_people === 1 ? 'Person' : 'People'}
                             </td>
                             <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-[#1a1a1a]">
-                              {booking.total_amount && booking.total_amount > 0 ? `₹${booking.total_amount.toLocaleString()}` : 'N/A'}
+                              {booking.total_amount && booking.total_amount > 0 ? formatAppointzaInr(booking.total_amount) : 'N/A'}
                             </td>
                             <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
                               {getConfirmationStatusBadge(booking.confirmation_status || 'pending')}
@@ -865,9 +866,9 @@ const EventBookingsPanel = forwardRef<EventBookingsPanelHandle, EventBookingsPan
                         </div>
                         {booking.total_amount && booking.total_amount > 0 && (
                           <div className="flex items-center gap-2">
-                            <DollarSign className="h-4 w-4 text-muted-foreground" />
+                            <IndianRupee className="h-4 w-4 text-muted-foreground" />
                             <span className="text-muted-foreground text-xs sm:text-sm">
-                              ₹{booking.total_amount.toLocaleString()}
+                              {formatAppointzaInr(booking.total_amount)}
                             </span>
                           </div>
                         )}
@@ -947,7 +948,7 @@ const EventBookingsPanel = forwardRef<EventBookingsPanelHandle, EventBookingsPan
                         <div>
                           <p className="text-xs font-medium text-[#667085] mb-1">Amount</p>
                           <p className="text-sm text-[#1a1a1a]">
-                            {booking.total_amount && booking.total_amount > 0 ? `₹${booking.total_amount.toLocaleString()}` : 'N/A'}
+                            {booking.total_amount && booking.total_amount > 0 ? formatAppointzaInr(booking.total_amount) : 'N/A'}
                           </p>
                         </div>
                         <div>

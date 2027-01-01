@@ -1,3 +1,4 @@
+using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,7 @@ namespace appointza.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authenticate]
     public class AppoinmentController : ControllerBase
     {
         ILogger<AppoinmentController> logger;
@@ -130,16 +132,15 @@ namespace appointza.Controllers
             return Ok(result);
         }
 
-        // TODO: Future implementation - Payment integration
-        // [HttpPost("UpdatePayment")]
-        // public async Task<ActionResult<ActionRes<bool>>> UpdatePayment(ActionReq<UpdatePaymentReq> req)
-        // {
-        //     ActionRes<bool> result = new ActionRes<bool>();
-        //
-        //     result.item = await appoinmentService.UpdatePayment(req.item);
-        //
-        //     return Ok(result);
-        // }
+        [HttpPost("UpdatePayment")]
+        public async Task<ActionResult<ActionRes<bool>>> UpdatePayment(ActionReq<UpdatePaymentReq> req)
+        {
+            ActionRes<bool> result = new ActionRes<bool>();
+
+            result.item = await appoinmentService.UpdatePayment(req.item);
+
+            return Ok(result);
+        }
 
         [HttpPost("GetAppointmentSummary")]
         public async Task<ActionResult<ActionRes<AppointmentSummary>>> GetAppointmentSummary(ActionReq<AppointmentSummarySelectReq> req)

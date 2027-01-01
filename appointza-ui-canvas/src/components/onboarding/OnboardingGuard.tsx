@@ -19,6 +19,8 @@ export const OnboardingGuard = ({ children, allowedRoutes = [] }: OnboardingGuar
   const { user, userType, isAuthenticated } = useAuth();
   const { isComplete, isLoading, refetch } = useOnboardingStatus();
   const hasRedirected = useRef(false);
+  const refetchRef = useRef(refetch);
+  refetchRef.current = refetch;
 
   const onboardingRoutes = [...ORGANIZATION_ONBOARDING_ROUTES];
 
@@ -37,8 +39,8 @@ export const OnboardingGuard = ({ children, allowedRoutes = [] }: OnboardingGuar
       return;
     }
 
-    void refetch();
-  }, [isAuthenticated, userType, user?.organisationid, isComplete, isAllowedRoute, refetch]);
+    void refetchRef.current();
+  }, [isAuthenticated, userType, user?.organisationid, isComplete, isAllowedRoute]);
 
   useEffect(() => {
     hasRedirected.current = false;

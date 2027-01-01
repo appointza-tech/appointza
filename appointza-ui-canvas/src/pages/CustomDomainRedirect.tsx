@@ -52,6 +52,7 @@ const CustomDomainRedirect = () => {
 
   const resolveSubdomain = useCallback(async () => {
     let redirecting = false;
+    let cachedResolve: ReturnType<typeof readPublicSiteSubdomainResolve> = null;
     try {
       setIsLoading(true);
       setError("");
@@ -61,21 +62,9 @@ const CustomDomainRedirect = () => {
         return;
       }
 
-      if (!shouldForcePublicSiteRefresh()) {
-        const cachedResolve = readPublicSiteSubdomainResolve(subdomain);
-        if (cachedResolve?.orgloctempid && isOrgLocTempId(cachedResolve.orgloctempid)) {
-          redirecting = true;
-          // Client-side navigate — avoid full document reload / about:blank flash.
-          navigate(`/template/${encodeURIComponent(cachedResolve.orgloctempid)}`, {
-            replace: true,
-          });
-          return;
-        }
-        if (cachedResolve?.organisationlocationid) {
-          setLocationId(cachedResolve.organisationlocationid);
-          return;
-        }
-      }
+      cachedResolve = !shouldForcePublicSiteRefresh()
+        ? readPublicSiteSubdomainResolve(subdomain)
+        : null;
 
       const postJson = async (path: string, body: unknown) => {
         const options: RequestInit = {
@@ -112,7 +101,7 @@ const CustomDomainRedirect = () => {
       const resolved = (payload?.item || payload) as SubdomainResolveResult | null;
 
       writePublicSiteSubdomainResolve(subdomain, {
-        orgloctempid: resolved?.orgloctempid,
+        orgLocTempId: resolved?.orgloctempid,
         organisationlocationid: resolved?.organisationlocationid,
       });
 
@@ -135,6 +124,15 @@ const CustomDomainRedirect = () => {
 
       setLocationId(resolvedLocationId);
     } catch (resolveError) {
+      if (cachedResolve?.orgLocTempId && isOrgLocTempId(cachedResolve.orgLocTempId)) {
+        redirecting = true;
+        navigate(`/template/${encodeURIComponent(cachedResolve.orgLocTempId)}`, { replace: true });
+        return;
+      }
+      if (cachedResolve?.organisationlocationid) {
+        setLocationId(cachedResolve.organisationlocationid);
+        return;
+      }
       console.error("Error processing custom domain:", resolveError);
       setError(
         resolveError instanceof Error ? resolveError.message : "Unknown error occurred",
@@ -178,14 +176,21 @@ const CustomDomainRedirect = () => {
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <div className="mx-auto max-w-md p-6 text-center">
-          <AlertCircle className="mx-auto mb-4 h-12 w-12 text-red-500" />
-          <h2 className="mb-2 text-xl font-semibold text-gray-900">Couldn’t load booking page</h2>
-          <p className="mb-4 text-gray-600">{error}</p>
-          <Button type="button" onClick={() => setRetryToken((n) => n + 1)}>
-            Retry
-          </Button>
+      <div className="flex min-h-screen items-center justify-center bg-[#f5f7f9] px-4">
+        <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+          <AlertCircle className="mx-auto mb-3 h-10 w-10 text-slate-500" />
+          <h1 className="mb-1.5 text-xl font-semibold text-slate-900">Business site not found</h1>
+          <p className="mb-5 text-sm text-slate-600">
+            This business website does not exist or is no longer active.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Button type="button" variant="outline" onClick={() => setRetryToken((n) => n + 1)}>
+              Retry
+            </Button>
+            <Button asChild>
+              <a href="https://appointza.com/">Go to Appointza</a>
+            </Button>
+          </div>
         </div>
       </div>
     );

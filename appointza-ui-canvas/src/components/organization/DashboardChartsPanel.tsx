@@ -1,3 +1,4 @@
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   ResponsiveContainer,
   LineChart,
@@ -23,12 +24,13 @@ const STATUS_PIE_COLORS: Record<string, string> = {
 const CHART_CORAL = "#2563EB";
 const CHART_CORAL_LIGHT = "#3B82F6";
 
-export type DashboardTrendPoint = { name: string; appointments: number };
-export type DashboardStatusPoint = { name: string; value: number };
-export type DashboardRevenuePoint = { name: string; revenue: number };
+type DashboardTrendPoint = { name: string; appointments: number };
+type DashboardStatusPoint = { name: string; value: number };
+type DashboardRevenuePoint = { name: string; revenue: number };
 
 type DashboardChartsPanelProps = {
   trendChartData: DashboardTrendPoint[];
+  trendSubtitle?: string;
   statusChartData: DashboardStatusPoint[];
   revenueMonthBars: DashboardRevenuePoint[];
 };
@@ -36,6 +38,7 @@ type DashboardChartsPanelProps = {
 /** Isolated so recharts stays out of the Dashboard route's critical path until this chunk loads. */
 export default function DashboardChartsPanel({
   trendChartData,
+  trendSubtitle = "Appointments · last 7 days",
   statusChartData,
   revenueMonthBars,
 }: DashboardChartsPanelProps) {
@@ -43,12 +46,17 @@ export default function DashboardChartsPanel({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-none sm:p-6">
         <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">Trend</h3>
-        <p className="mb-4 text-base font-semibold text-appointza-navy">Appointments · last 7 days</p>
+        <p className="mb-4 text-base font-semibold text-appointza-navy">{trendSubtitle}</p>
         <div className="h-[200px] w-full md:h-[220px]">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={trendChartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+            <LineChart data={trendChartData} margin={{ top: 8, right: 12, left: -8, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#F5F0EB" />
-              <XAxis dataKey="name" tick={{ fill: "#78716c", fontSize: 12 }} />
+              <XAxis
+                dataKey="name"
+                tick={{ fill: "#78716c", fontSize: 12 }}
+                padding={{ left: 16, right: 16 }}
+                interval={trendChartData.length <= 10 ? 0 : "preserveStartEnd"}
+              />
               <YAxis allowDecimals={false} tick={{ fill: "#78716c", fontSize: 12 }} width={36} />
               <RechartsTooltip
                 contentStyle={{ borderRadius: "12px", borderColor: "#E7E5E4" }}
@@ -119,9 +127,9 @@ export default function DashboardChartsPanel({
             <BarChart data={revenueMonthBars} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#F5F0EB" vertical={false} />
               <XAxis dataKey="name" tick={{ fill: "#78716c", fontSize: 12 }} />
-              <YAxis tick={{ fill: "#78716c", fontSize: 12 }} tickFormatter={(v) => `₹${v}`} width={52} />
+              <YAxis tick={{ fill: "#78716c", fontSize: 12 }} tickFormatter={(v) => formatAppointzaInr(Number(v))} width={64} />
               <RechartsTooltip
-                formatter={(v: number) => [`₹${Number(v).toLocaleString("en-IN")}`, "Revenue"]}
+                formatter={(v: number) => [`${formatAppointzaInr(Number(v))}`, "Revenue"]}
                 contentStyle={{ borderRadius: "12px", borderColor: "#E7E5E4" }}
               />
               <Bar

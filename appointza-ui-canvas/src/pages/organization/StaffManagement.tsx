@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,16 +9,17 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users as UsersIcon, Phone, Search, ArrowLeft, UserPlus, Shield, CheckCircle, AlertCircle, Loader2, Edit, Trash2 } from "lucide-react";
+import { Users as UsersIcon, Phone, Search, ArrowLeft, UserPlus, Shield, CheckCircle, Loader2, Edit, Trash2 } from "lucide-react";
 import { OrganizationPageShell } from "@/components/layout/OrganizationPageShell";
 import { useAuth } from "@/contexts/AuthContext";
+import { SOCIAL_ACCOUNTS_ENABLED } from "@/utils/socialFeatures.util";
 import { useToast } from "@/hooks/use-toast";
 import { UsersService } from "@/services/users.service";
 import { StaffService } from "@/services/staff.service";
 import { useStaff } from "@/hooks/useStaff";
 import { useOrganisationLocations } from "@/hooks/useOrganisationLocations";
 import { useMountWhenOpened } from "@/hooks/useMountWhenOpened";
-import { UsersSelectReq, UsersLoginReq, Users, UsersPermissionData, UsersPermissionGroupData } from "@/models/users.model";
+import { UsersSelectReq, Users, UsersPermissionData } from "@/models/users.model";
 import { Staff, StaffSelectReq, StaffUser } from "@/models/staff.model";
 import SettingsEmbeddedHeader from "@/components/layout/SettingsEmbeddedHeader";
 import { settingsEmbedded } from "@/lib/settingsEmbedded";
@@ -75,6 +76,7 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
     editandviewTemplates: false,
     editandviewPaymentSettings: false,
     editandviewBusinessvalues: false,
+    editandviewSocial: false,
   });
 
   // State for editing staff
@@ -171,6 +173,7 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
     permissionData.editandviewTemplates = privileges.editandviewTemplates;
     permissionData.editandviewPaymentSettings = privileges.editandviewPaymentSettings;
     permissionData.editandviewBusinessvalues = privileges.editandviewBusinessvalues;
+    permissionData.editandviewSocial = privileges.editandviewSocial;
     
     return permissionData;
   };
@@ -191,6 +194,7 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
         editandviewTemplates: false,
         editandviewPaymentSettings: false,
         editandviewBusinessvalues: false,
+    editandviewSocial: false,
       };
     }
 
@@ -207,6 +211,7 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
       editandviewTemplates: permissionData.editandviewTemplates || false,
       editandviewPaymentSettings: permissionData.editandviewPaymentSettings || false,
       editandviewBusinessvalues: permissionData.editandviewBusinessvalues || false,
+      editandviewSocial: permissionData.editandviewSocial || false,
     };
   };
 
@@ -302,6 +307,7 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
           editandviewTemplates: false,
           editandviewPaymentSettings: false,
           editandviewBusinessvalues: false,
+    editandviewSocial: false,
         });
         toast({
           title: "Staff Updated Successfully",
@@ -395,6 +401,7 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
           editandviewTemplates: false,
           editandviewPaymentSettings: false,
           editandviewBusinessvalues: false,
+    editandviewSocial: false,
         });
         
         // Reload staff list
@@ -940,6 +947,26 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
                         </div>
                       </div>
 
+                      
+                      {/* Social / Salespilot */}
+                      {SOCIAL_ACCOUNTS_ENABLED && (
+                      <div className="space-y-4">
+                        <h4 className="font-medium text-gray-900">Social</h4>
+                        <div className="space-y-3">
+                          <div className="flex items-center space-x-2">
+                            <Checkbox
+                              id="editandviewSocial"
+                              checked={privileges.editandviewSocial}
+                              onCheckedChange={(checked) => handlePrivilegeChange('editandviewSocial', checked as boolean)}
+                            />
+                            <Label htmlFor="editandviewSocial" className="text-sm">
+                              Edit & View Social posts
+                            </Label>
+                          </div>
+                        </div>
+                      </div>
+                      )}
+
                       {/* Business Values */}
                       <div className="space-y-4">
                         <h4 className="font-medium text-gray-900">Business Values</h4>
@@ -982,6 +1009,7 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
                         editandviewTemplates: false,
                         editandviewPaymentSettings: false,
                         editandviewBusinessvalues: false,
+    editandviewSocial: false,
                       });
                     }}
                   >
@@ -1248,6 +1276,23 @@ const StaffManagement = ({ embedded = false }: { embedded?: boolean }) => {
                       </div>
                     </div>
                   </div>
+
+                  {/* Social / Salespilot */}
+                  {SOCIAL_ACCOUNTS_ENABLED && (
+                  <div className="space-y-4">
+                    <h5 className="font-medium text-sm text-gray-700">Social</h5>
+                    <div className="space-y-3">
+                      <div className="flex items-center space-x-2">
+                        <Checkbox
+                          id="edit-editandviewSocial"
+                          checked={privileges.editandviewSocial}
+                          onCheckedChange={(checked) => handlePrivilegeChange('editandviewSocial', checked as boolean)}
+                        />
+                        <Label htmlFor="edit-editandviewSocial" className="text-sm">Edit & View Social posts</Label>
+                      </div>
+                    </div>
+                  </div>
+                  )}
 
                   {/* Business Values */}
                   <div className="space-y-4">

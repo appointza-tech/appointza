@@ -33,10 +33,24 @@ namespace appointza.Utils
             "push_token",
             "pushtoken",
             "razorpay_signature",
+            "mobile",
+            "phone",
+            "phone_number",
+            "phonenumber",
+            "mobilenumber",
+            "mobile_number",
+            "email",
+            "guest_email",
+            "customer_email",
+            "name",
+            "username",
+            "guest_name",
+            "customer_name",
+            "owner_name",
         };
 
         private static readonly Regex SensitiveRegex = new(
-            "(\"(?:password|passcode|otp|token|accesstoken|access_token|refreshtoken|refresh_token|idtoken|id_token|secret|api_secret|key_secret|client_secret|authorization|push_token|pushtoken|razorpay_signature)\"\\s*:\\s*\")([^\"]*)(\")",
+            "(\"(?:password|passcode|otp|token|accesstoken|access_token|refreshtoken|refresh_token|idtoken|id_token|secret|api_secret|key_secret|client_secret|authorization|push_token|pushtoken|razorpay_signature|mobile|phone|phone_number|phonenumber|mobilenumber|mobile_number|email|guest_email|customer_email|name|username|guest_name|customer_name|owner_name)\"\\s*:\\s*\")([^\"]*)(\")",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private readonly string _logDirectory;

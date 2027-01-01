@@ -1,5 +1,6 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import { OrganisationLocationService } from './organisationlocation.service';
-import { OrganisationLocation, OrganisationLocationSelectReq } from '../models/organisationlocation.model';
+import { OrganisationLocationSelectReq } from '../models/organisationlocation.model';
 
 export interface LocationDetail {
   id: number;
@@ -33,19 +34,7 @@ export class LocationService {
   // Note: user object from AuthContext has 'locationid' field (mapped from organisationlocationid)
   // Also check user.isStaff if available (calculated in AuthContext)
   static isStaff(user: any): boolean {
-    if (!user) return false;
-    
-    // First check if isStaff is already set (from AuthContext)
-    if (user.isStaff !== undefined) {
-      return user.isStaff === true;
-    }
-    
-    // Fallback: check locationid or organisationlocationid
-    const hasLocation = (user.organisationlocationid && user.organisationlocationid > 0) || 
-                       (user.locationid && user.locationid > 0);
-    const noOrganisation = !user.organisationid || user.organisationid === 0;
-    
-    return hasLocation && noOrganisation;
+    return UserTypeUtil.isStaff(user);
   }
 
   // Get location details from localStorage
@@ -161,15 +150,15 @@ export class LocationService {
           state: location.state,
           country: location.country,
           pincode: location.pincode,
-          phone: location.phone,
+          phone: location.phone ?? '',
           email: location.email,
           organisationid: location.organisationid,
           templateid: location.templateid,
           isactive: location.isactive,
           createdby: location.createdby,
-          createdon: location.createdon,
+          createdon: String(location.createdon ?? ''),
           modifiedby: location.modifiedby,
-          modifiedon: location.modifiedon,
+          modifiedon: String(location.modifiedon ?? ''),
           version: location.version
         };
         
@@ -256,15 +245,15 @@ export class LocationService {
             state: location.state,
             country: location.country,
             pincode: location.pincode,
-            phone: location.phone,
+            phone: location.phone ?? '',
             email: location.email,
             organisationid: location.organisationid,
             templateid: location.templateid,
             isactive: location.isactive,
             createdby: location.createdby,
-            createdon: location.createdon,
+            createdon: String(location.createdon ?? ''),
             modifiedby: location.modifiedby,
-            modifiedon: location.modifiedon,
+            modifiedon: String(location.modifiedon ?? ''),
             version: location.version
           }));
         }

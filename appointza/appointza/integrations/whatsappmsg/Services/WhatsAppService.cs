@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using appointza.WhatsAppMsg.Models;
 using appointza.Sms.Models;
@@ -13,18 +14,29 @@ namespace appointza.WhatsAppMsg.Services
         private readonly ApplicationEnvironment _appSettings;
         private readonly ILogger<WhatsAppService> _logger;
         private readonly Dictionary<string, OtpData> _otpStorage = new();
+        private readonly IMemoryCache _otpCache;
 
-        public WhatsAppService(HttpClient httpClient, IOptions<ApplicationEnvironment> appSettings, ILogger<WhatsAppService> logger)
+        public WhatsAppService(HttpClient httpClient, IOptions<ApplicationEnvironment> appSettings, ILogger<WhatsAppService> logger, IMemoryCache otpCache)
         {
             _httpClient = httpClient;
             _appSettings = appSettings.Value;
             _logger = logger;
+            _otpCache = otpCache;
         }
 
         public async Task<SendOtpResponse> SendOtpAsync(string phoneNumber, string? userName = null)
         {
             try
             {
+                if (!OtpGuard.TryBeginSend(_otpCache, phoneNumber, null, DateTime.UtcNow))
+                {
+                    return new SendOtpResponse
+                    {
+                        Success = false,
+                        Message = "Too many OTP requests. Try again later."
+                    };
+                }
+
                 // Generate 6-digit OTP
                 var otpCode = GenerateOtp();
                 var expiryTime = DateTime.UtcNow.AddMinutes(5); // OTP expires in 5 minutes
@@ -134,9 +146,24 @@ namespace appointza.WhatsAppMsg.Services
                     };
                 }
 
-                // Verify OTP code
-                if (otpData.Code != otpCode)
+                if (OtpGuard.IsLocked(_otpCache, phoneNumber))
                 {
+                    _otpStorage.Remove(otpKey);
+                    return new VerifyOtpResponse
+                    {
+                        Success = false,
+                        Message = "OTP has expired",
+                        IsValid = false
+                    };
+                }
+
+                // Verify OTP code
+                if (!B2BClientAuthenticator.FixedEquals(otpData.Code, otpCode))
+                {
+                    if (OtpGuard.RegisterFailure(_otpCache, phoneNumber, DateTime.UtcNow))
+                    {
+                        _otpStorage.Remove(otpKey);
+                    }
                     return new VerifyOtpResponse
                     {
                         Success = false,
@@ -144,6 +171,8 @@ namespace appointza.WhatsAppMsg.Services
                         IsValid = false
                     };
                 }
+
+                OtpGuard.Clear(_otpCache, phoneNumber);
 
                 // OTP is valid, remove it from storage
                 _otpStorage.Remove(otpKey);
@@ -199,8 +228,7 @@ namespace appointza.WhatsAppMsg.Services
 
         private string GenerateOtp()
         {
-            var random = new Random();
-            return random.Next(100000, 999999).ToString();
+            return OtpGuard.CreateCode();
         }
 
         private string FormatPhoneNumber(string phoneNumber)

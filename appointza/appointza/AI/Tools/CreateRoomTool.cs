@@ -69,6 +69,13 @@ namespace appointza.AI.Tools
             var saved = await _rooms.Save(room);
             return new AssistantToolResult
             {
+                businessActivation = new appointza.AI.Models.BusinessActivationDto
+                {
+                    is_first_catalog_item = saved.is_first_catalog_item,
+                    first_item_type = "room",
+                    org_id = saved.organisation_id,
+                    location_id = saved.organisation_location_id,
+                },
                 success = true,
                 actionId = Name,
                 message = $"Room {saved.room_number} created successfully (id {saved.id}).",

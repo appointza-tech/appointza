@@ -1,24 +1,25 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Search, MapPin, Clock, Phone, Mail, Calendar, Users, RefreshCw, Loader2, AlertCircle, ExternalLink, Building2, ArrowRight, Package } from "lucide-react";
+import { Search, MapPin, Clock, Calendar, Users, RefreshCw, Loader2, AlertCircle, Building2, ArrowRight, Package } from "lucide-react";
 import { getServiceStartingPrice } from "@/utils/servicePricing.util";
+import { isHiddenPublicCategory, isHiddenPublicOrganisation, isHiddenPublicService } from "@/utils/publicListingFilter.util";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { track } from "@/lib/analytics";
 import { OrganisationService } from "@/services/organisation.service";
-import { OrganisationLocationService } from "@/services/organisationlocation.service";
+
 import { ReferenceValueService } from "@/services/referencevalue.service";
 import { FilesService } from "@/services/files.service";
 import { EventService } from "@/services/event.service";
 import { OrganisationServicesService } from "@/services/organisationservices.service";
 import { OrganisationDetail, OrganisationSelectReq } from "@/models/organisation.model";
 import { ReferenceValue, ReferenceValueSelectReq } from "@/models/referencevalue.model";
-import { OrgLocationReq, OrgLocationStaffResponse, Service, Timing } from "@/models/organisationlocation.model";
+import { OrgLocationStaffResponse } from "@/models/organisationlocation.model";
 import { Event } from "@/models/event.model";
 import { OrganisationServices, OrganisationServicesSelectReq } from "@/models/organisationservices.model";
 import { REFERENCETYPE } from "@/models/users.model";
@@ -27,11 +28,10 @@ import { cn } from "@/lib/utils";
 import UserLayout from "@/components/layout/UserLayout";
 import { PublicBrowseShell } from "@/components/layout/PublicBrowseShell";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useSafeArea } from "@/hooks/useSafeArea";
-import { useIsMobile } from "@/hooks/use-mobile";
-import { Capacitor } from "@capacitor/core";
+
 import { organisationPublicUrls } from "@/utils/publicBrowse.util";
 import { OrgBrowseCardAvatar } from "@/components/public/OrgBrowseCardAvatar";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 import {
   formatEventDateOnly,
   isDateOnlyInRange,
@@ -64,17 +64,13 @@ function exploreFilterChipClass(active: boolean) {
 }
 
 const ExploreServices = () => {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const insets = useSafeArea();
-  const isMobile = useIsMobile();
-  const isNative = Capacitor.isNativePlatform();
 
   // API services
   const organisationService = useMemo(() => new OrganisationService(), []);
-  const organisationLocationService = useMemo(() => new OrganisationLocationService(), []);
   const referenceValueService = useMemo(() => new ReferenceValueService(), []);
   const filesService = useMemo(() => new FilesService(), []);
   const eventService = useMemo(() => new EventService(), []);
@@ -154,6 +150,14 @@ const ExploreServices = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  useEffect(() => {
+    const activeTerm = (searchTerm || serviceSearchTerm || eventSearchTerm || "").trim();
+    if (!activeTerm) return;
+    const t = window.setTimeout(() => {
+      track("explore_search", { term: activeTerm.slice(0, 80), category: activeTab || "all" });
+    }, 800);
+    return () => window.clearTimeout(t);
+  }, [searchTerm, serviceSearchTerm, eventSearchTerm, activeTab]);
   const [selectedPrimaryType, setSelectedPrimaryType] = useState<number | null>(null);
   const [selectedSecondaryType, setSelectedSecondaryType] = useState<number | null>(null);
   const [primaryBusinessTypes, setPrimaryBusinessTypes] = useState<ReferenceValue[]>([]);
@@ -174,8 +178,10 @@ const ExploreServices = () => {
         // Filter to only show verified organization locations
         // The server should already filter for isverified=true, but we add client-side validation
         const verifiedOrganisations = response.filter(org => 
-          org.organisationlocationid > 0 // Ensure it has a location
-          // Note: Server-side filtering for isverified=true should already be applied
+          org.organisationlocationid > 0 &&
+          !isHiddenPublicOrganisation(org.organisationname, org.organisationid) &&
+          !isHiddenPublicCategory(org.organisationprimarytypecode) &&
+          !isHiddenPublicCategory(org.organisationsecondarytypecode)
         );
         
         setOrganisations(verifiedOrganisations);
@@ -238,8 +244,13 @@ const ExploreServices = () => {
       console.log('✅ Primary business types API response:', response);
       
       if (response) {
-        setPrimaryBusinessTypes(response);
-        console.log(`✅ Loaded ${response.length} primary business types`);
+        const visibleTypes = response.filter(
+          (item) =>
+            item.code?.toLowerCase() !== "lead_intelligence_field" &&
+            !/lead\s+intelligence/i.test(item.displaytext || ""),
+        );
+        setPrimaryBusinessTypes(visibleTypes);
+        console.log(`✅ Loaded ${visibleTypes.length} primary business types`);
       }
     } catch (error) {
       console.error('❌ Error loading primary business types:', error);
@@ -305,103 +316,6 @@ const ExploreServices = () => {
       });
     }
   }, [referenceValueService, toast]);
-
-  // Load business details
-  const loadBusinessDetails = useCallback(async (orgLocationId: number, organisationId?: number) => {
-    try {
-      console.log('🔍 Loading business details for location:', orgLocationId);
-      
-      // Find the organisation from the list to get organisationid if not provided
-      let orgId = organisationId;
-      if (!orgId) {
-        const org = organisations.find(o => o.organisationlocationid === orgLocationId);
-        if (org) {
-          orgId = org.organisationid;
-        }
-      }
-      
-      const req = new OrgLocationReq();
-      req.orglocid = orgLocationId;
-      console.log('📤 Business details request:', JSON.stringify(req, null, 2));
-      
-      const response = await organisationLocationService.SelectlocationDetail(req);
-      console.log('✅ Business details API response:', response);
-      
-      if (response && response.length > 0) {
-        const locationDetail = new OrgLocationStaffResponse();
-        const responseData = response[0];
-
-        // Map properties
-        locationDetail.BusinessName = responseData.BusinessName || '';
-        locationDetail.StreetName = responseData.StreetName || '';
-        locationDetail.Area = responseData.Area || '';
-        locationDetail.City = responseData.City || '';
-        locationDetail.State = responseData.State || '';
-        locationDetail.PostalCode = responseData.PostalCode || '';
-
-        // Map Services
-        locationDetail.Services = responseData.Services?.map(service => {
-          const s = new Service();
-          s.ServiceName = service.ServiceName || '';
-          s.Price = service.Price || 0;
-          s.OfferPrice = service.OfferPrice || 0;
-          s.Duration = service.Duration || 0;
-          return s;
-        }) || [];
-
-        // Map Timings
-        locationDetail.Timings = responseData.Timings?.map(timing => {
-          const t = new Timing();
-          t.Day = timing.Day || 0;
-          t.StartTime = typeof timing.StartTime === 'string' 
-            ? timing.StartTime 
-            : timing.StartTime 
-              ? String(timing.StartTime) 
-              : '';
-          t.EndTime = typeof timing.EndTime === 'string' 
-            ? timing.EndTime 
-            : timing.EndTime 
-              ? String(timing.EndTime) 
-              : '';
-          return t;
-        }) || [];
-
-        setSelectedBusiness(locationDetail);
-        setSelectedOrganisationId(orgId || null);
-        setSelectedOrganisationLocationId(orgLocationId);
-        setShowBusinessDetails(true);
-        console.log('✅ Business details loaded successfully:', locationDetail);
-      } else {
-        console.warn('⚠️ No business details returned for location:', orgLocationId);
-        toast({
-          title: "No Details",
-          description: "No business details available for this location",
-          variant: "destructive"
-        });
-      }
-    } catch (error) {
-      console.error('❌ Error loading business details:', error);
-      console.error('❌ Error details:', {
-        message: error.message,
-        response: error.response?.data,
-        status: error.response?.status,
-        statusText: error.response?.statusText
-      });
-      
-      let errorMessage = "Failed to load business details";
-      if (error.response?.data?.message) {
-        errorMessage = error.response.data.message;
-      } else if (error.message) {
-        errorMessage = error.message;
-      }
-      
-      toast({
-        title: "Error",
-        description: errorMessage,
-        variant: "destructive"
-      });
-    }
-  }, [organisationLocationService, toast, organisations]);
 
   // Apply filters
   const applyFilters = useCallback(() => {
@@ -479,7 +393,9 @@ const ExploreServices = () => {
       req.take = 300;
       req.skip = 0;
       const catalogue = await organisationServicesService.selectPublicCatalogue(req);
-      const servicesWithOrg = (catalogue || []).map((service) => ({
+      const servicesWithOrg = (catalogue || [])
+        .filter((service) => !isHiddenPublicService(service.Servicename, service.organisationName))
+        .map((service) => ({
         ...service,
         organisationName: service.organisationName || "Unknown Organisation",
         organisationLocationId: service.organisationlocationid || 0,
@@ -755,6 +671,7 @@ const ExploreServices = () => {
   };
 
   const handleBookSlot = (orgId: number, locationId: number) => {
+    track("business_click", { org_id: orgId, location_id: locationId });
     const dest = `/book-appointment/${orgId}/${locationId}`;
     if (isAuthenticated) {
       navigate(dest);
@@ -1077,7 +994,7 @@ const ExploreServices = () => {
                     service.show_price === false
                       ? durationLabel || null
                       : starting > 0
-                        ? `₹${starting.toLocaleString("en-IN")}${durationLabel ? ` · ${durationLabel}` : ""}`
+                        ? `${formatAppointzaInr(starting)}${durationLabel ? ` · ${durationLabel}` : ""}`
                         : durationLabel;
                   return (
                     <article
@@ -1410,7 +1327,7 @@ const ExploreServices = () => {
                           </h3>
                           {event.entry_amount > 0 ? (
                             <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-800">
-                              ₹{event.entry_amount.toLocaleString("en-IN")}
+                              {formatAppointzaInr(event.entry_amount)}
                             </span>
                           ) : null}
                         </div>

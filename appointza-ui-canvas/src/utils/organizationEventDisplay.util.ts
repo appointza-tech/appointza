@@ -47,7 +47,7 @@ function formatTimeForDisplay(raw: string | undefined): string {
   return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
-export function formatEventTimeRange(ev: Event): string {
+function formatEventTimeRange(ev: Event): string {
   const start = readEventStartTime(ev);
   const end = readEventEndTime(ev);
   if (!start && !end) return "";

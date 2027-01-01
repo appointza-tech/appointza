@@ -15,7 +15,7 @@ export const LEAD_REFERENCE_TYPE_IDS = {
   CATEGORY: "LEADCATEGORY",
 } as const;
 
-export const LEAD_REFERENCE_TYPE_LABELS: Record<string, string> = {
+const LEAD_REFERENCE_TYPE_LABELS: Record<string, string> = {
   [LEAD_REFERENCE_TYPE_IDS.TYPE]: "Lead Type",
   [LEAD_REFERENCE_TYPE_IDS.SOURCE]: "Lead Source",
   [LEAD_REFERENCE_TYPE_IDS.CATEGORY]: "Lead Category",
@@ -96,7 +96,7 @@ async function ensureDefaultValues(
     row.organizationid = organisationId;
     row.referencetypeid = typeId;
     row.isactive = true;
-    row.attributes = mergeReferenceValueAttributes(row.attributes, { DisplayOrder: nextOrder });
+    row.attributes = mergeReferenceValueAttributes(row, { DisplayOrder: nextOrder });
     nextOrder += 1;
     await referenceValueService.insert(row);
   }

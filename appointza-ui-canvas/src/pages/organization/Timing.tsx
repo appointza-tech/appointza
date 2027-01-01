@@ -10,7 +10,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { NumberInput } from "@/components/ui/number-input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -371,7 +370,6 @@ const TimingScreen = ({ embedded = false }: { embedded?: boolean }) => {
     }
   };
 
-
   // Remove time slot
   const removeTimeSlot = (dayId: number, slotId: number) => {
     setDayTimeSlots(prev => ({
@@ -484,8 +482,6 @@ const TimingScreen = ({ embedded = false }: { embedded?: boolean }) => {
       setIsSavingTimings(false);
     }
   };
-
-
 
   // Handle leave submission
   const handleLeaveSubmit = async () => {
@@ -610,9 +606,7 @@ const TimingScreen = ({ embedded = false }: { embedded?: boolean }) => {
       setIsLeaveBusy(true);
       const req = new LeaveDatesDeleteReq();
       req.id = leave.leaveid;  // Use leaveid from API response
-      req.version = 1;  // Default version since API doesn't return it
-      
-      const result = await leaveDatesService.delete(req);
+      req.version = 1;
       
       toast({
         title: "Success",
@@ -827,8 +821,6 @@ const TimingScreen = ({ embedded = false }: { embedded?: boolean }) => {
     setShowLeaveForm(false);
     setShowLeaveList(true);
   };
-
-
 
   // Auto-select sole location (preserve previous fetchLocations behavior)
   useEffect(() => {
@@ -1481,32 +1473,26 @@ const TimingScreen = ({ embedded = false }: { embedded?: boolean }) => {
                {!leaveRequest.isfullday && (
                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                    <div className="space-y-2">
-                     <Label className={org.label}>Start time</Label>
-                     <div className="flex items-center gap-2">
-                       <Clock className="h-4 w-4 shrink-0 text-blue-600" />
-                       <Input
-                         type="time"
-                         value={startTime}
-                         onChange={(e) => {
-                           setStartTime(e.target.value + ':00');
-                         }}
-                         className={cn(org.input, "h-11 flex-1")}
-                       />
-                     </div>
-                   </div>
-                   <div className="space-y-2">
-                     <Label className={org.label}>End time</Label>
-                     <div className="flex items-center gap-2">
-                       <Clock className="h-4 w-4 shrink-0 text-blue-600" />
-                       <Input
-                         type="time"
-                         value={endTime}
-                         onChange={(e) => {
-                           setEndTime(e.target.value + ':00');
-                         }}
-                         className={cn(org.input, "h-11 flex-1")}
-                       />
-                     </div>
+                    <Label className={org.label}>Start time</Label>
+                    <Input
+                      type="time"
+                      value={startTime ? startTime.slice(0, 5) : ""}
+                      onChange={(e) => {
+                        setStartTime(e.target.value ? e.target.value + ":00" : "");
+                      }}
+                      className={cn(org.input, "h-11 w-full")}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className={org.label}>End time</Label>
+                    <Input
+                      type="time"
+                      value={endTime ? endTime.slice(0, 5) : ""}
+                      onChange={(e) => {
+                        setEndTime(e.target.value ? e.target.value + ":00" : "");
+                      }}
+                      className={cn(org.input, "h-11 w-full")}
+                    />
                    </div>
                  </div>
                )}

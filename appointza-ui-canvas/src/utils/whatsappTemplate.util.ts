@@ -4,7 +4,7 @@ import type {
   WhatsAppTemplateStatus,
 } from "@/models/whatsappTemplate.model";
 
-export function parseComponents(json?: string): WhatsAppTemplateComponent[] {
+function parseComponents(json?: string): WhatsAppTemplateComponent[] {
   try {
     const parsed = JSON.parse(json || "[]");
     return Array.isArray(parsed) ? parsed : [];

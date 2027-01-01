@@ -1,3 +1,4 @@
+using appointza.FirebaseNotification.Services;
 using appointza.Models.Hospitality;
 using appointza.Utils;
 using System.Data.Common;
@@ -13,6 +14,7 @@ namespace appointza.Services
         readonly IBookingEmailSender bookingEmailSender;
         readonly BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService;
         readonly ILogger<GuestHospitalityBookingService> logger;
+        readonly FirebaseAdminNotificationService firebaseAdminNotificationService;
 
         /// <summary>
         /// Permanent / operational blocks only. Occupied/reserved/etc. are date-window conflicts,
@@ -30,7 +32,8 @@ namespace appointza.Services
             RequestState requeststate,
             IBookingEmailSender bookingEmailSender,
             BookingCrmEnquiryLinkService bookingCrmEnquiryLinkService,
-            ILogger<GuestHospitalityBookingService> logger)
+            ILogger<GuestHospitalityBookingService> logger,
+            FirebaseAdminNotificationService firebaseAdminNotificationService)
         {
             this.dbprovider = dbprovider;
             this.roomService = roomService;
@@ -39,6 +42,7 @@ namespace appointza.Services
             this.bookingEmailSender = bookingEmailSender;
             this.bookingCrmEnquiryLinkService = bookingCrmEnquiryLinkService;
             this.logger = logger;
+            this.firebaseAdminNotificationService = firebaseAdminNotificationService;
         }
 
         public async Task<object> Index(GuestHospitalityBookingIndexReq req)
@@ -52,8 +56,12 @@ namespace appointza.Services
             var orgInfo = await GetOrganisationInfoTransaction(db, req.organisation_id);
             var locationInfo = await GetLocationInfoTransaction(db, req.organisation_location_id);
 
-            var resolvedCheckIn = req.check_in ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1).ToString("yyyy-MM-dd");
-            var resolvedCheckOut = req.check_out ?? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2).ToString("yyyy-MM-dd");
+            var istToday = DateOnly.FromDateTime(IndiaClock.Today(DateTime.UtcNow));
+            var resolvedCheckIn = req.check_in ?? istToday.AddDays(1).ToString("yyyy-MM-dd");
+            var resolvedCheckOut = req.check_out ?? istToday.AddDays(2).ToString("yyyy-MM-dd");
+            if (HospitalityBookingCalculator.TryParseDate(resolvedCheckIn, out var indexIn)
+                && indexIn < istToday)
+                throw new ArgumentException("Check-in date cannot be in the past.");
 
             var rooms = await GetBookableRoomsTransaction(
                 db,
@@ -65,7 +73,9 @@ namespace appointza.Services
                 req.check_out_time,
                 profile);
 
-            var packages = profile.packages.Where(p => p.is_active).OrderBy(p => p.sort_order).ToList();
+            var packages = (profile.packages ?? []).Where(p => p != null && p.is_active).OrderBy(p => p.sort_order).ToList();
+            var legacyNearby = await OrganisationNearbyPlaceService.GetBookingLegacyFallbackTransaction(
+                db, profile, req.organisation_id, req.organisation_location_id);
             var selectedPackage = packages.FirstOrDefault(p => p.id == req.package_id);
 
             PublicBookableRoom? selectedRoom = null;
@@ -90,10 +100,11 @@ namespace appointza.Services
                     cancellation_policy = profile.cancellation_policy,
                     payment_policy = profile.payment_policy,
                     packages = packages,
-                    guest_services = profile.guest_services.Where(s => s.is_active).OrderBy(s => s.sort_order).ToList(),
+                    guest_services = (profile.guest_services ?? []).Where(s => s != null && s.is_active).OrderBy(s => s.sort_order).ToList(),
                 },
                 rooms,
                 packages,
+                legacy_nearby_places = legacyNearby,
                 selected_room_id = selectedRoom?.id,
                 selected_package_id = selectedPackage?.id,
                 check_in = resolvedCheckIn,
@@ -115,6 +126,7 @@ namespace appointza.Services
             var profile = await hospitalityContentService.GetProfileTransaction(db, req.organisation_id);
             var (checkIn, checkOut, checkInTime, checkOutTime, inDate, outDate) =
                 NormalizeWindow(profile, req.check_in, req.check_out, req.check_in_time, req.check_out_time);
+            EnsureStayStartsTodayOrLater(inDate);
 
             OrganisationRoom? room = null;
             if (!string.IsNullOrWhiteSpace(req.room_id))
@@ -175,6 +187,7 @@ namespace appointza.Services
                 var profile = await hospitalityContentService.GetProfileTransaction(db, req.organisation_id);
                 var (checkIn, checkOut, checkInTime, checkOutTime, inDate, outDate) =
                     NormalizeWindow(profile, req.check_in, req.check_out, req.check_in_time, req.check_out_time);
+                EnsureStayStartsTodayOrLater(inDate);
 
                 if (!HasValidWindow(checkIn, checkOut, checkInTime, checkOutTime, profile, out var windowStart, out var windowEnd))
                     throw new ArgumentException("Check-out must be after check-in.");
@@ -257,7 +270,8 @@ namespace appointza.Services
                     user_id = resolvedUserId,
                     status = "reserved",
                 });
-                if (RoomStayHistory.OverlapsAnyStay(room, inDate, outDate))
+                if (RoomStayHistory.OverlapsAnyStay(room, inDate, outDate)
+                    || RoomStayHistory.HasOverlappingOccupyingStays(stays))
                     throw new ArgumentException(
                         "Selected room is not available for these dates. Choose different dates or another room.");
 
@@ -314,6 +328,24 @@ namespace appointza.Services
                     BookingCrmEnquiryLinkService.LeadSourceBooking);
 
                 await db.CommitTransaction();
+
+                // Push notifications to the guest (if they have an account) and the business.
+                try
+                {
+                    var stayGuestName = string.IsNullOrWhiteSpace(guest.name) ? "A guest" : guest.name;
+                    firebaseAdminNotificationService.QueueBookingPush(
+                        resolvedUserId,
+                        req.organisation_id,
+                        "Stay booking received",
+                        "New stay booking",
+                        $"{stayGuestName} booked {room.room_name ?? room.room_number ?? "a room"} ({bookingCode}), {checkIn:dd MMM yyyy} to {checkOut:dd MMM yyyy}.",
+                        "stay_booking",
+                        new Dictionary<string, string> { { "booking_code", bookingCode ?? "" }, { "booking_id", bookingId.ToString() } });
+                }
+                catch (Exception pushEx)
+                {
+                    logger.LogWarning(pushEx, "Failed to queue stay booking push notification");
+                }
 
                 if (!string.IsNullOrWhiteSpace(guest.email) || !string.IsNullOrWhiteSpace(adminEmail))
                 {
@@ -453,18 +485,32 @@ namespace appointza.Services
             var checkInTime = TimeOnly.TryParse(profile.checkin_time, out var parsedTime)
                 ? parsedTime
                 : new TimeOnly(14, 0);
-            var hoursUntil = (checkIn.ToDateTime(checkInTime) - DateTime.Now).TotalHours;
-            // Default: free cancellation up to 24h before check-in (matches typical hospitality policy text).
-            var freeWindowHours = 24;
-            var policyText = (profile.cancellation_policy ?? "").ToLowerInvariant();
-            if (policyText.Contains("48"))
-                freeWindowHours = 48;
-            else if (policyText.Contains("12"))
-                freeWindowHours = 12;
-            else if (policyText.Contains("non-refundable") || policyText.Contains("no cancellation"))
+            var istNow = IndiaClock.Now(DateTime.UtcNow);
+            var hoursUntil = (checkIn.ToDateTime(checkInTime) - istNow).TotalHours;
+            if (profile.is_non_refundable == true)
             {
                 message = "This booking is non-cancellable under the property policy.";
                 return false;
+            }
+            // Prefer structured free_cancellation_hours when set; fall back to policy text for legacy properties.
+            int freeWindowHours;
+            if (profile.free_cancellation_hours.HasValue && profile.free_cancellation_hours.Value >= 0)
+            {
+                freeWindowHours = profile.free_cancellation_hours.Value;
+            }
+            else
+            {
+                freeWindowHours = 24;
+                var policyText = (profile.cancellation_policy ?? "").ToLowerInvariant();
+                if (policyText.Contains("48"))
+                    freeWindowHours = 48;
+                else if (policyText.Contains("12"))
+                    freeWindowHours = 12;
+                else if (policyText.Contains("non-refundable") || policyText.Contains("no cancellation"))
+                {
+                    message = "This booking is non-cancellable under the property policy.";
+                    return false;
+                }
             }
 
             if (hoursUntil < freeWindowHours)
@@ -943,8 +989,19 @@ namespace appointza.Services
                 outDate);
         }
 
-        static PublicBookableRoom ToPublicRoom(OrganisationRoom room) => new()
+        static void EnsureStayStartsTodayOrLater(DateOnly checkIn)
         {
+            var today = DateOnly.FromDateTime(IndiaClock.Today(DateTime.UtcNow));
+            if (checkIn < today)
+                throw new ArgumentException("Check-in date cannot be in the past.");
+        }
+
+        static PublicBookableRoom ToPublicRoom(OrganisationRoom? room)
+        {
+            room ??= new OrganisationRoom();
+            var photos = appointza.Utils.RoomPhotoTemplate.Collect(room);
+            return new PublicBookableRoom
+            {
             id = ResolveRoomCode(room),
             room_number = room.room_number,
             room_name = room.room_name,
@@ -953,9 +1010,12 @@ namespace appointza.Services
             capacity = room.capacity ?? new RoomCapacityData(),
             pricing = room.pricing ?? new RoomPricingData(),
             amenities = room.amenities ?? [],
-            main_photo = room.main_photo ?? "",
-            gallery_photos = room.gallery_photos ?? [],
-        };
+            main_photo = photos.FirstOrDefault(p => appointza.Utils.RoomPhotoTemplate.Url(p, "").Length > 0)
+                ?? photos.FirstOrDefault() ?? "",
+            gallery_photos = (room.gallery_photos ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).ToList(),
+            image_url = appointza.Utils.RoomPhotoTemplate.FirstUrl(room, ""),
+            };
+        }
 
         static string ResolveRoomCode(OrganisationRoom room)
         {

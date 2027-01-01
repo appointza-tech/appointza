@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BarChart3,
   Building2,
@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { filterCrmNavLinks } from "@/utils/crmFeatures.util";
+import { crmFeatures, filterCrmNavLinks } from "@/utils/crmFeatures.util";
 
 const crmNavTriggerClass =
   "relative flex h-auto w-full items-center justify-start gap-2.5 rounded-md px-3 py-2 text-left text-[13px] font-medium text-[#5b6572] no-underline shadow-none transition-colors hover:bg-[#f4f6f9] hover:text-[#1a1a1a]";
@@ -80,6 +80,10 @@ export default function CrmLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { isSuperAdmin } = useAuth();
+
+  if (!crmFeatures.enabled) {
+    return <Navigate to="/organization/dashboard" replace />;
+  }
 
   const crmLinks = filterCrmNavLinks(ALL_CRM_LINKS, { isSuperAdmin });
 

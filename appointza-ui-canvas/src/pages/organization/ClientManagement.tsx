@@ -45,6 +45,7 @@ import { ReferenceTypeSelectReq } from "@/models/referencetype.model";
 import { ReferenceValueSelectReq } from "@/models/referencevalue.model";
 import { HospitalityService } from "@/services/hospitality.service";
 import type { OrganisationRoom } from "@/models/hospitality.model";
+import { OrganisationRoomSelectReq } from "@/models/hospitality.model";
 import RoomBookingDetailsDialog from "@/components/organization/RoomBookingDetailsDialog";
 import {
   getRoomBookingEndDate,
@@ -57,6 +58,7 @@ import {
   roomStatusDisplay,
 } from "@/utils/roomBooking.util";
 import { statusClassName } from "@/models/hospitality.model";
+import { formatRoomStayStatus } from "@/utils/appointzaFormatters";
 import { decodeEventBookingNotes, encodeEventBookingNotes } from "@/utils/eventBookingNotes.util";
 import { formatEventDateLong } from "@/utils/eventDate.util";
 import {
@@ -69,6 +71,7 @@ import { org } from "@/lib/orgTheme";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { loyaltyService } from "@/services/loyalty.service";
 import { resolveOrganisationId } from "@/utils/organisationContext.util";
+import { normalizeAppointmentStatusCode } from "@/utils/appointmentStatus.util";
 import { ClientLoyaltyWallet } from "@/models/loyalty.model";
 import {
   Table,
@@ -191,30 +194,45 @@ const ClientManagement = () => {
       if (organisationId <= 0) return;
 
       const cached = loyaltyByUserId[clientUserId];
-      setSelectedLoyaltyWallet(
-        cached ?
-          { ...cached, client_name: cached.client_name || clientName, client_mobile: cached.client_mobile || clientMobile }
-        : {
-            client_user_id: clientUserId,
-            client_name: clientName,
-            client_mobile: clientMobile,
-          } as ClientLoyaltyWallet,
-      );
+      const baseWallet: ClientLoyaltyWallet = {
+        client_user_id: clientUserId,
+        client_name: cached?.client_name || clientName || "",
+        client_mobile: cached?.client_mobile || clientMobile || "",
+        current_points: cached?.current_points ?? 0,
+        completed_services_count: cached?.completed_services_count ?? 0,
+        total_spend: cached?.total_spend ?? 0,
+        total_points_earned: cached?.total_points_earned ?? 0,
+        total_points_redeemed: cached?.total_points_redeemed ?? 0,
+        current_tier_name: cached?.current_tier_name || "",
+        available_rewards: cached?.available_rewards ?? [],
+        recent_transactions: cached?.recent_transactions ?? [],
+      } as ClientLoyaltyWallet;
+      setSelectedLoyaltyWallet(baseWallet);
       setIsLoadingLoyaltyDetails(true);
       try {
-        const [transactions, rewards] = await Promise.all([
+        const [wallets, transactions, rewards] = await Promise.all([
+          cached ? Promise.resolve([cached]) : loyaltyService.selectCustomerWallets(organisationId, "", 0, clientUserId).catch(() => []),
           loyaltyService.selectTransactions(organisationId, clientUserId),
           loyaltyService.selectRewardGrants(organisationId, clientUserId),
         ]);
+        const fetchedWallet = wallets?.[0] ?? cached;
+        if (fetchedWallet) {
+          mergeWalletIntoLoyaltyMap(fetchedWallet);
+        }
         setSelectedLoyaltyWallet((prev) =>
           prev ?
             {
               ...prev,
-              ...cached,
-              client_name: prev.client_name || clientName,
-              client_mobile: prev.client_mobile || clientMobile,
-              recent_transactions: transactions,
-              available_rewards: rewards.filter((r) => r.status === "available"),
+              ...(fetchedWallet || {}),
+              client_name: fetchedWallet?.client_name || prev.client_name || clientName || "",
+              client_mobile: fetchedWallet?.client_mobile || prev.client_mobile || clientMobile || "",
+              current_points: fetchedWallet?.current_points ?? prev.current_points ?? 0,
+              completed_services_count: fetchedWallet?.completed_services_count ?? prev.completed_services_count ?? 0,
+              total_spend: fetchedWallet?.total_spend ?? prev.total_spend ?? 0,
+              total_points_earned: fetchedWallet?.total_points_earned ?? prev.total_points_earned ?? 0,
+              total_points_redeemed: fetchedWallet?.total_points_redeemed ?? prev.total_points_redeemed ?? 0,
+              recent_transactions: Array.isArray(transactions) ? transactions : [],
+              available_rewards: Array.isArray(rewards) ? rewards.filter((r) => r.status === "available") : [],
             }
           : null,
         );
@@ -333,6 +351,7 @@ const ClientManagement = () => {
       if (roomId > 0) {
         const rooms =
           (await hospitalityService.selectRooms({
+            ...new OrganisationRoomSelectReq(),
             id: roomId,
             organisation_id: organisationId,
             organisation_location_id: organisationlocationid,
@@ -394,6 +413,9 @@ const ClientManagement = () => {
         payment_status: "",
         check_in_status: "",
         confirmation_status: "",
+        search: "",
+        skip: 0,
+        take: 0,
       };
       const [appointments, records, orgEvents, eventBookings] = await Promise.all([
         appointmentService.SelectBookedAppoinment(appointmentReq),
@@ -414,12 +436,16 @@ const ClientManagement = () => {
       setClientAppointments(appointments || []);
       setAppointmentRecords(records || []);
 
-      // Calculate stats
+      // Calculate stats (exclude cancelled and no-show bookings from visits/spend)
       const allAppointments = appointments || [];
-      const totalAppointments = allAppointments.length;
+      const countedAppointments = allAppointments.filter((appt) => {
+        const status = normalizeAppointmentStatusCode(appt.statuscode);
+        return status !== "CANCELLED" && status !== "NO_SHOW";
+      });
+      const totalAppointments = countedAppointments.length;
       
       // Calculate total spent based on selected services' prices
-      const totalSpent = allAppointments.reduce((sum, appt) => {
+      const totalSpent = countedAppointments.reduce((sum, appt) => {
         const services = appt?.attributes?.servicelist || [];
         const servicesTotal = Array.isArray(services)
           ? services.reduce((s, svc) => s + (Number((svc as any)?.serviceprice) || 0), 0)
@@ -428,9 +454,9 @@ const ClientManagement = () => {
       }, 0);
       
       // Get last visit date
-      let lastVisit = new Date();
-      if (allAppointments.length > 0) {
-        const sortedDates = allAppointments
+      let lastVisit: Date | null = null;
+      if (countedAppointments.length > 0) {
+        const sortedDates = countedAppointments
           .map(a => new Date(a.appoinmentdate))
           .sort((a, b) => b.getTime() - a.getTime());
         lastVisit = sortedDates[0];
@@ -903,7 +929,7 @@ const ClientManagement = () => {
                       <div className="rounded-md border border-amber-200/80 bg-white px-2.5 py-2">
                         <p className="text-[11px] font-medium text-stone-500">Spend</p>
                         <p className="mt-0.5 text-[14px] font-semibold tabular-nums text-[#1a1a1a]">
-                          ₹{Number(loyaltyByUserId[selectedClient.id]?.total_spend ?? 0).toLocaleString()}
+                          {formatAppointzaInr(loyaltyByUserId[selectedClient.id]?.total_spend ?? 0)}
                         </p>
                       </div>
                     </div>
@@ -1082,12 +1108,26 @@ const ClientManagement = () => {
                                 </p>
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <Badge className={cn(statusClassName(room.status), "h-5 text-[10px]")}>
-                                  {roomStatusDisplay(room)}
-                                </Badge>
-                                <Badge variant="outline" className="h-5 text-[10px]">
-                                  {roomPaymentSummary(room)}
-                                </Badge>
+                                {(() => {
+                                  const statusText = roomStatusDisplay(room);
+                                  const paymentText = roomPaymentSummary(room);
+                                  const showPayment =
+                                    paymentText &&
+                                    paymentText !== "—" &&
+                                    paymentText.toLowerCase() !== statusText.toLowerCase();
+                                  return (
+                                    <>
+                                      <Badge className={cn(statusClassName(room.status), "h-5 text-[10px]")}>
+                                        {statusText}
+                                      </Badge>
+                                      {showPayment ? (
+                                        <Badge variant="outline" className="h-5 text-[10px]">
+                                          {paymentText}
+                                        </Badge>
+                                      ) : null}
+                                    </>
+                                  );
+                                })()}
                                 <Button
                                   type="button"
                                   size="sm"
@@ -1244,12 +1284,30 @@ const ClientManagement = () => {
                 ))}
               </div>
             ) : listedClients.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#e6eaf0] bg-white px-4 py-12 text-center">
-                <p className="text-[15px] font-semibold text-[#1a1a1a]">No customers yet</p>
-                <p className="mt-1 text-[13px] text-[#5b6572]">
-                  Use mobile lookup above or On-Spot to add the first customer.
-                </p>
-              </div>
+              listSearch.trim() ? (
+                <div className="rounded-xl border border-dashed border-[#e6eaf0] bg-white px-4 py-12 text-center">
+                  <p className="text-[15px] font-semibold text-[#1a1a1a]">No customers match your search</p>
+                  <p className="mt-1 text-[13px] text-[#5b6572]">
+                    No customer found for “{listSearch.trim()}”. Try another mobile number or clear the search.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setListSearch("")}
+                    className="mt-3"
+                  >
+                    Clear search
+                  </Button>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#e6eaf0] bg-white px-4 py-12 text-center">
+                  <p className="text-[15px] font-semibold text-[#1a1a1a]">No customers yet</p>
+                  <p className="mt-1 text-[13px] text-[#5b6572]">
+                    Use mobile lookup above or On-Spot to add the first customer.
+                  </p>
+                </div>
+              )
             ) : (
               <div className="overflow-hidden rounded-xl border border-[#e6eaf0] bg-white">
                 <Table>
@@ -1273,7 +1331,7 @@ const ClientManagement = () => {
                           const isRoomCustomer = Boolean(client.is_room_customer);
                           const listLastVisit = client.last_visit
                             ? new Date(`${client.last_visit}T12:00:00`)
-                            : new Date();
+                            : null;
                           const listAppointments = client.total_appointments ?? 0;
                           setCrmTab(isRoomCustomer && listAppointments === 0 ? "rooms" : "today");
                           setSelectedClient({
@@ -1282,7 +1340,9 @@ const ClientManagement = () => {
                             mobile: client.mobile || digits,
                             email: client.guest_email || "",
                             lastVisit: listLastVisit,
-                            latestStayStatus: client.latest_stay_status || undefined,
+                            latestStayStatus: client.latest_stay_status
+          ? formatRoomStayStatus(client.latest_stay_status)
+          : undefined,
                             totalAppointments: listAppointments,
                             totalSpent: client.total_spent ?? 0,
                             isRoomCustomer,
@@ -1296,7 +1356,10 @@ const ClientManagement = () => {
                                 prev ?
                                   {
                                     ...prev,
-                                    lastVisit: stats.lastVisit,
+                                    lastVisit:
+                                      prev.isRoomCustomer && stats.totalAppointments === 0
+                                        ? prev.lastVisit
+                                        : stats.lastVisit,
                                     totalAppointments: stats.totalAppointments,
                                     totalSpent: stats.totalSpent,
                                     isRoomOnly:
@@ -1315,12 +1378,13 @@ const ClientManagement = () => {
                               setClientRoomStays(roomStays);
                               const preferredStay = getLatestNonCancelledRoomStay(roomStays);
                               if (!preferredStay) return;
+                              const checkInDay = preferredStay.booking?.check_in?.trim().slice(0, 10);
                               setSelectedClient((prev: typeof selectedClient) =>
                                 prev ?
                                   {
                                     ...prev,
-                                    latestStayStatus:
-                                      prev.latestStayStatus || roomStatusDisplay(preferredStay),
+                                    lastVisit: checkInDay || prev.lastVisit,
+                                    latestStayStatus: roomStatusDisplay(preferredStay),
                                     totalSpent:
                                       prev.totalSpent ||
                                       roomStays.reduce((sum, r) => sum + (r.payment?.total ?? 0), 0),
@@ -1511,13 +1575,13 @@ const ClientManagement = () => {
                 <div>
                   <p className="text-xs text-stone-500">Points</p>
                   <p className="text-lg font-bold tabular-nums">
-                    {selectedLoyaltyWallet.current_points.toLocaleString()}
+                    {Number(selectedLoyaltyWallet.current_points ?? 0).toLocaleString()}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-stone-500">Services</p>
                   <p className="text-lg font-bold tabular-nums">
-                    {selectedLoyaltyWallet.completed_services_count}
+                    {selectedLoyaltyWallet.completed_services_count ?? 0}
                   </p>
                 </div>
                 <div>
@@ -1527,7 +1591,7 @@ const ClientManagement = () => {
                 <div>
                   <p className="text-xs text-stone-500">Spend</p>
                   <p className="text-lg font-bold tabular-nums">
-                    ₹{Number(selectedLoyaltyWallet.total_spend).toLocaleString()}
+                    {formatAppointzaInr(selectedLoyaltyWallet.total_spend ?? 0)}
                   </p>
                 </div>
               </div>
@@ -1536,13 +1600,13 @@ const ClientManagement = () => {
                 <div>
                   <p className="text-xs text-stone-500">Total earned</p>
                   <p className="text-base font-semibold tabular-nums">
-                    {selectedLoyaltyWallet.total_points_earned.toLocaleString()}
+                    {Number(selectedLoyaltyWallet.total_points_earned ?? 0).toLocaleString()}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-stone-500">Redeemed</p>
                   <p className="text-base font-semibold tabular-nums">
-                    {selectedLoyaltyWallet.total_points_redeemed.toLocaleString()}
+                    {Number(selectedLoyaltyWallet.total_points_redeemed ?? 0).toLocaleString()}
                   </p>
                 </div>
               </div>
@@ -1553,7 +1617,7 @@ const ClientManagement = () => {
                   <p className="text-sm text-stone-400">No available rewards</p>
                 ) : (
                   <ul className="space-y-2">
-                    {selectedLoyaltyWallet.available_rewards.map((r) => (
+                    {(selectedLoyaltyWallet.available_rewards ?? []).map((r) => (
                       <li
                         key={r.id}
                         className="flex justify-between gap-3 rounded-lg border border-stone-200 px-3 py-2 text-sm"
@@ -1587,7 +1651,7 @@ const ClientManagement = () => {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {selectedLoyaltyWallet.recent_transactions.map((t) => (
+                      {(selectedLoyaltyWallet.recent_transactions ?? []).map((t) => (
                         <TableRow key={t.id}>
                           <TableCell className="text-xs">
                             {t.created_at ? format(new Date(t.created_at), "dd MMM yyyy HH:mm") : "—"}

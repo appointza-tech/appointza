@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { 
   Calendar, 
   MapPin, 
-  DollarSign, 
+  IndianRupee, 
   Users, 
   Loader2,
   Search,
@@ -16,7 +16,7 @@ import {
   Image as ImageIcon,
   BookOpen
 } from "lucide-react";
-import { formatEventDateLong } from "@/utils/eventDate.util";
+import { formatEventDateLong, formatEventTimeRange } from "@/utils/eventDate.util";
 import { EventService } from "@/services/event.service";
 import { Event, EventSelectReq } from "@/models/event.model";
 import { FilesService } from "@/services/files.service";
@@ -24,6 +24,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 const UserEvents: React.FC = () => {
   const [events, setEvents] = useState<Event[]>([]);
@@ -50,7 +51,8 @@ const UserEvents: React.FC = () => {
           organisation_id: 0,
           organisation_location_id: 0,
           status: "active",
-          is_public: true
+          is_public: true,
+          include_past: false,
         };
         const response = await eventService.select(req);
         
@@ -130,16 +132,21 @@ const UserEvents: React.FC = () => {
   }, [events, searchTerm, paymentTypeFilter, eventTypeFilter]);
 
   const getEventDateDisplay = (event: Event): string => {
+    let dateLabel = 'N/A';
     switch (event.event_type) {
       case 'single':
-        return formatEventDateLong(event.event_date);
+        dateLabel = formatEventDateLong(event.event_date);
+        break;
       case 'range':
-        return `${formatEventDateLong(event.from_date)} - ${formatEventDateLong(event.to_date)}`;
+        dateLabel = `${formatEventDateLong(event.from_date)} - ${formatEventDateLong(event.to_date)}`;
+        break;
       case 'daily':
-        return 'Daily Recurring';
-      default:
-        return 'N/A';
+        dateLabel = 'Daily Recurring';
+        break;
     }
+    const timeRange = formatEventTimeRange(event);
+    if (!timeRange) return dateLabel;
+    return dateLabel === 'N/A' ? timeRange : `${dateLabel} · ${timeRange}`;
   };
 
   // Get event type badge color
@@ -342,9 +349,9 @@ const UserEvents: React.FC = () => {
                     
                     {event.entry_amount > 0 && (
                       <div className="flex items-center gap-2">
-                        <DollarSign className="h-4 w-4 text-muted-foreground" />
+                        <IndianRupee className="h-4 w-4 text-muted-foreground" />
                         <span className="text-muted-foreground">
-                          ₹{event.entry_amount.toLocaleString()}
+                          {formatAppointzaInr(event.entry_amount)}
                         </span>
                       </div>
                     )}
@@ -360,7 +367,7 @@ const UserEvents: React.FC = () => {
 
                     {event.payment_type && (
                       <div className="flex items-center gap-2">
-                        <DollarSign className="h-4 w-4 text-muted-foreground" />
+                        <IndianRupee className="h-4 w-4 text-muted-foreground" />
                         <span className="text-muted-foreground capitalize">
                           {event.payment_type}
                         </span>

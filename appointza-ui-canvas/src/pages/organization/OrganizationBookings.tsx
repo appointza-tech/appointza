@@ -14,6 +14,7 @@ import EventBookingsPanel, {
   type EventBookingsPanelHandle,
 } from "@/components/organization/EventBookingsPanel";
 import UserAppointmentDetails from "@/components/organization/UserAppointmentDetails";
+import OnSpotRegistrationDialog from "@/components/organization/OnSpotRegistrationDialog";
 import RoomBookingDetailsDialog from "@/components/organization/RoomBookingDetailsDialog";
 import { AdminNewStayDialog } from "@/components/organization/AdminNewStayDialog";
 import { BookedAppoinmentRes, UpdateStatusReq } from "@/models/appoinment.model";
@@ -36,6 +37,7 @@ import OrganizationPageShell from "@/components/layout/OrganizationPageShell";
 import { org } from "@/lib/orgTheme";
 import { hospitalityService } from "@/services/hospitality.service";
 import { normalizeOrganisationRoom, OrganisationRoom } from "@/models/hospitality.model";
+import { OrganisationRoomStatusUpdateReq, OrganisationRoomStayActionReq } from "@/models/hospitality.model";
 import type { OrganisationType } from "@/models/organisation.model";
 import { useOrganisationCatalogOfferings } from "@/hooks/useOrganisationCatalogOfferings";
 import { normalizeCatalogTab } from "@/utils/organisationCatalogOfferings.util";
@@ -84,6 +86,14 @@ const OrganizationBookings = () => {
   const { id: globalLocationId, setId: setGlobalLocationId } = useGlobalId();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [isNewBookingOpen, setIsNewBookingOpen] = useState(
+    () => searchParams.get("new") === "1",
+  );
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setIsNewBookingOpen(true);
+    }
+  }, [searchParams]);
   const queryClient = useQueryClient();
   const organizationId = user?.organisationid || 1;
   const {
@@ -642,6 +652,7 @@ const OrganizationBookings = () => {
       room,
       () =>
         hospitalityService.updateRoomStatus({
+          ...new OrganisationRoomStatusUpdateReq(),
           id: room.id,
           organisation_id: organizationId,
           status,
@@ -679,6 +690,7 @@ const OrganizationBookings = () => {
       room,
       () =>
         hospitalityService.updateStayAction({
+          ...new OrganisationRoomStayActionReq(),
           organisation_id: organizationId,
           room_id: room.id,
           booking_id: bookingId,
@@ -727,6 +739,7 @@ const OrganizationBookings = () => {
       room,
       () =>
         hospitalityService.updateStayAction({
+          ...new OrganisationRoomStayActionReq(),
           organisation_id: organizationId,
           room_id: room.id,
           booking_id: targetBookingId,
@@ -994,6 +1007,23 @@ const OrganizationBookings = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <OnSpotRegistrationDialog
+        open={isNewBookingOpen}
+        onOpenChange={(open) => {
+          setIsNewBookingOpen(open);
+          if (!open && searchParams.get("new") === "1") {
+            setSearchParams(
+              (prev) => {
+                const next = new URLSearchParams(prev);
+                next.delete("new");
+                return next;
+              },
+              { replace: true },
+            );
+          }
+        }}
+      />
 
       {selectedAppointment ? (
         <UserAppointmentDetails

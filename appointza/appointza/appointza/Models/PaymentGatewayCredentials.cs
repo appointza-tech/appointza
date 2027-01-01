@@ -63,6 +63,11 @@ namespace appointza.Models
     }
 
     // Safe DTO for returning credentials without exposing sensitive data
+    public class PaymentGatewayPublicStatus
+    {
+        public bool is_active { get; set; }
+    }
+
     public class PaymentGatewayCredentialsSafe
     {
         public long id { get; set; }

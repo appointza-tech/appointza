@@ -28,10 +28,12 @@ import { resolveOrganisationId } from "@/utils/organisationContext.util";
 import { cn } from "@/lib/utils";
 import { org } from "@/lib/orgTheme";
 import { formatRoomTypeLabel } from "@/utils/roomAmenities.util";
+import CrmSalesProfile from "@/pages/organization/crm/CrmSalesProfile";
+import { formatAppointzaInr } from "@/utils/appointzaFormatters";
 
 function formatMoney(value: number): string {
   if (!value && value !== 0) return "—";
-  return `₹${Number(value).toLocaleString("en-IN")}`;
+  return `${formatAppointzaInr(Number(value))}`;
 }
 
 function formatEventWhen(item: {
@@ -408,6 +410,7 @@ export default function CrmCatalogue() {
             </div>
           )}
         </section>
+        <CrmSalesProfile catalogue={data} />
       </div>
     </div>
   );

@@ -23,7 +23,6 @@ export const useSafeArea = () => {
         // Read safe area insets from CSS environment variables
         // These are set by the native platform (iOS/Android)
         const root = document.documentElement;
-        const computedStyle = getComputedStyle(root);
         
         // Try to get from CSS env() variables first (iOS native support)
         const testDiv = document.createElement('div');

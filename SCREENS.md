@@ -23,7 +23,6 @@ It lets:
 
 ### What the product is *not*
 
-- Not a full school ERP (Campusza is a separate, partial vertical in the same monorepo)
 - Not a generic e-commerce store
 - Not only a calendar widget — it includes CRM, staff permissions, templates, loyalty, and billing
 
@@ -133,7 +132,6 @@ It lets:
 | Limitation | Impact |
 |------------|--------|
 | **Large monolith SPA** | Many screens and offerings in one app; complexity and learning curve for new orgs |
-| **Campusza half-wired** | School portal hub exists; many sub-routes may 404 |
 | **Some marketing / demo pages are static or light** | Blog, some prefs are presentational or local-toast only |
 | **Secrets in deploy configs** | Historical builds may ship `appsettings` / keys — needs careful production hygiene |
 | **CORS / Swagger / open APIs** | Dev-friendly; must be locked down for production |
@@ -192,7 +190,6 @@ appointza/                          monorepo root
 | Files / geo | `FilesController`, `GeocodingController` | Uploads, maps |
 | Reviews | `ReviewController` | Customer reviews |
 | Integrations | `IntegrationController` | External API tokens |
-| Campusza | `campusza/*` | School vertical (separate) |
 
 **Important for mobile apps:** customer booking payments use `/api/Payment/CreateOrder` and `/api/Payment/VerifyPayment` (not only `/api/Razorpay/*`).
 
@@ -367,13 +364,7 @@ Typical locked sequence:
 
 Until complete, org navigation stays on allowed setup routes.
 
-### 12.9 Campusza
-
-| Route | Screen | What it does / what to do |
-|-------|--------|---------------------------|
-| `/campusza/staff` | Staff hub | School staff menu tiles. Many deep links may not be fully wired. |
-
-### 12.10 Errors
+### 12.9 Errors
 
 | Route | Screen | What to do |
 |-------|--------|------------|

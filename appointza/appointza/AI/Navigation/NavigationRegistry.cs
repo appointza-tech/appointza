@@ -56,6 +56,15 @@ namespace appointza.AI.Navigation
             },
             new()
             {
+                ScreenId = "social",
+                Name = "Social",
+                Description = "Salespilot social accounts, composer, and content calendar",
+                Route = "/organization/social/calendar",
+                Keywords = new[] { "social", "salespilot", "facebook", "instagram", "linkedin", "post", "calendar" },
+                PermissionCode = "editandviewSocial"
+            },
+            new()
+            {
                 ScreenId = "reports",
                 Name = "Reports",
                 Description = "Organisation reports",

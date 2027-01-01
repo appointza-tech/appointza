@@ -56,18 +56,22 @@ function EditSheetHeader({
   onSave,
   saveLabel,
   saveDisabled,
-}: Omit<ResponsiveEditSheetProps, "open" | "onOpenChange" | "children">) {
+  isMobile,
+}: Omit<ResponsiveEditSheetProps, "open" | "onOpenChange" | "children"> & { isMobile: boolean }) {
   const busy = saving || deleting;
+  const HeaderWrap = isMobile ? DrawerHeader : SheetHeader;
+  const TitleEl = isMobile ? DrawerTitle : SheetTitle;
+  const DescriptionEl = isMobile ? DrawerDescription : SheetDescription;
 
   return (
     <div className="shrink-0 border-b border-[#e6eaf0] bg-white px-4 py-4 sm:px-5">
       <div className="flex flex-col gap-3">
-        <div className="min-w-0">
-          <h2 className="text-[16px] font-semibold leading-snug text-[#1a1a1a]">{title}</h2>
+        <HeaderWrap className="min-w-0 space-y-1 p-0 text-left">
+          <TitleEl className="text-[16px] font-semibold leading-snug text-[#1a1a1a]">{title}</TitleEl>
           {subtitle ?
-            <p className="mt-1 text-[13px] leading-relaxed text-[#667085]">{subtitle}</p>
+            <DescriptionEl className="mt-1 text-[13px] leading-relaxed text-[#667085]">{subtitle}</DescriptionEl>
           : null}
-        </div>
+        </HeaderWrap>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={busy} className={org.btnOutline}>
             Cancel
@@ -103,14 +107,16 @@ function EditSheetBody({
   children,
   headerProps,
   errorMessage,
+  isMobile,
 }: {
   children: React.ReactNode;
   errorMessage?: string;
+  isMobile: boolean;
   headerProps: Omit<ResponsiveEditSheetProps, "open" | "onOpenChange" | "children">;
 }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <EditSheetHeader {...headerProps} />
+      <EditSheetHeader {...headerProps} isMobile={isMobile} />
       {errorMessage ? (
         <div
           className="mx-4 mt-3 shrink-0 rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-800 sm:mx-5"
@@ -163,27 +169,11 @@ export function ResponsiveEditSheet({
     saveDisabled,
   };
 
-  const srTitle = (
-    <>
-      <span className="sr-only">{title}</span>
-      {subtitle ?
-        <span className="sr-only">{subtitle}</span>
-      : null}
-    </>
-  );
-
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={handleOpenChange} shouldScaleBackground={false}>
         <DrawerContent className={MOBILE_SHEET_CLASS} onOpenAutoFocus={(event) => event.preventDefault()}>
-          <DrawerHeader className="sr-only">
-            <DrawerTitle>{title}</DrawerTitle>
-            {subtitle ?
-              <DrawerDescription>{subtitle}</DrawerDescription>
-            : null}
-          </DrawerHeader>
-          {srTitle}
-          <EditSheetBody headerProps={headerProps} errorMessage={errorMessage}>
+          <EditSheetBody headerProps={headerProps} errorMessage={errorMessage} isMobile>
             {children}
           </EditSheetBody>
         </DrawerContent>
@@ -198,14 +188,7 @@ export function ResponsiveEditSheet({
         className={cn(DESKTOP_PANEL_CLASS)}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <SheetHeader className="sr-only">
-          <SheetTitle>{title}</SheetTitle>
-          {subtitle ?
-            <SheetDescription>{subtitle}</SheetDescription>
-          : null}
-        </SheetHeader>
-        {srTitle}
-        <EditSheetBody headerProps={headerProps} errorMessage={errorMessage}>
+        <EditSheetBody headerProps={headerProps} errorMessage={errorMessage} isMobile={false}>
           {children}
         </EditSheetBody>
       </SheetContent>

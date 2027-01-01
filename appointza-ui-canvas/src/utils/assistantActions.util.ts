@@ -1,7 +1,7 @@
 import type { AssistantAction, AssistantChatResponse } from "@/models/assistant.model";
 
 /** Normalize API action payloads (handles casing quirks). */
-export function normalizeAssistantAction(raw: unknown): AssistantAction {
+function normalizeAssistantAction(raw: unknown): AssistantAction {
   const a = (raw ?? {}) as Record<string, unknown>;
   const type = String(a.type ?? a.Type ?? "").trim();
   const label = String(a.label ?? a.Label ?? "").trim();

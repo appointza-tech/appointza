@@ -1,5 +1,7 @@
+using appointza.Authentication.Utils;
 using appointza.Models;
 using appointza.Services;
+using Microsoft.AspNetCore.Authorization;
 using appointza.Utils;
 using Microsoft.AspNetCore.Mvc;
 
@@ -7,6 +9,7 @@ namespace appointza.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authenticate]
     public class OrganisationServiceTimingController : ControllerBase
     {
         ILogger<OrganisationServiceTimingController> logger;
@@ -26,12 +29,24 @@ namespace appointza.Controllers
 
             return Ok(result);
         }
+        [AllowAnonymous]
         [HttpPost("Select")]
         public async Task<ActionResult<ActionRes<List<OrganisationServiceTiming>>>> Select(ActionReq<OrganisationServiceTimingSelectReq> req)
         {
             ActionRes<List<OrganisationServiceTiming>> result = new ActionRes<List<OrganisationServiceTiming>>();
+            var anonymous = IsAnonymousRequest();
+            if (anonymous)
+            {
+                if (req?.item == null || req.item.organisationid <= 0 || req.item.organisationlocationid <= 0)
+                    return BadRequest(new ActionRes<List<OrganisationServiceTiming>> { item = [] });
+            }
 
             result.item = await organisationservicetimingService.Select(req.item);
+            if (anonymous)
+            {
+                foreach (var row in result.item)
+                    SanitizePublicTiming(row);
+            }
 
             return Ok(result);
         }
@@ -96,6 +111,7 @@ namespace appointza.Controllers
             return Ok(result);
         }
 
+        [AllowAnonymous]
         [HttpPost("selecttimingslot")]
         public async Task<ActionResult<ActionRes<List<Appoinment>>>> selecttimingslot(ActionReq<OrganisationServiceTimingSelectReq> req)
         {
@@ -171,14 +187,40 @@ namespace appointza.Controllers
             return Ok(result);
         }
 
+        [AllowAnonymous]
         [HttpPost("getLeaveRequests")]
         public async Task<ActionResult<ActionRes<List<Leavereq>>>> GetLeaveRequests(ActionReq<Leavereq> req)
         {
             ActionRes<List<Leavereq>> result = new ActionRes<List<Leavereq>>();
+            if (IsAnonymousRequest())
+            {
+                if (req?.item == null || req.item.organisationid <= 0 || req.item.organisationlocationid <= 0)
+                    return BadRequest(new ActionRes<List<Leavereq>> { item = [] });
+            }
 
             result.item = await organisationservicetimingService.GetLeaveRequests(req.item);
+            if (IsAnonymousRequest())
+            {
+                foreach (var leave in result.item)
+                    leave.isforce = false;
+            }
 
             return Ok(result);
+        }
+
+        bool IsAnonymousRequest()
+        {
+            var user = HttpContext.Items["usercontext"] as appointza.Models.UsersContext;
+            return user == null || user.userid <= 0;
+        }
+
+        static void SanitizePublicTiming(OrganisationServiceTiming row)
+        {
+            row.createdby = 0;
+            row.modifiedby = 0;
+            row.notes = "";
+            row.attributes_json = "null";
+            row.version = 0;
         }
     }
 }

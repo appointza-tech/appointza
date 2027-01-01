@@ -18,8 +18,6 @@ public static class MarketingSpaRouting
         "/contact",
         "/privacy",
         "/terms",
-        "/delete-account",
-        "/deleteaccount",
         "/blog",
         "/demo",
         "/login",
@@ -27,6 +25,15 @@ public static class MarketingSpaRouting
         "/otp",
         "/dashboard",
         "/about",
+        "/turf",
+        "/delete-account",
+        "/deleteaccount",
+        "/events",
+        "/services",
+        "/organisations",
+        "/book",
+        "/profile",
+        "/settings",
     };
 
     static readonly string[] SpaPrefixes =
@@ -38,10 +45,13 @@ public static class MarketingSpaRouting
         "/register/",
         "/template/",
         "/book/",
+        "/book-appointment/",
         "/room/",
         "/event/",
         "/turf/",
-        "/campusza/",
+        "/explore/",
+        "/public/",
+        "/org/",
         "/explore-",
         "/public-",
         "/appointments",
@@ -127,7 +137,10 @@ public static class MarketingSpaRouting
     {
         var normalized = NormalizeMarketingPath(path);
         if (normalized == "/")
-            return null;
+        {
+            var home = Path.Combine(wwwroot, "index.html");
+            return File.Exists(home) ? "index.html" : null;
+        }
 
         var relative = $"{normalized.TrimStart('/')}/index.html".Replace('\\', '/');
         var physical = Path.Combine(wwwroot, relative.Replace('/', Path.DirectorySeparatorChar));

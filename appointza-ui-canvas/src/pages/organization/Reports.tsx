@@ -165,7 +165,7 @@ export default function OrganizationReports() {
         </header>
 
         {!loading && categories.length > 1 ? (
-          <div className="mt-6 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="mt-6 flex flex-wrap gap-2 pb-1">
             {categories.map((cat) => {
               const active = activeCategory === cat;
               return (

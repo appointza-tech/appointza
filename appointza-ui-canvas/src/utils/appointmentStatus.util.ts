@@ -10,9 +10,6 @@ export const APPOINTMENT_STATUS_CODES = [
 
 export type AppointmentStatusCode = (typeof APPOINTMENT_STATUS_CODES)[number];
 
-/** @deprecated Prefer AppointmentStatusCode — kept for existing dashboard bucket imports. */
-export type AppointmentStatusBucket = AppointmentStatusCode;
-
 const STATUS_LABELS: Record<AppointmentStatusCode, string> = {
   PENDING: "Pending",
   CONFIRMED: "Confirmed",
@@ -88,13 +85,6 @@ export function getAppointmentStatusLabel(
   if (resolved) return STATUS_LABELS[resolved];
   const raw = normalizeAppointmentStatusCode(statuscode);
   return raw || STATUS_LABELS.PENDING;
-}
-
-export function getAppointmentStatusBadgeClass(
-  statuscode: string | null | undefined,
-): string {
-  const resolved = resolveAppointmentStatus(statuscode) ?? "PENDING";
-  return STATUS_BADGE_CLASS[resolved];
 }
 
 export type AppointmentStatusPresentation = {

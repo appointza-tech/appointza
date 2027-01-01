@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Bot, LifeBuoy, Loader2, MessageCircle, Send, X } from "lucide-react";
+import { Bot, LifeBuoy, Loader2, Send, X } from "lucide-react";
+import {
+  ASSISTANT_PANEL_WIDTH,
+  updateAssistantPanel,
+  useAssistantPanel,
+} from "./assistantPanel";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { trackBusinessActivated } from "@/lib/analytics";
 import { assistantService } from "@/services/assistant.service";
 import { supportTicketService } from "@/services/supportTicket.service";
 import { SUPPORT_TICKET_MODULES } from "@/models/supportTicket.model";
 import type { AssistantAction, ChatBubble } from "@/models/assistant.model";
 import { resolveAssistantRoute, screenIdFromPath } from "@/utils/assistantScreens";
+import { crmFeatures } from "@/utils/crmFeatures.util";
 import { getApiErrorMessage } from "@/utils/apiError.util";
 import {
   isCancelAction,
@@ -28,7 +35,7 @@ type TicketDraft = {
 };
 
 const DEFAULT_SUGGESTIONS = [
-  "How do I connect WhatsApp?",
+  ...(crmFeatures.enabled ? ["How do I connect WhatsApp?"] : ["How do I add staff?"]),
   "How do I set business hours?",
   "Available rooms tomorrow",
   "Raise a support ticket",
@@ -37,7 +44,43 @@ const DEFAULT_SUGGESTIONS = [
 export function AssistantWidget() {
   const location = useLocation();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const { open, left } = useAssistantPanel();
+  const setOpen = (value: boolean) => updateAssistantPanel({ open: value });
+
+  useEffect(() => {
+    updateAssistantPanel({ available: true, open: false });
+    return () => updateAssistantPanel({ available: false, open: false, left: 0 });
+  }, []);
+
+  useEffect(() => {
+    const updatePosition = () => {
+      const triggers = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-assistant-sidebar-trigger]"),
+      );
+      const sidebar = triggers
+        .map((trigger) => trigger.closest("aside"))
+        .find((aside) => aside && aside.getClientRects().length > 0);
+      updateAssistantPanel({ left: sidebar ? Math.round(sidebar.getBoundingClientRect().right) : 0 });
+    };
+    updatePosition();
+    const observer = new ResizeObserver(updatePosition);
+    document
+      .querySelectorAll<HTMLElement>("[data-assistant-sidebar-trigger]")
+      .forEach((trigger) => {
+        const sidebar = trigger.closest("aside");
+        if (sidebar) observer.observe(sidebar);
+      });
+    window.addEventListener("resize", updatePosition);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && open) updateAssistantPanel({ open: false });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, location.pathname]);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [ticketStep, setTicketStep] = useState<TicketStep>(null);
@@ -57,8 +100,9 @@ export function AssistantWidget() {
     {
       id: "welcome",
       role: "assistant",
-      content:
-        'Hi — I\'m the Appointza Assistant. Ask me how to use any module (Bookings, Rooms, Services, CRM/WhatsApp, Templates, Staff, Payments, Reports, or Settings), open screens, or run quick actions. If that doesn\'t help, tap "Raise ticket".',
+      content: crmFeatures.enabled
+        ? 'Hi — I\'m the Appointza Assistant. Ask me how to use any module (Bookings, Rooms, Services, CRM/WhatsApp, Templates, Staff, Payments, Reports, or Settings), open screens, or run quick actions. If that doesn\'t help, tap "Raise ticket".'
+        : 'Hi — I\'m the Appointza Assistant. Ask me how to use any module (Bookings, Rooms, Services, Templates, Staff, Payments, Reports, or Settings), open screens, or run quick actions. If that doesn\'t help, tap "Raise ticket".',
     },
   ]);
   const [suggestions, setSuggestions] = useState<string[]>(DEFAULT_SUGGESTIONS);
@@ -68,7 +112,8 @@ export function AssistantWidget() {
   conversationIdRef.current = conversationId;
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const container = bottomRef.current?.parentElement;
+    if (container) container.scrollTop = container.scrollHeight;
   }, [messages, open, loading, ticketStep]);
 
   const pushAssistant = useCallback((content: string, actions?: AssistantAction[]) => {
@@ -174,7 +219,9 @@ export function AssistantWidget() {
         const defaultTried = [
           "Book a room for a guest",
           "Reschedule an appointment",
-          "Connect WhatsApp inbox",
+          ...(crmFeatures.enabled
+            ? ["Connect WhatsApp inbox"]
+            : ["Update payment settings"]),
           "Cancel ticket",
         ];
         setSuggestions(
@@ -267,6 +314,19 @@ export function AssistantWidget() {
           confirmToken: token,
         });
         applyResponse(response, true);
+        const activation = response?.businessActivation;
+        if (
+          activation?.is_first_catalog_item === true &&
+          (activation.first_item_type === "service" ||
+            activation.first_item_type === "event" ||
+            activation.first_item_type === "room")
+        ) {
+          trackBusinessActivated({
+            org_id: activation.org_id ?? null,
+            location_id: activation.location_id ?? null,
+            first_item_type: activation.first_item_type,
+          });
+        }
       } catch (err) {
         pushAssistant(
           getApiErrorMessage(
@@ -300,6 +360,13 @@ export function AssistantWidget() {
       }
 
       if (isCancelAction(action)) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.actions?.length
+              ? { ...m, actions: m.actions.filter((a) => !isConfirmAction(a) && !isCancelAction(a)) }
+              : m,
+          ),
+        );
         pushAssistant("Okay — I cancelled that action.");
         return;
       }
@@ -394,27 +461,20 @@ export function AssistantWidget() {
 
   const ui = (
     <div className="appointza-assistant-root" data-ai-assistant="true">
-      <button
-        type="button"
-        aria-label={open ? "Close assistant" : "Open Appointza assistant"}
-        onClick={() => setOpen((v) => !v)}
-        className={cn(
-          "fixed right-4 z-[9999] flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl transition hover:scale-[1.03]",
-          "bg-[#2a5af5] hover:bg-[#1f4ad4]",
-          // Sit above mobile bottom nav; desktop keeps a simple offset.
-          "bottom-[calc(1.5rem+var(--bottom-nav-height,4rem)+var(--safe-area-bottom,0px))] md:bottom-6",
-        )}
-      >
-        {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-6 w-6" />}
-      </button>
-
       {open ? (
         <div
+          id="appointza-assistant-panel"
           className={cn(
-            "fixed right-4 z-[9999] flex w-[min(100vw-2rem,380px)] flex-col overflow-hidden rounded-2xl border border-[#e6eaf0] bg-white shadow-2xl",
-            "h-[min(70vh,520px)]",
-            "bottom-[calc(5.5rem+var(--bottom-nav-height,4rem)+var(--safe-area-bottom,0px))] md:bottom-24",
+            "fixed z-[9999] flex flex-col overflow-hidden bg-white shadow-xl",
+            left > 0
+              ? "bottom-0 top-12 border-r border-[#e6eaf0]"
+              : "inset-x-2 top-2 bottom-[calc(4.5rem+var(--safe-area-bottom,0px))] rounded-2xl border border-[#e6eaf0] md:inset-x-auto md:left-2 md:w-[360px] md:bottom-14",
           )}
+          style={
+            left > 0
+              ? { left, width: `min(${ASSISTANT_PANEL_WIDTH}px, calc(100vw - ${left}px))` }
+              : undefined
+          }
           role="dialog"
           aria-label="Appointza Assistant"
         >
@@ -549,7 +609,7 @@ export function AssistantWidget() {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={placeholder}
-              className="h-10 flex-1 rounded-xl border border-[#e6eaf0] bg-[#fafbfc] px-3 text-[13px] outline-none ring-[#2a5af5] focus:ring-2"
+              className="h-10 min-w-0 flex-1 rounded-xl border border-[#e6eaf0] bg-[#fafbfc] px-3 text-[13px] outline-none ring-[#2a5af5] focus:ring-2"
               disabled={loading}
             />
             <Button

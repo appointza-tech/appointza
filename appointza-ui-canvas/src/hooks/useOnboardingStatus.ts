@@ -1,3 +1,4 @@
+import { UserTypeUtil } from "@/utils/userType.util";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { PrivilegeUtil } from '@/utils/privilege.util';
@@ -76,7 +77,7 @@ export const useOnboardingStatus = (options?: { enabled?: boolean }) => {
   const { user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
   const organizationId = user?.organisationid;
-  const isStaff = user?.isStaff === true;
+  const isStaff = UserTypeUtil.isStaff(user);
   const [timeoutReached, setTimeoutReached] = useState(false);
   const [cacheBypass, setCacheBypass] = useState(false);
 
@@ -121,6 +122,9 @@ export const useOnboardingStatus = (options?: { enabled?: boolean }) => {
             queryFn: () =>
               fetchReferenceValues(orgIdValue, ORG_WEBSITE_TEMPLATE_REFERENCE_TYPE_ID),
             staleTime: 0,
+          }).catch((templateError) => {
+            console.warn('Organisation website templates unavailable during onboarding check:', templateError);
+            return [];
           }),
           servicesService.hasAny(servicesHasAnyReq),
           timingService.hasAny({ organisationid: orgIdValue }),

@@ -59,14 +59,6 @@ export function getWhatsAppWebhookCallbackUrl(): string {
   return `${origin}/api/webhooks/whatsapp`;
 }
 
-export function getMarketingDomain(): string {
-  return PUBLIC_DOMAIN;
-}
-
-export function getOrganisationPublicSiteDomain(): string {
-  return PUBLIC_DOMAIN;
-}
-
 export function getDomainName(): string {
   return PUBLIC_DOMAIN;
 }
@@ -87,13 +79,4 @@ export function getUiBaseUrl(): string {
 
 export function getAppBaseUrl(): string {
   return getUiBaseUrl();
-}
-
-export function getAppDomain(): string {
-  try {
-    const hostname = new URL(getAppBaseUrl()).hostname.toLowerCase();
-    return (hostname.startsWith("www.") ? hostname.slice(4) : hostname) || PUBLIC_DOMAIN;
-  } catch {
-    return PUBLIC_DOMAIN;
-  }
 }

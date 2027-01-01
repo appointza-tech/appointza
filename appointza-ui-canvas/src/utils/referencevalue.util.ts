@@ -16,7 +16,7 @@ export function readReferenceValueDisplayOrder(rv: ReferenceValue): number | und
 }
 
 /** Sort key: explicit DisplayOrder first, then stable fallback (identifier). */
-export function getReferenceValueSortKey(rv: ReferenceValue): number {
+function getReferenceValueSortKey(rv: ReferenceValue): number {
   const o = readReferenceValueDisplayOrder(rv);
   if (o !== undefined) return o;
   return MISSING_ORDER_SENTINEL;

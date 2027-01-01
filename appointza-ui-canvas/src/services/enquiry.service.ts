@@ -8,6 +8,7 @@ import {
   EnquiryBulkImportRes,
 } from '../models/enquiry.model';
 import { AxiosHelperUtils } from '../utils/axioshelper.utils';
+import { getAuthToken } from '../utils/authSession.util';
 import { environment } from '../utils/environment';
 
 export class EnquiryService {
@@ -50,7 +51,7 @@ export class EnquiryService {
     const resp = await this.http.post<ActionRes<Enquiry>>(
       this.baseurl + '/Insert',
       postdata,
-      true, // skipAuthorization for public contact form
+      !getAuthToken(), // public contact form has no session; CRM sends the token
     );
     return resp.item!;
   }
@@ -74,7 +75,7 @@ export class EnquiryService {
     const resp = await this.http.post<ActionRes<Enquiry>>(
       this.baseurl + '/Save',
       postdata,
-      true, // skipAuthorization for public contact form
+      !getAuthToken(),
     );
     return resp.item!;
   }
